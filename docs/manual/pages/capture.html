@@ -331,6 +331,17 @@
       <code>cam1</code> and those of camera 2 in <code>cam2</code> of the project folder, and opens
       them in stereo mode. The next recording with the same setup keeps the stereo calibration.</li>
     </ol>
+    <h3 id="stitched">Two cameras side by side: stitched field of view</h3>
+    <p>The same recording also serves a second purpose. Place the two cameras <strong>side by
+    side</strong>, each looking at its own part of the light sheet with a small overlap, and PIVlab
+    stitches both into one larger image: a <a href="stitched-fov.html">stitched field of view</a>
+    with u and v over the whole stitched field.</p>
+    <ul>
+      <li>Record exactly as above. Use <strong>Overlap</strong> in the live image to set how much the
+      views share — below 50 % PIVlab stitches the pair instead of computing stereo-PIV.</li>
+      <li>The board has to reach into <strong>both</strong> views in the snapshot: it ties the two
+      cameras together. One large board over both views is the best case.</li>
+    </ul>
     <figure>
       <img src="../assets/img/capture/stereo-live.png" alt="Live image of two cameras side by side, each showing the ChArUco board from a different angle, the detected markers outlined in yellow, the frame of the other camera as a dashed line, and the marker and overlap percentages at the top left">
       <figcaption>Live image of both cameras with <span class="ui">Calibration</span> ticked: almost

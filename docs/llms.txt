@@ -16,7 +16,7 @@ How to cite: Thielicke, W. and Sonntag, R. (2021) Particle Image Velocimetry for
 - [Installation]({{ '/wiki/0-installation/' | absolute_url }})
 
 ## Documentation
-- [User manual]({{ '/manual/' | absolute_url }}): every panel of the program, PIV settings, validation, calibration, stereo-PIV, export, command-line API
+- [User manual]({{ '/manual/' | absolute_url }}): every panel of the program, PIV settings, validation, calibration, stereo-PIV, stitched field of view (two cameras side by side), export, command-line API
 - [Command-line API (pivlab.* functions)]({{ '/manual/pages/command-line.html' | absolute_url }})
 - [Quickstart tutorial]({{ '/wiki/1-quickstart/' | absolute_url }})
 - [Video tutorials]({{ '/wiki/2-video-tutorials/' | absolute_url }})

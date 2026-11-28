@@ -474,7 +474,7 @@ window.MANUAL_SEARCH = [
     title: "Stereo-PIV analysis (2D3C)",
     href: "pages/stereo-piv.html", hash: "top",
     section: "Stereo-PIV (2D3C)",
-    text: "stereo piv analysis two cameras 2d3c three components w out-of-plane import stereo images import stereo / multicam images multicam camera switch lens calibration board image load target image stereo calibration disparity correction remaining disparity reconstruction residual colour bar coordinate system x y z u v w tilted sensor check analysis rectified board stereo-piv panel stereo-piv / multicam panel compute stereo / 3d alignment checklist export w column vtk tecplot ascii mat w component 3d magnitude mean tke"
+    text: "stereo piv analysis two cameras 2d3c three components w out-of-plane import stereo images import images of two cameras multicam multi-camera camera switch lens calibration board image load target image stereo calibration disparity correction remaining disparity reconstruction residual colour bar coordinate system x y z u v w tilted sensor check analysis rectified board stereo-piv panel stereo-piv / stitching panel compute stereo / 3d alignment checklist export w column vtk tecplot ascii mat w component 3d magnitude mean tke"
   },
   {
     title: "Stereo-PIV: set-up and recording",
@@ -499,6 +499,36 @@ window.MANUAL_SEARCH = [
     href: "pages/stereo-setup.html", hash: "calibration-images",
     section: "Stereo-PIV (2D3C)",
     text: "calibration images board image in the light sheet one per camera laser off normal lighting snapshot lens calibration many positions tilts whole image window water remove the board cameras must not move"
+  },
+  {
+    title: "Stitched field of view: two cameras side by side",
+    href: "pages/stitched-fov.html", hash: "top",
+    section: "Stitched field of view (2D2C)",
+    text: "stitched field of view stitching image mosaic larger field of view bigger measurement area two cameras side by side multicam multi-camera combined image one image seam overlap u and v 2d2c normal 2d analysis combinecameras"
+  },
+  {
+    title: "Stereo-PIV or stitching: how PIVlab decides",
+    href: "pages/stitched-fov.html", hash: "when",
+    section: "Stitched field of view (2D2C)",
+    text: "stereo or stitching automatic choice overlap 50 percent angle 10 degrees nearly parallel cameras no overlap stitched field of view u v report reason 3d alignment"
+  },
+  {
+    title: "Stitching two cameras into one image",
+    href: "pages/stitched-fov.html", hash: "combine",
+    section: "Stitched field of view (2D2C)",
+    text: "stitch two cameras one larger image seam middle of the overlap camera switch disappears spatial calibration time step region of interest lens undistortion rectification masks background results reset compute stereo 3d alignment"
+  },
+  {
+    title: "Light sheet position at the seam (stitched field of view)",
+    href: "pages/stitched-fov.html", hash: "seam",
+    section: "Stitched field of view (2D2C)",
+    text: "measure disparity overlap light sheet position offset tilt board plane cameras match at the seam rms maximum pixels narrow overlap warning"
+  },
+  {
+    title: "Two cameras side by side: stitched field of view (recording)",
+    href: "pages/capture.html", hash: "stitched",
+    section: "Image acquisition",
+    text: "record two cameras side by side stitched field of view stitching larger field of view overlap live image board reaches into both views snapshot stereo acquisition"
   },
   {
     title: "Phase averaging and frame selection for temporal derivation",
@@ -703,6 +733,12 @@ window.MANUAL_SEARCH = [
     href: "pages/command-line.html", hash: "options",
     section: "Data",
     text: "verbose quiet progress messages none roi mask velocity limits freehand outline VelocityLimitsFreehand units warning options without effect"
+  },
+  {
+    title: "Command line — stitched field of view",
+    href: "pages/command-line.html", hash: "stitched",
+    section: "Data",
+    text: "script api pivlab.combinecameras combine cameras stitch stitched field of view two cameras side by side one image set seam sheet option disparity fov_calib fov_report roi none"
   },
   {
     title: "Command line — stereo-PIV",

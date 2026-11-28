@@ -37,7 +37,7 @@ Images recorded with other systems can be imported as well. Everything is explai
 
 PIVlab contains a **3D flow and stereo-PIV simulator**. You position two virtual cameras (with lens distortion) as you like, capture simulated calibration boards and generate a 3D flow, e.g. the 3D wake of a sphere. Then you import the images and go through the complete stereo-PIV workflow, as if you already had the equipment. This is also useful for learning and teaching stereo-PIV.
 
-![The stereo-PIV simulator in PIVlab: two cameras looking at a calibration board in the light sheet, with the simulated camera images](/assets/images/stereo/stereo-simulator.jpg)
+![The stereo-PIV simulator in PIVlab: a 3D view of two virtual cameras looking at a calibration board in the light sheet, with their fields of view, the angle between the cameras and the overlap of their views](/manual/assets/img/synthetic-images/preview-3d.png)
 
 More in the manual: [Synthetic particle image generation](/manual/pages/synthetic-images.html).
 

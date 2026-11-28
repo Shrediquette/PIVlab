@@ -1,0 +1,122 @@
+<!doctype html>
+<html lang="en" data-theme="light">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Stitched field of view: two cameras side by side · PIVlab Manual</title>
+  <meta name="description" content="Stitched field of view in PIVlab: two cameras side by side on one light sheet are combined into one larger image and analysed as a normal 2D measurement. Automatic choice between stereo-PIV and stitching, calibration board, seam, light sheet position.">
+  <link rel="stylesheet" href="../assets/css/style.css">
+</head>
+<body>
+  <article id="doc">
+    <h1 id="top">Stitched field of view (2D2C)</h1>
+    <p class="lead">Two cameras side by side see different parts of the same light sheet. PIVlab
+    stitches them into <strong>one larger image</strong> and analyses it like a normal 2D
+    measurement, so u and v cover the whole stitched field.</p>
+    <div class="v3">
+      <strong>PIVlab 3.14</strong>
+      Two cameras are not available in PIVlab 3.14.
+    </div>
+    <p>The same two cameras can give all three velocity components instead, if they look at one
+    piece of the sheet from different directions: <a href="stereo-piv.html">Stereo-PIV analysis
+    (2D3C)</a>. PIVlab chooses between the two from the camera geometry.</p>
+
+    <h2 id="overview">Overview</h2>
+    <ol>
+      <li><a href="capture.html#stitched">Record both cameras</a> with an overlap between their views.</li>
+      <li><a href="#board">Lens calibration and board image</a> for each camera.</li>
+      <li><a href="#combine">Compute stereo / 3D alignment</a>: both cameras become one image.</li>
+      <li><a href="#seam">Measure disparity</a>: the position of the light sheet at the seam.</li>
+      <li><a href="#analysis">Analyse</a> the stitched image like any 2D measurement.</li>
+    </ol>
+
+    <h2 id="when">Stereo-PIV or stitching</h2>
+    <p>Both modes are loaded the same way (<span class="ui">Import images of two cameras</span>)
+    and both are set up in the <strong>Stereo-PIV / stitching panel</strong>
+    (<span class="ui">Analysis → Stereo-PIV / stitching</span>, <kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>W</kbd>).
+    <span class="ui">Compute stereo / 3D alignment</span> measures both views on the board and picks
+    the mode:</p>
+    <table class="ref">
+      <tr><th>Views overlap</th><th>Angle between the lines of sight</th><th>Mode</th></tr>
+      <tr><td>at least 50 % of the smaller view</td><td>at least 10°</td><td>Stereo-PIV: u, v and w on the overlap</td></tr>
+      <tr><td colspan="2">anything else — small overlap, no overlap, or nearly parallel cameras</td><td>Stitched field of view: u and v on both views together</td></tr>
+    </table>
+    <p>The decision is the first line of the report, e.g. <em>"Overlap of the views 18 % (stereo-PIV
+    needs 50 %) → stitched field of view (u, v)"</em>. Cameras side by side with a small overlap see
+    the seam from opposite angles, so the angle alone does not make it a stereo set-up.</p>
+
+    <h2 id="board">Lens calibration and board image</h2>
+    <p>As for <a href="stereo-setup.html#calibration-images">stereo-PIV</a>, each camera needs its
+    own <a href="camera-calibration.html#calibration">lens calibration</a> and one image of the
+    ChArUco board in the light sheet, recorded with the <strong>laser off</strong>.</p>
+    <ul>
+      <li><strong>One board for both cameras</strong>, reaching into both views and photographed by
+      both at the same moment. It ties the two cameras together.</li>
+      <li>The board should cover about a third of each view or more. A large board over both views
+      is the best case.</li>
+      <li>The board plane is the plane of the stitched image: x and y of the result follow the board
+      axes.</li>
+    </ul>
+
+    <h2 id="combine">Stitching the two cameras</h2>
+    <p><span class="ui">Compute stereo / 3D alignment</span> then turns the two cameras into one data
+    set. Every frame is composed of the two raw frames, with lens distortion removed and both mapped
+    onto the board plane; the seam sits in the middle of the overlap, and the part that no camera
+    sees is black.</p>
+    <ul>
+      <li>The camera switch disappears: the window holds a normal 2D data set with the stitched
+      images.</li>
+      <li>The <a href="spatial-calibration.html">spatial calibration</a> (px → mm) is filled in; only
+      the <strong>time step</strong> is missing.</li>
+      <li>The region of interest is set automatically inside the part the cameras see.</li>
+      <li>Lens undistortion and rectification are already in the stitched images, so the two
+      <a href="camera-calibration.html">camera calibration</a> checkboxes stay off.</li>
+      <li>Masks, background images and results are removed (PIVlab asks first). Draw masks
+      <strong>after</strong> the alignment.</li>
+    </ul>
+    <p>The report gives the viewing angle of each camera, the size of the stitched image in pixels
+    and millimetres, the scale, the camera pixel on the sheet for both cameras, the width of the
+    overlap, and how many board corners were used.</p>
+
+    <h2 id="seam">Light sheet position</h2>
+    <p>The board is never exactly in the light sheet, so the two cameras do not match at the seam
+    straight away. <span class="ui">Measure disparity</span> correlates both cameras in their
+    overlap, computes where the light sheet is relative to the board and maps both cameras onto the
+    sheet.</p>
+    <p>Its report gives the offset of the sheet from the board and its tilt along the overlap, and
+    how well the cameras match at the seam before and after, in pixels rms and maximum. Above 0.5 px
+    rms, PIVlab says so: check the lens calibrations, the board images and the particle images in
+    the overlap.</p>
+    <div class="tip">
+      <strong>A narrow overlap</strong>
+      The tilt across the overlap can only be measured in a wide enough overlap; in a narrow one
+      PIVlab assumes 0 and writes that in the report.
+    </div>
+
+    <h2 id="analysis">Analysis</h2>
+    <p>From here on nothing is special: <a href="preprocessing.html">pre-processing</a>,
+    <a href="masking.html">masks</a>, <a href="piv-settings.html">PIV settings</a>,
+    <a href="analyze.html">ANALYZE</a>, <a href="validation-velocity.html">validation</a>,
+    <a href="derive-spatial.html">derived parameters</a> and <a href="export.html">export</a> work on
+    the stitched image as on any other 2D measurement. Enter the
+    <a href="spatial-calibration.html">time step</a>, the rest of the calibration is already there.</p>
+
+    <h2 id="api">From a script</h2>
+    <p><code>pivlab.combineCameras</code> does the same as the panel
+    (<a href="command-line.html">command-line API</a>):</p>
+    <pre><code>for k = 1:2
+    imgs{k} = pivlab.readImages(files{k}, "pairwise");
+    imgs{k} = pivlab.preprocess(imgs{k}, Camera=lens_files{k});
+end
+imgs = pivlab.combineCameras(imgs, {"board_cam1.tif", "board_cam2.tif"}, board);
+res  = pivlab.analyze(pivlab.preprocess(imgs, CLAHE=true));
+res  = pivlab.toMetric(pivlab.filter(res), DeltaT=0.001);</code></pre>
+    <p>The result is one ordinary image set. <code>Sheet=false</code> skips the light sheet
+    measurement and uses the board plane.</p>
+  </article>
+
+  <script src="../assets/js/nav.js"></script>
+  <script src="../assets/js/search-index.js"></script>
+  <script src="../assets/js/app.js"></script>
+</body>
+</html>
