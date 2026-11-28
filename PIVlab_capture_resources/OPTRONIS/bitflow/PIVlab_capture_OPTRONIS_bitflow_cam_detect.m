@@ -39,13 +39,14 @@ end
 try
     bfml_dir  = fileparts(mfilename('fullpath'));
     try
-        bfml_path = fullfile(bfml_dir, 'Optronis-Cyclone-2-2000-M_OLT.bfml');
-        OPTRONIS_vid = videoinput('bitflow', 1, [bfml_path ';BuffersToUse=4']);
+        bfml_name = 'Optronis-Cyclone-2-2000-M_OLT.bfml';
+        OPTRONIS_vid = videoinput('bitflow', 1, [fullfile(bfml_dir, bfml_name) ';BuffersToUse=4']);
     catch
         %two cameras on one grabber (stereo): only two CoaXPress links per camera, see PIVlab_capture_OPTRONIS_bitflow_open
-        bfml_path = fullfile(bfml_dir, 'Optronis-Cyclone-2-2000-M-2links_OLT.bfml');
-        OPTRONIS_vid = videoinput('bitflow', 1, [bfml_path ';BuffersToUse=4']);
+        bfml_name = 'Optronis-Cyclone-2-2000-M-2links_OLT.bfml';
+        OPTRONIS_vid = videoinput('bitflow', 1, [fullfile(bfml_dir, bfml_name) ';BuffersToUse=4']);
     end
+    gui.put('OPTRONIS_bitflow_bfml', bfml_name); %tried first by PIVlab_capture_OPTRONIS_bitflow_open
     OPTRONIS_src = getselectedsource(OPTRONIS_vid);
 
     OPTRONIS_src.BFGTLNodeName = 'AcquisitionStop';

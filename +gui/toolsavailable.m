@@ -69,7 +69,6 @@ if inpt==0
 	end
 else
 	gui.put('busy_since',[]);
-	gui.put('tools_locked',0); % see gui.theme_changed
 	for i=1:numel(busy_figs)
 		if strcmp(get(busy_figs(i),'Pointer'),'watch')
 			set(busy_figs(i),'Pointer','arrow');
@@ -87,6 +86,11 @@ set(handles.progress, 'enable', 'on');
 set(handles.overall, 'enable', 'on');
 set(handles.totaltime, 'enable', 'on');
 set(handles.messagetext, 'enable', 'on');
+if inpt~=0
+	%only now: setting Enable above lets callbacks run, and the theme follow (gui.theme_changed) builds the
+	%controls again as soon as tools_locked is 0 - the handles of this function would then be deleted
+	gui.put('tools_locked',0);
+end
 
 function disable_menus(menu_items)
 % only enabled entries are disabled and marked (on the menu itself: the reset of PIVlab replaces the

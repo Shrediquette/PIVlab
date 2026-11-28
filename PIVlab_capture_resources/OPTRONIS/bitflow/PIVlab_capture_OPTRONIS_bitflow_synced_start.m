@@ -19,7 +19,7 @@ if bitmode==8
 else
     camfilemode='PIVMode10bit';
 end
-%% select cam subtype
+%% exposure gap of the camera model (the camera file is chosen by PIVlab_capture_OPTRONIS_bitflow_open)
 camera_sub_type = gui.retr('camera_sub_type');
 if contains(camera_sub_type, '25-150')
     exposure_gap = 24;
@@ -28,7 +28,7 @@ elseif contains(camera_sub_type, '2-2000')
 elseif contains(camera_sub_type, '1HS-3500')
     exposure_gap = 3;
 else
-    disp('bfml file does not exist for this camera type')
+    disp(['Unknown camera type: ' camera_sub_type])
     OutputError=1;
     OPTRONIS_vid={};
     return
@@ -77,9 +77,11 @@ if fps_too_high==0
         OPTRONIS_src.BFGTLNodeName     = 'EnableFan';
         OPTRONIS_src.BFGTLNodeValueStr = 'Off';
         OPTRONIS_vid{k}.FramesPerTrigger = OPTRONIS_frames_to_capture;
-        if ~isinf(nr_of_images) %PIV capture
-            prewarm(OPTRONIS_vid{k},OPTRONIS_frames_to_capture);
-        end
+    end
+    if ~isinf(nr_of_images) %PIV capture
+        prewarm(OPTRONIS_vid,OPTRONIS_frames_to_capture);
+    end
+    for k=1:n_cameras
         OPTRONIS_vid{k}.ErrorFcn = @CustomIMAQErrorFcn;
     end
     %No preview(): synced_capture shows the frames via peekdata (displaying the full frames at a
@@ -91,10 +93,8 @@ if fps_too_high==0
         tmp=size(tmp(:,:,1));
         set(image_handles{k},'CData',ones(tmp)*35);
     end
-    delete(frame_nr_display);
-    frame_nr_display=text(100,100,'Ready!','Color',[1 1 0]);
+    set(frame_nr_display,'String','Ready!'); %status text of acquisition.live_images (moved by the CAM button)
     pause(0.01)
-    caxis([0 2^bitmode]);
 
     %%% Variante mit manuellem trigger
     for k=1:n_cameras
@@ -175,24 +175,38 @@ function prewarm(OPTRONIS_vid,OPTRONIS_frames_to_capture)
 % Pre-warm: 2 frames with internal trigger (Continuous mode), discard
 % Ensures the CXP/DMA pipeline and camera state machine are fully initialised
 % before the real triggered acquisition, preventing the first-frame skip.
+% Stereo: each step for all cameras before the next step, so the cameras warm up at the same time.
 disp('prewarm start')
-OPTRONIS_src = OPTRONIS_vid.Source;
-OPTRONIS_src.BFGTLNodeName     = 'AcquisitionStop';   % put camera in Idle (makes AcquisitionMode writable)
-OPTRONIS_src.BFGTLNodeValueStr = '1';                 % '1' executes a GenICam command node
+n_cameras = numel(OPTRONIS_vid);
+for k=1:n_cameras
+    OPTRONIS_src = OPTRONIS_vid{k}.Source;
+    OPTRONIS_src.BFGTLNodeName     = 'AcquisitionStop';   % put camera in Idle (makes AcquisitionMode writable)
+    OPTRONIS_src.BFGTLNodeValueStr = '1';                 % '1' executes a GenICam command node
+end
 pause(0.01)
-OPTRONIS_src.BFGTLNodeName     = 'AcquisitionMode';
-OPTRONIS_src.BFGTLNodeValueStr = 'Continuous';
-OPTRONIS_vid.FramesPerTrigger  = 2;
-triggerconfig(OPTRONIS_vid, 'immediate');
-start(OPTRONIS_vid);
-wait(OPTRONIS_vid, 5);             % 2 frames @ 100 fps = 20 ms; 5 s is a safe ceiling
-stop(OPTRONIS_vid);                % sends AcquisitionStop -> camera back to Idle
-flushdata(OPTRONIS_vid);           % discard warm-up frames
+for k=1:n_cameras
+    OPTRONIS_src = OPTRONIS_vid{k}.Source;
+    OPTRONIS_src.BFGTLNodeName     = 'AcquisitionMode';
+    OPTRONIS_src.BFGTLNodeValueStr = 'Continuous';
+    OPTRONIS_vid{k}.FramesPerTrigger = 2;
+    triggerconfig(OPTRONIS_vid{k}, 'immediate');
+    start(OPTRONIS_vid{k});
+end
+for k=1:n_cameras
+    wait(OPTRONIS_vid{k}, 5);      % 2 frames @ 100 fps = 20 ms; 5 s is a safe ceiling
+end
+for k=1:n_cameras
+    stop(OPTRONIS_vid{k});         % sends AcquisitionStop -> camera back to Idle
+    flushdata(OPTRONIS_vid{k});    % discard warm-up frames
+end
 pause(0.01)
 % Restore SingleFrame + external trigger for the real acquisition
-OPTRONIS_src.BFGTLNodeName     = 'AcquisitionMode';
-OPTRONIS_src.BFGTLNodeValueStr = 'SingleFrame';
-OPTRONIS_vid.FramesPerTrigger  = OPTRONIS_frames_to_capture;
+for k=1:n_cameras
+    OPTRONIS_src = OPTRONIS_vid{k}.Source;
+    OPTRONIS_src.BFGTLNodeName     = 'AcquisitionMode';
+    OPTRONIS_src.BFGTLNodeValueStr = 'SingleFrame';
+    OPTRONIS_vid{k}.FramesPerTrigger = OPTRONIS_frames_to_capture;
+end
 pause(0.1);
 disp('prewarm stop')
 

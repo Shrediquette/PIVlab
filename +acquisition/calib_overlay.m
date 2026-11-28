@@ -94,15 +94,16 @@ end
 
 function draw_status(ax, camera, x_offset, image_size, lines, font_size, y_fraction)
 %Status block (marker percentage, position, pose) in the top left corner of the camera image, below the QR status
-status = overlay_object(ax,sprintf('charucolabel_status_cam%d',camera),'text');
 y = y_fraction*image_size(1);
 qr_status = findobj(ax,'tag','charucolabel_qrstatus');
-if ~isempty(qr_status) && strcmp(ax.YDir,'reverse')
+if ~isempty(qr_status) && isvalid(qr_status(1)) && strcmp(ax.YDir,'reverse')
 	% directly below the QR status line (its height on screen depends on the display size)
 	extent = qr_status(1).Extent; % normalized axes units: [left bottom width height], bottom of the axes = YLim(2)
 	y_limits = ax.YLim;
 	y = y_limits(2) - extent(2)*diff(y_limits) + 0.005*diff(y_limits);
 end
+%found / created only now: reading Extent above lets callbacks run (e.g. the CAM button, which deletes the overlays)
+status = overlay_object(ax,sprintf('charucolabel_status_cam%d',camera),'text');
 set(status,'Position',[x_offset+0.01*image_size(2), y, 0],'String',lines,'FontSize',font_size);
 end
 

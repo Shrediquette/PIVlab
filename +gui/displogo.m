@@ -1,4 +1,5 @@
 function displogo(~)
+acquisition.set_image_area(''); % no images
 cam_info=findobj('tag','cam_info_box'); %if information was shown on the detected camera, then save this information
 if ~isempty(cam_info)
     props = get(cam_info);

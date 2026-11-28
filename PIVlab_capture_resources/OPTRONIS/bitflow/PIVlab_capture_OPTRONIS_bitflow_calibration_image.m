@@ -1,12 +1,17 @@
-function [OutputError,ima_out,frame_nr_display] = PIVlab_capture_OPTRONIS_bitflow_calibration_image(img_amount,exposure_time,ROI_OPTRONIS,n_cameras)
+function [OutputError,ima_out,frame_nr_display] = PIVlab_capture_OPTRONIS_bitflow_calibration_image(img_amount,exposure_time,ROI_OPTRONIS,n_cameras,only_camera)
 % Calibration / live image for the OPTRONIS Cyclone on the BitFlow grabber, one camera or two side by side
 % (stereo acquisition, n_cameras = 2): free run at 20 frames/s.
 % img_amount: number of camera frames to show (inf = until Stop, 1 = one image for the ROI selection).
-% ima_out: the last frame; stereo: cell {camera 1, camera 2}.
+% only_camera: 0 (default) all cameras; k: only camera k of the stereo setup is opened and shown (ROI selection
+% with CAM k shown).
+% ima_out: the last frame; stereo with both cameras: cell {camera 1, camera 2}.
 % The frames are drawn at a limited rate (PIVlab_capture_rate_limited_preview, acquisition.display_rate) and
 % the overlays are computed at that rate, not for every camera frame.
 if nargin < 4
     n_cameras = 1;
+end
+if nargin < 5
+    only_camera = 0;
 end
 OutputError=0;
 hgui=getappdata(0,'hgui');
@@ -30,12 +35,18 @@ else
 end
 
 %% Prepare cameras
-[OPTRONIS_vids,imaq_error] = PIVlab_capture_OPTRONIS_bitflow_open(camfilemode,n_cameras,4);
+if only_camera > 0
+    cameras = only_camera;
+else
+    cameras = 1:n_cameras;
+end
+[OPTRONIS_vids,imaq_error] = PIVlab_capture_OPTRONIS_bitflow_open(camfilemode,n_cameras,4,true,cameras);
 if imaq_error ~= 0
     OutputError=1;
     frame_nr_display=[];
     return
 end
+n_cameras = numel(OPTRONIS_vids); %from here on: the cameras that are shown
 
 %% exposure gap of the camera model
 OPTRONIS_src = OPTRONIS_vids{1}.Source;
@@ -84,6 +95,9 @@ end
 %% Prepare axis
 PIVlab_axis = gui.retr('pivlab_axis');
 [image_handles,frame_nr_display] = acquisition.live_images(n_cameras,[ROI_OPTRONIS(3) ROI_OPTRONIS(4)],2^bitmode);
+if only_camera > 0
+    setappdata(image_handles{1},'camera',only_camera); %shown with CAM <only_camera> (acquisition.apply_camera_view below)
+end
 setappdata(hgui,'image_handles_OPTRONIS',image_handles);
 setappdata(hgui,'image_handle_OPTRONIS',image_handles{1});
 
@@ -140,8 +154,8 @@ while getappdata(hgui,'cancel_capture') ~=1 && displayed_img_amount < img_amount
     if isempty(ima) %no camera frame yet
         continue
     end
+    displayed_img_amount = frames_shown; %real camera frames (placeholder not counted)
     if n_cameras > 1 %autofocus: one camera (one lens controller)
-        displayed_img_amount = frames_shown;
         continue
     end
 
@@ -165,7 +179,7 @@ while getappdata(hgui,'cancel_capture') ~=1 && displayed_img_amount < img_amount
             fine_step_resolution_increase=8;
             focus_step_raw=round(abs(focus_end-focus_start)/amount_of_raw_steps);
             focus_step_fine=round(1/fine_step_resolution_increase*(abs(focus_end-focus_start)/amount_of_raw_steps));
-            if ~exist('sharpness_focus_table','var') || isempty(sharpness_focus_table) || isempty(sharp_loop_cnt)
+            if isempty(sharpness_focus_table) || isempty(sharp_loop_cnt)
                 sharpness_focus_table=zeros(1,2);
                 sharp_loop_cnt=0;
                 focus=focus_start;
@@ -243,8 +257,6 @@ while getappdata(hgui,'cancel_capture') ~=1 && displayed_img_amount < img_amount
         sharpness_focus_table=[];
         sharp_loop_cnt=[];
     end
-
-    displayed_img_amount = frames_shown; %real camera frames (placeholder not counted)
 end
 ima_out = cell(1,n_cameras);
 for k=1:n_cameras

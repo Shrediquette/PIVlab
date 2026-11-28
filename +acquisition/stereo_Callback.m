@@ -18,7 +18,7 @@ if get(handles.ac_stereo,'Value') == 1
 			msg = ['Stereo acquisition needs two cameras of the selected type. Cameras found: ' ...
 				int2str(n_found) '. Please connect both cameras to the computer, and both to the camera output of the synchronizer (Y-cable).'];
 			if strcmp(camera_type,'OPTRONIS')
-				msg = {msg, 'Two Cyclones on one BitFlow grabber: camera 1 (lanes 1 and 2) on grabber links 1 and 2, camera 2 on grabber links 3 and 4. In BitFlow SysReg, the camera file of VFG0 and VFG2 must be Optronis-Cyclone-2-2000-M-2links_OLT.bfml.'};
+				msg = {msg, PIVlab_capture_OPTRONIS_bitflow_stereo_hint};
 			end
 			gui.custom_msgbox('error',getappdata(0,'hgui'),'Stereo acquisition',msg,'modal');
 		end
@@ -48,16 +48,15 @@ try
 				end
 			end
 		elseif strcmp(camera_type,'OPTRONIS') && strcmp(info.AdaptorName,'bitflow')
-			%two Cyclone-2-2000-M on one grabber: devices 1 and 3, two links each (PIVlab_capture_OPTRONIS_bitflow_open)
-			delete(imaqfind);
-			bfml_path = fullfile(fileparts(which('PIVlab_capture_OPTRONIS_bitflow_open')),'PIVMode8bit@Optronis-Cyclone-2-2000-M-2links_OLT.bfml;BuffersToUse=4');
-			for device = [1 3]
-				try
-					vid = videoinput('bitflow',device,bfml_path);
-					delete(vid);
-					n_found = n_found+1;
-				catch
-				end
+			%two Cyclone-2-2000-M on one grabber: both cameras are opened briefly (no message boxes)
+			[vids,imaq_error] = PIVlab_capture_OPTRONIS_bitflow_open('PIVMode8bit',2,4,false);
+			if imaq_error == 0
+				n_found = 2;
+			elseif imaq_error == 4 %only camera 1
+				n_found = 1;
+			end
+			for k = 1:numel(vids)
+				delete(vids{k});
 			end
 		elseif strcmp(camera_type,'OPTOcam_20_9') && (strcmp(info.AdaptorName,'gentl') || strcmp(info.AdaptorName,'mwgentlimaq'))
 			for CamID = 1:numel(info.DeviceInfo) %a 20/9 is known from its device name, no camera is opened

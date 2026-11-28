@@ -72,6 +72,9 @@ if capturing==0
         disparity_display = ~strcmp(disparity_key, 'image');
         %profile on
         [~, image_size] = plot.draw_pixel_background_overlay(target_axis,displaywhat, selected, handles, currentframe, disparity_display); %full resolution size (large images are drawn at screen resolution)
+        if target_axis==gui.retr('pivlab_axis')
+            acquisition.set_image_area('loaded'); % CAM button: camera switch of the loaded images
+        end
         %profile viewer
         axis (target_axis,'image');
         set(target_axis,'ytick',[])

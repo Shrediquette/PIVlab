@@ -16,20 +16,25 @@ set(frame_nr_display,'backgroundcolor','k');
 %(only the visible part at screen resolution). Displaying the full frames in the PIVlab window causes skipped
 %frames and a high CPU load.
 is_preview = isinf(OPTRONIS_frames_to_capture); %PIV preview: endless acquisition, frames are discarded with flushdata
+%Frames drawn per second and camera, from the pixels actually drawn (zoom, CAM button, one or two cameras;
+%acquisition.display_rate): at most 5 per second while recording, 10 in the PIV preview, and 5 megapixels per
+%second in total, so that MATLAB is not busy with the display while the cameras record.
 if ~is_preview
-    update_interval = 1/5;
+    max_rate = 5;
 else
-    update_interval = 1/10;
+    max_rate = 10;
 end
+pixel_budget = 5e6;
 t0 = tic;
 next_update = 0;
 ima = image_handles{1}.CData;
-while frames_acquired(OPTRONIS_vid) < (OPTRONIS_frames_to_capture+2) &&  getappdata(hgui,'cancel_capture') ~=1
+while getappdata(hgui,'cancel_capture') ~=1
     %% Stop camera the instant enough frames are in — do this at the TOP of
     %% the loop body, before any slow display operations (drawnow, histogram,
     %% sharpness) that would otherwise let the camera fire hundreds of extra
     %% frames into the DMA ring during the final loop iteration.
-    if ~is_preview && frames_acquired(OPTRONIS_vid) >= (OPTRONIS_frames_to_capture+2)
+    n_acquired = frames_acquired(OPTRONIS_vid); %once per pass (reads every camera); PIV preview: the target is Inf
+    if n_acquired >= (OPTRONIS_frames_to_capture+2)
         break;
     end
     if toc(t0) < next_update
@@ -43,8 +48,8 @@ while frames_acquired(OPTRONIS_vid) < (OPTRONIS_frames_to_capture+2) &&  getappd
         pause(0.01); %sleep and process GUI callbacks instead of spinning
         continue
     end
-    next_update = toc(t0) + update_interval;
-	if frames_acquired(OPTRONIS_vid) == 0
+    next_update = toc(t0) + 1/acquisition.display_rate(image_handles,max_rate,pixel_budget);
+	if n_acquired == 0
         if ~is_preview
 			set(frame_nr_display,'String','Waiting for trigger...')
         else
@@ -62,7 +67,7 @@ while frames_acquired(OPTRONIS_vid) < (OPTRONIS_frames_to_capture+2) &&  getappd
             end
         end
         if ~is_preview
-			set(frame_nr_display,'String',['Image nr.: ' int2str(round(frames_acquired(OPTRONIS_vid)/2))]);
+			set(frame_nr_display,'String',['Image nr.: ' int2str(round(n_acquired/2))]);
         else
             set(frame_nr_display,'String','PIV preview');
         end

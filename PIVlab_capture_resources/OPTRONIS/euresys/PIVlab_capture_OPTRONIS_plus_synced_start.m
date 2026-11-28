@@ -151,8 +151,7 @@ if settings_ok==1
     tmp=get(image_handle_OPTRONIS,'CData');
     tmp=size(tmp(:,:,1));
     set(image_handle_OPTRONIS,'CData',ones(tmp)*35);
-    delete(frame_nr_display);
-    frame_nr_display=text(100,100,'Ready!','Color',[1 1 0]);
+    set(frame_nr_display,'String','Ready!'); %status text of acquisition.live_images
     caxis([0 2^bitmode]); %seems to be a workaround to force preview to show full data range...
     drawnow;
 else

@@ -42,63 +42,79 @@ if do_save_frames > 0
     if isempty(OPTRONIS_counter)
         OPTRONIS_counter=0;
     end
-    starttime=tic;
-    saved = zeros(1,n_cameras);
     for k=1:n_cameras
         if ~exist(folders{k},'dir')
             mkdir(folders{k});
         end
-        set(frame_nr_display,'String','Getting data from RAM...');
-        drawnow;
-        OPTRONIS_data = getdata(OPTRONIS_vid{k},do_save_frames+2);
-        if n_cameras > 1
-            disp(['Camera ' int2str(k) ':'])
+        if fix_Optronis_skipped_frame > 0
+            getdata(OPTRONIS_vid{k},fix_Optronis_skipped_frame); %discarded
         end
-        if OPTRONIS_counter ==1
-            check_timestamps(OPTRONIS_data,OPTRONIS_vid{k},do_save_frames,nr_of_images,bitmultiplicator,fix_Optronis_skipped_frame);
+    end
+    %The frames are taken from RAM in blocks, camera after camera (getdata removes them from the buffer): only
+    %one block is copied in RAM at a time. Abort stops between two blocks, so all cameras keep the same number
+    %of image pairs.
+    do_save_frames = do_save_frames - fix_Optronis_skipped_frame;
+    block = 100; %frames, even (A/B)
+    timestamps = cell(1,n_cameras); %microsecond counter of every saved frame (image counter / stamp on)
+    starttime=tic;
+    cntr=0; %saved image pairs per camera
+    aborted=false;
+    for first_frame=1:block:do_save_frames
+        if getappdata(hgui,'cancel_capture') == 1 %Abort pressed while saving
+            aborted=true;
+            break
         end
-        cntr=0;
-        skipr=0;
-        for image_save_number=(1+fix_Optronis_skipped_frame) : 2 : do_save_frames
-            if getappdata(hgui,'cancel_capture') ~=1
-                imgA_path=fullfile(folders{k},['PIVlab_' sprintf('%4.4d',cntr) '_A.tif']);
-                imgB_path=fullfile(folders{k},['PIVlab_' sprintf('%4.4d',cntr) '_B.tif']);
+        n_frames = min(block,do_save_frames-first_frame+1);
+        for k=1:n_cameras
+            OPTRONIS_data = getdata(OPTRONIS_vid{k},n_frames);
+            if OPTRONIS_counter == 1
+                stamps = zeros(n_frames,1);
+                for f=1:n_frames
+                    stamps(f) = extractOptronisMetadata(OPTRONIS_data(1,1:5,:,f)*bitmultiplicator).MicrosecondCounter;
+                end
+                timestamps{k} = [timestamps{k}; stamps];
+            end
+            pair = cntr;
+            for image_save_number=1:2:n_frames
+                imgA_path=fullfile(folders{k},['PIVlab_' sprintf('%4.4d',pair) '_A.tif']);
+                imgB_path=fullfile(folders{k},['PIVlab_' sprintf('%4.4d',pair) '_B.tif']);
                 imwrite(OPTRONIS_data(:,:,:,image_save_number)*bitmultiplicator,imgA_path,'compression','none');
                 imwrite(OPTRONIS_data(:,:,:,image_save_number+1)*bitmultiplicator,imgB_path,'compression','none');
-                cntr=cntr+1;
-                if skipr<20
-                    skipr=skipr+1;
-                else
-                    skipr=0;
-                    if n_cameras > 1
-                        status = ['Saving images to disk: camera ' int2str(k) ', image pair ' num2str(cntr) ' of ' num2str(do_save_frames/2)];
-                    else
-                        status = ['Saving images to disk: Image pair ' num2str(cntr) ' of ' num2str(do_save_frames/2)];
-                    end
-                    set(frame_nr_display,'String',status);
-                    drawnow limitrate;
-                end
+                pair=pair+1;
             end
+            if n_cameras == 1
+                set(frame_nr_display,'String',['Saving images to disk: image pair ' num2str(pair) ' of ' num2str(do_save_frames/2)]);
+            else
+                set(frame_nr_display,'String',['Saving images to disk: camera ' int2str(k) ', image pair ' num2str(pair) ' of ' num2str(do_save_frames/2)]);
+            end
+            drawnow limitrate; %also processes the Abort button
         end
-        saved(k)=cntr;
-        clear OPTRONIS_data %RAM for the next camera
+        cntr = cntr + n_frames/2;
     end
-    actually_saved_images=min(saved);
-    if actually_saved_images > 0
-        disp([num2str(toc(starttime)/(actually_saved_images*n_cameras) *1000) ' ms/image pair'])
+    clear OPTRONIS_data
+    for k=1:n_cameras
+        flushdata(OPTRONIS_vid{k}); %frames that are not saved (2 extra frames per camera, or after Abort)
+    end
+    actually_saved_images=cntr;
+    if cntr > 0
+        disp([num2str(toc(starttime)/(cntr*n_cameras) *1000) ' ms/image pair'])
+    end
+    if aborted
+        message = ['Saving aborted: ' int2str(cntr) ' of ' int2str(do_save_frames/2) ' image pairs were saved.'];
+        disp(message)
+        set(frame_nr_display,'String',message);
+    elseif OPTRONIS_counter == 1
+        for k=1:n_cameras
+            if n_cameras > 1
+                disp(['Camera ' int2str(k) ':'])
+            end
+            check_timestamps(timestamps{k},OPTRONIS_vid{k},nr_of_images);
+        end
     end
 end
 
-function check_timestamps(OPTRONIS_data,OPTRONIS_vid,do_save_frames,nr_of_images,bitmultiplicator,fix_Optronis_skipped_frame)
+function check_timestamps(timestamp,OPTRONIS_vid,nr_of_images)
 %time between the frames from the microsecond counter in the image header (image counter / stamp on)
-timestamp=nan(nr_of_images*2,1);
-cntr2=1;
-disp('Getting timestamps from images...')
-for i=(1+fix_Optronis_skipped_frame) : 1 : do_save_frames
-    timestamp(cntr2)=extractOptronisMetadata(OPTRONIS_data(1,1:5,:,cntr2)*bitmultiplicator).MicrosecondCounter;
-    cntr2=cntr2+1;
-end
-disp('... done.')
 OPTRONIS_src = getselectedsource(OPTRONIS_vid);
 OPTRONIS_src.BFGTLNodeName = 'AcquisitionFrameRate';
 setpoint_delta_t=1/str2double(OPTRONIS_src.BFGTLNodeValueStr)*1000^2;

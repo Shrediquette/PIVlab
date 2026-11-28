@@ -162,6 +162,7 @@ function test_stereo_recording(testCase)
 % stereo mode, session saved; camera settings as for one camera
 folder = new_folder(testCase, 'recording');
 h = start_capture_gui(folder, 2, 2);
+gui.switchui('multip24'); % Image Acquisition panel (the CAM button check at the end)
 set(h.ac_pivcapture_save, 'Value', 1);
 set(h.ac_imgamount, 'String', '10');
 acquisition.piv_capture_Callback;

@@ -69,30 +69,14 @@ if isempty(fh)
             camfilemode='PIVMode10bit';
         end
 
-        %% select cam subtype
+        %% open camera 1 (Cyclone: camera file chosen by PIVlab_capture_OPTRONIS_bitflow_open, also for two cameras on one grabber)
         camera_sub_type = gui.retr('camera_sub_type');
-        if contains(camera_sub_type, '25-150')
-            bfml_name = 'Optronis-Cyclone-25-150-M_OLT.bfml';
-        elseif contains(camera_sub_type, 'CyclonePlus-25')
-            bfml_name = 'Optronis-CyclonePlus-25-M_OLT.bfml'; %without AcquisitionFrameRate (read-only while TriggerMode is On)
-        elseif contains(camera_sub_type, '2-2000')
-            bfml_name = 'Optronis-Cyclone-2-2000-M_OLT.bfml';
-        elseif contains(camera_sub_type, '1HS-3500')
-            bfml_name = 'Optronis-Cyclone-1HS-3500-M_OLT.bfml'; %does not exist yet
+        if contains(camera_sub_type, 'CyclonePlus-25')
+            bfml_path = fullfile(fileparts(mfilename('fullpath')), [camfilemode '@Optronis-CyclonePlus-25-M_OLT.bfml']); %without AcquisitionFrameRate (read-only while TriggerMode is On)
+            OPTRONIS_vid = videoinput('bitflow', 1, [bfml_path ';BuffersToUse=' num2str(4)]);
         else
-            disp('bfml file does not exist for this camera type')
-            return
-        end
-
-        bfml_dir  = fileparts(mfilename('fullpath'));
-        bfml_path = fullfile(bfml_dir, [camfilemode '@' bfml_name]);
-
-        try
-            OPTRONIS_vid = videoinput('bitflow', 1, [bfml_path ';BuffersToUse=' num2str(4)]);
-        catch
-            %two Cyclone-2-2000-M on one grabber (stereo): two CoaXPress links per camera
-            bfml_path = fullfile(bfml_dir, [camfilemode '@Optronis-Cyclone-2-2000-M-2links_OLT.bfml']);
-            OPTRONIS_vid = videoinput('bitflow', 1, [bfml_path ';BuffersToUse=' num2str(4)]);
+            OPTRONIS_vids = PIVlab_capture_OPTRONIS_bitflow_open(camfilemode,1,4,false);
+            OPTRONIS_vid = OPTRONIS_vids{1}; %no camera: error, caught below (N/A in the window)
         end
         OPTRONIS_src = OPTRONIS_vid.Source;
 

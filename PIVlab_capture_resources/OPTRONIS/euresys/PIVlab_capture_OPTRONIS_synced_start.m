@@ -159,8 +159,7 @@ if fps_too_high==0
     tmp=get(image_handle_OPTRONIS,'CData');
     tmp=size(tmp(:,:,1));
     set(image_handle_OPTRONIS,'CData',ones(tmp)*35);
-    delete(frame_nr_display);
-    frame_nr_display=text(100,100,'Ready!','Color',[1 1 0]);
+    set(frame_nr_display,'String','Ready!'); %status text of acquisition.live_images
     OPTRONIS_src.AcquisitionFrameRate = frame_rate; %muss man auch setzen damit exposure time akzeptiert wird...
     OPTRONIS_src.ExposureTime=exposure_time;
     pause(0.01)
