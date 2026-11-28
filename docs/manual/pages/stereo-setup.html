@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Stereo-PIV set-up and recording · PIVlab Manual</title>
-  <meta name="description" content="How to set up a stereo-PIV (2D3C) experiment and record it: camera arrangement and forward scatter, Scheimpflug focusing, lens calibration images, calibration board in the light sheet, particle images of both cameras.">
+  <meta name="description" content="How to set up a stereo-PIV (2D3C) experiment and record it: camera arrangement and forward scatter, light sheet, Scheimpflug focusing on the board in the sheet, calibration images, particle images of both cameras.">
   <link rel="stylesheet" href="../assets/css/style.css">
 </head>
 <body>
@@ -24,10 +24,9 @@
     <h2 id="overview">Overview</h2>
     <ol>
       <li><a href="#arrangement">Cameras and laser</a>: two viewing directions, bright forward scatter.</li>
-      <li><a href="#focus">Focus</a> both cameras on the board at the measurement position.</li>
-      <li><a href="#lens-images">Images for the lens calibration</a>, for each camera.</li>
-      <li><a href="#board">Board at the measurement position</a>: the overlap of both views.</li>
-      <li><a href="#board-images">Light sheet on the board, board images</a>.</li>
+      <li><a href="#sheet">Light sheet</a>: it defines the measurement plane.</li>
+      <li><a href="#focus">Board in the sheet</a>: focus both cameras, check the overlap.</li>
+      <li><a href="#calibration-images">Calibration images</a>: one per camera in the sheet, then many for the lens.</li>
       <li><a href="#recording">Particle images</a> of both cameras.</li>
     </ol>
 
@@ -60,62 +59,67 @@
     oblique plane is sharp everywhere. The board also defines the
     <a href="stereo-piv.html#coordinates">coordinate system</a> of the result, as seen from camera 1.</p>
 
-    <h2 id="focus">2. Focus on the board</h2>
-    <p>Place the calibration board (made with
-    <a href="camera-calibration.html#markerboard"><span class="ui">Generate Charuco board</span></a>) at
-    the measurement position and focus both cameras on it; with Scheimpflug adapters, adjust focus and
-    tilt until the <strong>whole board</strong> is sharp. The <span class="ui">Sharpness</span> overlay
-    of the <a href="capture.html#focusing">live image</a> rates the focus in the left, centre and right
-    third of the image.</p>
+    <h2 id="sheet">2. Light sheet</h2>
+    <p>Switch the laser on and set the position and the thickness of the light sheet.
+    <strong>This plane is the measurement plane.</strong> With the laser on it is visible, so the
+    board can be slid into it in the next step.</p>
     <figure>
-      <img src="../assets/img/stereo-piv/workflow/stereo-piv-step-2-focus.svg" width="560" height="340" loading="lazy" alt="The calibration board at the measurement position, seen by camera 1 and camera 2; both camera images show the whole board sharp.">
-      <figcaption>Focus both cameras on the board at the measurement position.</figcaption>
+      <img src="../assets/img/stereo-piv/workflow/stereo-piv-step-2-light-sheet.svg" width="560" height="340" loading="lazy" alt="A laser with sheet optics spreads a light sheet through a tank; the plane of the sheet is marked and both cameras look at it.">
+      <figcaption>The light sheet defines the measurement plane.</figcaption>
     </figure>
 
-    <h2 id="lens-images">3. Images for the lens calibration</h2>
-    <p>For each camera, record images of the board at many positions and tilts, covering the whole
-    image. They are used for the <a href="stereo-piv.html#lens">lens calibration</a> of that camera.</p>
-    <figure>
-      <img src="../assets/img/stereo-piv/workflow/stereo-piv-step-3-lens-calibration.svg" width="560" height="340" loading="lazy" alt="Lens calibration: the board is moved and tilted in front of camera 1 into many positions; the recorded images show it at different places and angles. The same is repeated for camera 2.">
-      <figcaption>Many board images per camera, at different positions and tilts.</figcaption>
-    </figure>
-    <p>The lens calibration is only valid for these camera and lens settings. If there is no space at
-    the measurement position, record these images beforehand; afterwards focus, Scheimpflug angle and
-    the other lens settings must not change. The cameras themselves may still be moved.</p>
-
-    <h2 id="board">4. Board at the measurement position</h2>
-    <p>Put the board exactly where you want to measure: its surface defines the measurement plane.
-    Align the cameras so that their views <strong>overlap as much as possible</strong>; only the
-    overlap is measured with both cameras. The board should fill most of the overlap.</p>
-    <figure>
-      <img src="../assets/img/stereo-piv/workflow/stereo-piv-step-4-board-position.svg" width="560" height="340" loading="lazy" alt="The board at the measurement position in a tank; the views of camera 1 and camera 2 overlap almost completely, the overlap is the measurement area.">
-      <figcaption>The board at the measurement position; the overlap of both views is the measurement area.</figcaption>
-    </figure>
-
-    <h2 id="board-images">5. Light sheet on the board, board images</h2>
+    <h2 id="focus">3. Board in the sheet: focus and overlap</h2>
+    <p>Slide the calibration board (made with
+    <a href="camera-calibration.html#markerboard"><span class="ui">Generate Charuco board</span></a>)
+    into the sheet, so that its surface lies in the visible plane. Then:</p>
     <ol class="steps">
-      <li>Switch the laser on and aim the light sheet at the board: the centre of the sheet should lie
-      on the board face that the cameras see.</li>
-      <li><strong>Switch the laser off</strong> and record the board with both cameras under normal
-      lighting: the sheet only grazes the board and lights it badly. These are the
-      <strong>board images in the light sheet</strong>, one per camera. Both must show the board in the
-      same position, ideally recorded at the same moment. With
-      <a href="capture.html#stereo">stereo acquisition</a> in PIVlab, tick
-      <span class="ui">Calibration</span> to see the detected markers in both images, then
-      <span class="ui">Snapshot</span> saves one image per camera.</li>
-      <li>Remove the board. <strong>From now on the cameras must not move.</strong></li>
+      <li>Focus both cameras on the board; with Scheimpflug adapters, adjust focus and tilt until the
+      <strong>whole board</strong> is sharp. The <span class="ui">Sharpness</span> overlay of the
+      <a href="capture.html#focusing">live image</a> rates the focus in the left, centre and right
+      third of the image.</li>
+      <li>Aim the cameras so that their views <strong>overlap as much as possible</strong>; only the
+      overlap is measured with both cameras. The board should fill most of it. In
+      <a href="capture.html#stereo">stereo acquisition</a>, the dashed frame in the live images shows
+      the overlap.</li>
     </ol>
     <figure>
-      <img src="../assets/img/stereo-piv/workflow/stereo-piv-step-5-board-in-light-sheet.svg" width="560" height="340" loading="lazy" alt="The light sheet is aligned on the board; the board images of both cameras are then recorded with the laser off, under normal lighting.">
-      <figcaption>Align the sheet on the board, then record the board images with the laser off.</figcaption>
+      <img src="../assets/img/stereo-piv/workflow/stereo-piv-step-3-board-in-sheet.svg" width="560" height="340" loading="lazy" alt="The board in the light sheet inside a tank; the views of camera 1 and camera 2 overlap almost completely and the board fills the overlap. Both camera images show the whole board sharp.">
+      <figcaption>Board in the sheet: focus both cameras, and make their views overlap.</figcaption>
     </figure>
-    <p>A small offset or tilt between the sheet and the board is not a problem: the
-    <a href="stereo-piv.html#disparity">disparity correction</a> measures and corrects it on the
-    particle images.</p>
 
-    <h2 id="recording">6. Particle images</h2>
+    <h2 id="calibration-images">4. Calibration images</h2>
+    <p>Two sets of images, recorded with the same board and without touching the cameras or the
+    lenses in between.</p>
+    <figure>
+      <img src="../assets/img/stereo-piv/workflow/stereo-piv-step-4-calibration-images.svg" width="560" height="340" loading="lazy" alt="a) For the stereo calibration: the board still in the light sheet, one image per camera, laser off. b) For the lens: the board then moved and tilted in front of camera 1 into many positions, with the recorded images; repeated for camera 2.">
+      <figcaption>One image per camera with the board still in the sheet, then many images per camera for the lens.</figcaption>
+    </figure>
+    <ol class="steps">
+      <li><strong>For the stereo calibration</strong>: the board is still in the sheet from step 3, so
+      record it there once with each camera, with the <strong>laser off</strong> and under normal
+      lighting — the sheet only grazes the board and lights it badly. Both images must show the board
+      in the same position, ideally recorded at the same moment. With
+      <a href="capture.html#stereo">stereo acquisition</a>, tick <span class="ui">Calibration</span>
+      to see the detected markers in both images; <span class="ui">Snapshot</span> saves one image per
+      camera.</li>
+      <li><strong>For the lens of each camera</strong>: then record the board at many positions and
+      tilts, covering the whole image. They are used for the
+      <a href="stereo-piv.html#lens">lens calibration</a> of that camera. No laser is needed, but
+      record them through the same window and the same water as the measurement.</li>
+      <li>Remove the board. <strong>From now on the cameras must not move.</strong></li>
+    </ol>
+    <p>The lens calibration is only valid for these camera and lens settings: focus, Scheimpflug angle
+    and the other lens settings must not change afterwards. A small offset or tilt between the sheet
+    and the board is not a problem: the <a href="stereo-piv.html#disparity">disparity correction</a>
+    measures and corrects it on the particle images.</p>
+
+    <h2 id="recording">5. Particle images</h2>
     <p>Seed the flow and record image pairs with both cameras at the same moment, synchronized with the
-    laser. Both cameras must give the same number of images.</p>
+    laser.</p>
+    <figure>
+      <img src="../assets/img/stereo-piv/workflow/stereo-piv-step-5-record-the-flow.svg" width="560" height="340" loading="lazy" alt="The seeded flow in the light sheet seen by both cameras, and the recorded image pairs: camera 1 A and B, camera 2 A and B.">
+      <figcaption>One image pair per camera, both triggered at the same moment as the laser.</figcaption>
+    </figure>
     <ul>
       <li>With <a href="capture.html#stereo">stereo acquisition</a> in PIVlab, both cameras get the same
       trigger and the recording opens directly in stereo mode.</li>

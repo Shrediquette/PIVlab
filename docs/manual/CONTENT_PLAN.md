@@ -289,6 +289,79 @@ Findings worth never re-deriving:
 
 Newest first. **Add an entry whenever you change the manual**, and bump the watermark.
 
+### 2026-11-28 — stereo-PIV workflow drawings reordered (steps 2–5)
+The eight-drawing explainer was rearranged on the user's initiative. What was wrong with the old
+order, in case anyone is tempted to put it back:
+
+- **The board entered the measurement plane twice.** Old step 2 placed it there to focus, step 3
+  took it out to wave it through the field of view, step 4 put it back "exactly where you want to
+  measure" — two careful positioning jobs, in a tank two wet ones.
+- **Three of eight panels drew the same scene** (board at the measurement position with both
+  cameras), distinguished only by what was annotated: sharpness, overlap, light sheet.
+- **They contradicted each other**: old step 2 drew the board with no tank, steps 4 and 5 inside
+  it — i.e. focus in air, measure through glass and water.
+- **Camera aiming was split from camera set-up**: the overlap criterion only appeared in step 4,
+  after the lens calibration, although framing has to happen before focusing.
+- **The board defined the plane and the laser was aimed at it** — backwards for most rigs, and it
+  forced one drawing to hold both laser-on (aim the sheet) and laser-off (record the board).
+- **Old step 7 bundled a lab action with a computation** ("record the flow, correct the
+  disparity"), which is why the wiki had to say "steps 1–5 *and the recording*".
+
+**New order** (file names changed with it):
+
+| | | from |
+|---|---|---|
+| 1 | Cameras and laser | 1 |
+| 2 | **Set the light sheet** — it is the measurement plane | first half of 5 |
+| 3 | **Board in the light sheet: focus** and overlap | 2 + half of 4 |
+| 4 | **Record the calibration images** — one per camera in the sheet, then many for the lens | 3 + second half of 5 |
+| 5 | **Record the flow** | split out of 7 |
+| 6 | **In the software:** stereo calibration | 6 |
+| 7 | **In the software:** disparity correction | second half of 7 |
+| 8 | **In the software:** from both cameras to u, v, w | 8 |
+
+The key idea: **the light sheet defines the measurement plane**, so the plane is *visible* and the
+board can be slid into it in seconds. Steps 1–5 are now the work at the rig and 6–8 the work in
+the software, so the two manual pages split contiguously (`stereo-setup.html` = 1–5,
+`stereo-piv.html` = 6–8); titles 6–8 start with "In the software:" so the split is also visible in
+the overview drawing, where all eight titles are read side by side.
+
+**Inside step 4, the board image comes first.** The first draft had the lens images first and the
+board image last, on the theory that a camera knocked during the lens images would then not
+corrupt the stereo calibration. It is not worth it: the board is already standing in the sheet at
+the end of step 3, and that order makes the user take it out of its aligned position and put it
+back. Record it where it stands, then move it around for the lens images.
+
+Changed: `tools/stereo_workflow_drawings.mjs` (regenerates all 20 SVG/PNG files plus the overview
+and the link-preview card), `pages/stereo-setup.html` (6 headings → 5, new anchors `#sheet`,
+`#focus`, `#calibration-images`; `#lens-images`, `#board`, `#board-images` are gone and the links
+from `capture.html` and `stereo-piv.html` now point at `#calibration-images`), the wiki
+`8_stereo_piv_explained.md` (steps, alt texts, the CC-BY download list and the JSON-LD file list,
+all of which name the files) and `llms.txt`. Three new search records (114 → 117).
+Deleted: `stereo-piv-step-{2-focus,3-lens-calibration,4-board-position,5-board-in-light-sheet}.{svg,png}`.
+
+**Drawing rules learned from the review of this set** (the user looked at the rendered images):
+
+- **Checkers must stay square.** A board thumbnail is drawn with `boardThumb()`, which keeps the
+  3:2 shape of the real board and adds only a keystone, so the checkers in the thumbnail match the
+  board drawn beside it. Hand-written quads produced 2.5:1 thumbnails with visibly squashed
+  checkers.
+- **Do not state what nobody claimed.** "…, not the other way round", "X is not Y": if the wrong
+  idea is not on the site, do not argue against it. This applies to the drawings too, not only the
+  prose.
+- **Do not ask for what cannot be judged.** "Both cameras must see the same part of the sheet" was
+  in step 2, where nothing but the sheet is visible — the overlap can only be aimed with the board
+  in place (step 3).
+- **Do not give the user work the program does.** "Both must give the same number of images" was
+  in step 5; PIVlab's stereo acquisition takes care of it.
+- Captions: ~95 characters per line at `s: 12`, and a 3-line caption leaves content room only down
+  to y ≈ 286. Check every regenerated PNG for clipped lines and for labels colliding with the
+  thumbnail boxes above them.
+
+**When you touch these drawings**: the step *names* appear in six places besides the drawings —
+both manual pages, the wiki's step headings, its `steps` and `files` Liquid lists, `llms.txt`, and
+the search index. Grep for the old slug before you finish.
+
 ### 2026-11-24 — stereo UI renames
 GUI labels renamed: "Import stereo / multicam images" (Input data panel, buttons now 11 pt so the label
 fits), menu and panel "Stereo-PIV / multicam", button "Compute stereo / 3D alignment" (sub-box
