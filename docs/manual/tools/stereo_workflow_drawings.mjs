@@ -104,6 +104,14 @@ function board(q, nx = 7, ny = 5, o = {}) {
   const tint = o.tint ? poly(q, { f: o.tint, fo: 0.28 }) : '';
   return `<g${o.op ? ` opacity="${o.op}"` : ''}>${poly(q, { f: C.white })}${s}${tint}${poly(q, { c: C.line, w: 1.3 })}</g>`;
 }
+// the board as a camera sees it: 3:2 like the real board, so the checkers stay square.
+// k = keystone (k > 0: the left edge is the nearer one), because each camera looks at it at an angle.
+function boardThumb(x, y, w, h, k = 0.12, o = {}) {
+  const cx = x + w / 2, cy = y + h / 2;
+  const hw = Math.min(w * 0.42, h * 0.42 * 1.5), hh = hw / 1.5;
+  const hl = hh * (1 + k), hr = hh * (1 - k);
+  return board([[cx - hw, cy - hl], [cx + hw, cy - hr], [cx + hw, cy + hr], [cx - hw, cy + hl]], 7, 5, o);
+}
 function board3D(P, cx, cy, cz, hw, hh, yaw = 0, pitch = 0) {
   const a = yaw * Math.PI / 180, b = pitch * Math.PI / 180;
   return [[-hw, 0, hh], [hw, 0, hh], [hw, 0, -hh], [-hw, 0, -hh]].map(([x, y, z]) => {
@@ -276,101 +284,121 @@ const add = (name, s) => { files[name] = s; };
     'forward scatter. A Scheimpflug adapter on each camera keeps the oblique view sharp everywhere.']));
 }
 
-// ===== 2: focus on the board =====
+// ===== 2: the light sheet is the measurement plane =====
 {
-  const { boardQ, c1, c2 } = scene([16, 52, 340, 226]);
-  let b = cone(c1.lens, boardQ, C.cam1) + cone(c2.lens, boardQ, C.cam2) + board(boardQ) + c1.svg + c2.svg;
-  b += thumb(380, 60, 150, 80, C.cam1, 'camera 1', board([[396, 68], [514, 77], [514, 123], [396, 132]]));
-  b += thumb(380, 182, 150, 80, C.cam2, 'camera 2', board([[396, 199], [514, 190], [514, 254], [396, 245]]));
-  b += text(455, 158, 'sharp everywhere ✓', { a: 'middle', c: C.line, s: 11 });
-  add('stereo-step2-focus.svg', svg(2, 'Focus both cameras on the board', b, [
-    'Place the calibration board (generate it in PIVlab) where you will measure.',
-    'Adjust focus and Scheimpflug angle until the whole board is sharp in both cameras.',
-    'Tip: the Sharpness overlay of the PIVlab live image rates the left, centre and right third.']));
+  const { P, c1, c2 } = scene([16, 52, 372, 212], [[-230, 220, 100], [-230, 220, 120]]);
+  let b = tank(P, -150, 150, 120, 300, 0, 170);
+  const planeQ = [P(-150, 220, 170), P(150, 220, 170), P(150, 220, 4), P(-150, 220, 4)];
+  b += poly(planeQ, { f: C.laser, fo: 0.06, c: C.laser, w: 1.3, dash: '6 4' });
+  b += laserBox(P, -230, 220, 110) + sheetFan(P, [-180, 110], 220, 150, 18, 172, 0.22);
+  b += c1.svg + c2.svg;
+  const lp = P(-230, 220, 128);
+  b += `<rect x="${r(lp[0] - 37)}" y="${r(lp[1] + 48)}" width="118" height="16" fill="${C.bg}"/>`;
+  b += text(lp[0] - 34, lp[1] + 60, 'laser + sheet optics', { c: C.laser, s: 11, b: true });
+  const mp = P(150, 220, 150);
+  b += line([mp[0] + 8, mp[1] - 4], [414, 96], { c: C.laser, w: 1 });
+  b += text(418, 92, 'light sheet =', { c: C.laser, s: 12, b: true });
+  b += text(418, 107, 'measurement', { c: C.laser, s: 12, b: true });
+  b += text(418, 122, 'plane', { c: C.laser, s: 12, b: true });
+  add('stereo-step2-light-sheet.svg', svg(2, 'Set the light sheet', b, [
+    'Switch the laser on and set the position and the thickness of the light sheet. This plane is the',
+    'measurement plane. With the laser on it is visible, which is what the next step needs.']));
 }
 
-// ===== 3: lens calibration =====
+// ===== 3: board in the light sheet: focus, and the overlap of both views =====
 {
-  const camPos = [0, 0, 40];
-  const poses = [[-100, 180, 128, 28, 12], [100, 190, 130, -24, -14], [-95, 200, 66, -18, 22], [100, 185, 64, 30, -12]];
-  const key = [camPos, [-150, 160, 170], [150, 160, 170], [-150, 230, 30], [150, 230, 30], [-30, -30, 20], [30, -30, 20]];
-  const P = fitPerspective([40, -360, 260], [0, 170, 90], key, [40, 50, 310, 222]);
-  let b = '';
-  for (const p of poses) b += board(board3D(P, p[0], p[1], p[2], 42, 30, p[3], p[4]), 6, 4, { op: 0.32, plain: true });
-  const main = board3D(P, 0, 170, 100, 46, 33, -12, 10);
-  const cam = camera3D(P, camPos, [0, 170, 100], C.cam1);
-  b += cone(cam.lens, main, C.cam1, 0.1) + board(main, 6, 4) + cam.svg;
-  b += text(20, 236, 'move and tilt', { c: C.line, s: 11 }) + text(20, 249, 'the board', { c: C.line, s: 11 });
-  b += text(380, 62, 'images of camera 1', { c: C.cam1, s: 11, b: true });
-  const quads = [
-    [[8, 8], [56, 12], [54, 38], [10, 34]], [[14, 6], [62, 10], [60, 40], [12, 36]], [[6, 12], [40, 6], [46, 36], [8, 40]],
-    [[20, 10], [62, 14], [58, 40], [24, 36]], [[10, 6], [50, 10], [48, 30], [8, 26]], [[24, 14], [64, 8], [62, 38], [26, 42]]];
-  quads.forEach((q, i) => {
-    const x = 380 + (i % 2) * 82, y = 70 + Math.floor(i / 2) * 56;
-    b += thumb(x, y, 72, 48, C.cam1, '', board(q.map(([a, c]) => [x + a, y + c]), 5, 4, { plain: true }));
-  });
-  // camera 2: the same symbol, small
-  const corners = []; for (const x of [-26, 26]) for (const y of [-18, 40]) for (const z of [-16, 16]) corners.push([x, y, z]);
-  const Pi = fitPerspective([40, -360, 260], [0, 170, 90], corners, [396, 236, 50, 36]);
-  b += camera3D(Pi, [0, 0, 0], [0, 170, 40], C.cam2).svg;
-  b += text(458, 252, 'repeat for', { c: C.cam2, s: 11, b: true }) + text(458, 266, 'camera 2', { c: C.cam2, s: 11, b: true });
-  add('stereo-step3-lens-calibration.svg', svg(3, 'Lens calibration, for each camera', b, [
-    'Move the board through the whole image at many positions and tilts, then repeat for camera 2.',
-    'No space at the measurement position? Calibrate before, then do not change',
-    'focus, Scheimpflug angle or other lens settings.']));
-}
-
-// ===== 4: board at the measurement position, fields of view =====
-{
-  const { P, boardQ, c1, c2 } = scene([16, 50, 360, 232]);
-  const fp1 = [[-108, 162], [96, 172], [96, 34], [-108, 44]].map(([x, z]) => P(x, 220, z));
-  const fp2 = [[-96, 172], [108, 162], [108, 44], [-96, 34]].map(([x, z]) => P(x, 220, z));
+  const { P, boardQ, c1, c2 } = scene([16, 50, 318, 222]);
+  const fp1 = [[-112, 166], [96, 176], [96, 30], [-112, 40]].map(([x, z]) => P(x, 220, z));
+  const fp2 = [[-96, 176], [112, 166], [112, 40], [-96, 30]].map(([x, z]) => P(x, 220, z));
   const ov = clip(fp1, fp2);
   let b = tank(P, -150, 150, 120, 300, 0, 170);
   b += cone(c1.lens, fp1, C.cam1, 0.07) + cone(c2.lens, fp2, C.cam2, 0.07);
-  b += poly(ov, { f: C.grey2, fo: 0.9 }) + board(boardQ);
+  b += poly(ov, { f: C.grey2, fo: 0.9 });
+  b += board(boardQ, 7, 5, { tint: C.laser });
   b += poly(fp1, { c: C.cam1, w: 1.6, dash: '6 4' }) + poly(fp2, { c: C.cam2, w: 1.6, dash: '6 4' });
   b += c1.svg + c2.svg;
-  const lx = 418;
-  b += line([lx, 86], [lx + 18, 86], { c: C.cam1, w: 1.6, dash: '6 4' }) + text(lx + 24, 90, 'view of camera 1', { c: C.cam1, s: 11 });
-  b += line([lx, 106], [lx + 18, 106], { c: C.cam2, w: 1.6, dash: '6 4' }) + text(lx + 24, 110, 'view of camera 2', { c: C.cam2, s: 11 });
-  b += `<rect x="${lx}" y="120" width="18" height="11" fill="${C.grey2}"/>` + text(lx + 24, 130, 'overlap =', { c: C.line, s: 11 }) + text(lx + 24, 143, 'measurement area', { c: C.line, s: 11 });
-  add('stereo-step4-board-position.svg', svg(4, 'Board at the measurement position', b, [
-    'The board stands exactly where you want to measure. Align the cameras so that their views overlap',
-    'as much as possible; the overlap is the measurement area. The board should fill most of it.']));
+  // label the shaded overlap with a leader line
+  const ovTop = P(-30, 220, 170);
+  b += `<rect x="17" y="48" width="166" height="16" fill="${C.bg}"/>`;
+  b += text(20, 60, 'grey = overlap of both views', { c: C.line, s: 11, b: true });
+  b += line([180, 56], [ovTop[0], ovTop[1]], { c: C.line, w: 1, arrow: 'line' });
+  // right column: what the two cameras show
+  b += thumb(376, 60, 152, 84, C.cam1, 'camera 1', boardThumb(376, 60, 152, 84, 0.14, { tint: C.laser }));
+  b += thumb(376, 166, 152, 84, C.cam2, 'camera 2', boardThumb(376, 166, 152, 84, -0.14, { tint: C.laser }));
+  b += text(452, 268, 'whole board sharp in both ✓', { a: 'middle', c: C.line, s: 11 });
+  add('stereo-step3-board-in-sheet.svg', svg(3, 'Board in the light sheet: focus', b, [
+    'Slide the board into the visible sheet and focus both cameras on it: with a Scheimpflug adapter,',
+    'adjust focus and tilt until the whole board is sharp. Aim the cameras so that their views overlap',
+    'as much as possible; the board should fill the overlap.']));
 }
 
-// ===== 5: light sheet on the board, record it =====
+// ===== 4: the calibration images: many for the lens, one per camera in the sheet =====
 {
-  const H5 = 340;
-  const { P, boardQ, c1, c2 } = scene([16, 50, 360, 218], [[-230, 220, 100], [-230, 220, 120]]);
+  let b = line([246, 50], [246, 274], { c: C.grey2, w: 1 });
+  // a) the board image in the light sheet - the board is still standing there from step 3
+  b += text(20, 64, 'a) board still in the sheet, laser off:', { c: C.line, b: true, s: 12 });
+  b += text(20, 79, 'one image per camera', { c: C.line, b: true, s: 12 });
+  b += thumb(44, 100, 140, 84, C.cam1, 'camera 1', boardThumb(44, 100, 140, 84, 0.14));
+  b += thumb(44, 198, 140, 84, C.cam2, 'camera 2', boardThumb(44, 198, 140, 84, -0.14));
+  // b) lens calibration: the board moved and tilted through the whole image
+  b += text(258, 64, 'b) for the lens: move and tilt the board,', { c: C.line, b: true, s: 12 });
+  b += text(258, 79, 'many images per camera', { c: C.line, b: true, s: 12 });
+  {
+    const camPos = [0, 0, 40];
+    const poses = [[-100, 180, 128, 28, 12], [100, 190, 130, -24, -14], [-95, 200, 66, -18, 22], [100, 185, 64, 30, -12]];
+    const key = [camPos, [-150, 160, 170], [150, 160, 170], [-150, 230, 30], [150, 230, 30], [-30, -30, 20], [30, -30, 20]];
+    const P = fitPerspective([40, -360, 260], [0, 170, 90], key, [262, 92, 182, 112]);
+    for (const p of poses) b += board(board3D(P, p[0], p[1], p[2], 42, 30, p[3], p[4]), 6, 4, { op: 0.32, plain: true });
+    const main = board3D(P, 0, 170, 100, 46, 33, -12, 10);
+    const cam = camera3D(P, camPos, [0, 170, 100], C.cam1);
+    b += cone(cam.lens, main, C.cam1, 0.1) + board(main, 6, 4) + cam.svg;
+    const quads = [[[8, 10], [62, 15], [60, 41], [10, 36]], [[14, 8], [66, 12], [64, 43], [12, 39]], [[8, 14], [46, 7], [52, 38], [10, 43]]];
+    quads.forEach((q, i) => {
+      const x = 258 + i * 94, y = 226;
+      b += thumb(x, y, 80, 52, C.cam1, '', board(q.map(([a, c]) => [x + a, y + c]), 5, 4, { plain: true }));
+    });
+    b += text(258, 220, 'camera 1, then the same for camera 2', { c: C.cam1, s: 11, b: true });
+  }
+  add('stereo-step4-calibration-images.svg', svg(4, 'Record the calibration images', b, [
+    'a) The board is still in the sheet from step 3: record it once with each camera, with the laser off',
+    '(under the laser alone it is lit badly). b) Then move and tilt the board through the whole image and',
+    'record many images per camera. Afterwards remove the board — from now on, nothing may move.']));
+}
+
+// ===== 5: record the flow =====
+{
+  const { P, c1, c2 } = scene([16, 50, 288, 220], [[-230, 220, 100], [-230, 220, 120]]);
   let b = tank(P, -150, 150, 120, 300, 0, 170);
-  b += board(boardQ, 7, 5, { tint: C.laser });
-  b += laserBox(P, -230, 220, 110) + sheetFan(P, [-180, 110], 220, 150, 18, 172, 0.18);
+  b += laserBox(P, -230, 220, 110) + sheetFan(P, [-180, 110], 220, 150, 18, 172, 0.2);
+  // particles, only where the sheet actually is (inside the fan)
+  const fan = [[-180, 110], [150, 18], [150, 172]];
+  const side = (p, q, m) => (q[0] - p[0]) * (m[1] - p[1]) - (q[1] - p[1]) * (m[0] - p[0]);
+  for (let i = 0; i < 150; i++) {
+    const m = [-148 + rnd(i * 2 + 7) * 296, 10 + rnd(i * 2 + 8) * 158];
+    const s1 = side(fan[0], fan[1], m), s2 = side(fan[1], fan[2], m), s3 = side(fan[2], fan[0], m);
+    if (!((s1 >= 0 && s2 >= 0 && s3 >= 0) || (s1 <= 0 && s2 <= 0 && s3 <= 0))) continue;
+    b += dot(P(m[0], 220, m[1]), 1.5, C.line);
+  }
   b += c1.svg + c2.svg;
-  const lp = P(-230, 220, 128);
-  b += text(lp[0] - 4, lp[1] + 46, 'laser + sheet optics', { c: C.laser, s: 11, b: true });
-  const flash = (p, col) => [[-14, -10], [0, -16], [14, -10]].map(([dx, dy]) => line([p[0] + dx * 0.55, p[1] + dy * 0.55 - 8], [p[0] + dx, p[1] + dy - 10], { c: col, w: 1.3 })).join('');
-  // right column: the resulting data
-  b += text(462, 58, 'board images in the light sheet', { a: 'middle', c: C.line, s: 11, b: true });
-  b += thumb(392, 80, 140, 74, C.cam1, 'camera 1', board([[406, 88], [518, 96], [518, 140], [406, 148]], 7, 5));
-  b += thumb(392, 184, 140, 74, C.cam2, 'camera 2', board([[406, 198], [518, 191], [518, 250], [406, 243]], 7, 5));
-  b += text(462, 272, 'laser off, normal lighting', { a: 'middle', s: 10.5 });
-  // top view: sheet centre on the board face (camera side)
-  const ty = 50;
-  b += text(20, ty + 14, '', {});
-  add('stereo-step5-board-in-sheet.svg', svg(5, 'Align the light sheet, record the board', b, [
-    'Aim the light sheet at the board: its centre should lie on the board face (the camera side).',
-    'Then switch the laser off (it grazes the board) and record the board with both cameras under',
-    'normal lighting. Remove the board. From now on, the cameras must not move.']));
+  // right: one image pair per camera, both recorded at the same moment
+  b += line([318, 50], [318, 274], { c: C.grey2, w: 1 });
+  const pair = (y, col, label, shift) => thumb(336, y, 96, 62, col, label + ' A', spots(336, y, 96, 62, 0, 0, 30, 3)) +
+    thumb(444, y, 96, 62, col, 'B', spots(444, y, 96, 62, shift[0], shift[1], 30, 3)) +
+    line([434, y + 31], [442, y + 31], { c: col, w: 1.4 });
+  b += pair(84, C.cam1, 'camera 1', [6, -1]);
+  b += pair(196, C.cam2, 'camera 2', [4, 2]);
+  b += text(438, 164, 'one trigger for both cameras and the laser', { a: 'middle', c: C.line, s: 10.5 });
+  add('stereo-step5-record-the-flow.svg', svg(5, 'Record the flow', b, [
+    'Seed the flow and record image pairs with both cameras, triggered together with the laser: the A',
+    'image of camera 1 and the A image of camera 2 show the same particles at the same moment.']));
 }
 
 // ===== 6: stereo calibration =====
 {
   let b = '';
-  b += thumb(30, 64, 120, 68, C.cam1, 'camera 1', board([[42, 71], [138, 78], [138, 118], [42, 125]], 7, 5));
-  b += thumb(30, 196, 120, 68, C.cam2, 'camera 2', board([[42, 210], [138, 203], [138, 257], [42, 250]], 7, 5));
-  b += line([156, 100], [226, 140], { c: C.cam1, w: 1.6, arrow: 'cam1' }) + line([156, 228], [226, 190], { c: C.cam2, w: 1.6, arrow: 'cam2' });
+  b += thumb(28, 64, 132, 88, C.cam1, 'camera 1', boardThumb(28, 64, 132, 88, 0.14));
+  b += thumb(28, 190, 132, 88, C.cam2, 'camera 2', boardThumb(28, 190, 132, 88, -0.14));
+  b += line([168, 110], [228, 140], { c: C.cam1, w: 1.6, arrow: 'cam1' }) + line([168, 232], [228, 192], { c: C.cam2, w: 1.6, arrow: 'cam2' });
   const gx = 236, gy = 66, gw = 300, gh = 200;
   b += `<rect x="${gx}" y="${gy}" width="${gw}" height="${gh}" fill="${C.white}" stroke="${C.line}" stroke-width="1.2"/>`;
   for (let i = 1; i < 10; i++) b += line([gx + i * gw / 10, gy], [gx + i * gw / 10, gy + gh], { c: C.grey, w: 1 });
@@ -380,12 +408,12 @@ const add = (name, s) => { files[name] = s; };
   const ov = clip(v1, v2);
   b += poly(v1, { f: C.cam1, fo: 0.10, c: C.cam1, w: 1.6 }) + poly(v2, { f: C.cam2, fo: 0.10, c: C.cam2, w: 1.6 });
   b += poly(ov, { f: C.grey2, fo: 0.55 });
-  b += board([[gx + 90, gy + 45], [gx + 210, gy + 45], [gx + 210, gy + 145], [gx + 90, gy + 145]], 7, 6, { op: 0.6 });
+  b += board([[gx + 88, gy + 50], [gx + 212, gy + 50], [gx + 212, gy + 133], [gx + 88, gy + 133]], 7, 5, { op: 0.6 });
   b += poly(ov, { c: C.line, w: 1.6, dash: '6 3' });
   b += text(gx + gw / 2, gy - 8, 'common grid in the light sheet (both cameras)', { a: 'middle', c: C.line, s: 11, b: true });
   b += `<rect x="${gx + 85}" y="${gy + 158}" width="130" height="18" rx="3" fill="${C.white}" fill-opacity="0.85"/>`;
   b += text(gx + 150, gy + 171, 'overlap = region of interest', { a: 'middle', c: C.line, s: 11 });
-  add('stereo-step6-stereo-calibration.svg', svg(6, 'Stereo calibration', b, [
+  add('stereo-step6-stereo-calibration.svg', svg(6, 'In the software: stereo calibration', b, [
     'PIVlab finds the board corners in both images, computes where the cameras are and maps both',
     'onto one common grid: a point of the sheet is at the same pixel in both cameras.']));
 }
@@ -422,9 +450,10 @@ const add = (name, s) => { files[name] = s; };
     b += line([x - dx / 2, y - dy / 2], [x + dx / 2, y + dy / 2], { c: C.line, w: 1.3, arrow: 'line' });
   }
   b += text(448, 270, 'fitted map → both cameras corrected', { a: 'middle', s: 11, c: C.line });
-  add('stereo-step7-disparity.svg', svg(7, 'Record the flow, correct the disparity', b, [
+  add('stereo-step7-disparity.svg', svg(7, 'In the software: disparity correction', b, [
     'The sheet is never exactly at the board position, so the cameras place a particle at different points.',
-    'Correlating camera 1 A with camera 2 A measures this map; it corrects both cameras.']));
+    'Correlating camera 1 A with camera 2 A measures this map; it corrects both cameras and gives the',
+    'real position and tilt of the light sheet.']));
 }
 
 // ===== 8: ANALYZE: 2D PIV of each camera, then automatically u, v, w =====
@@ -464,7 +493,7 @@ const add = (name, s) => { files[name] = s; };
   b += line(O, [O[0] + ey[0] * 30, O[1] + ey[1] * 30], { c: C.mute, w: 1.3, arrow: 'mute' }) + text(O[0] + ey[0] * 36 + 2, O[1] + ey[1] * 36 + 2, 'Y', { c: C.mute, b: true, s: 11 });
   b += line(O, [O[0], O[1] - 30], { c: C.mute, w: 1.3, arrow: 'mute' }) + text(O[0] - 4, O[1] - 36, 'Z', { c: C.mute, b: true, s: 11 });
   b += text(O[0] - 12, O[1] - 18, 'toward', { s: 10, a: 'end' }) + text(O[0] - 12, O[1] - 6, 'camera 1', { s: 10, c: C.cam1, a: 'end' });
-  add('stereo-step8-analysis.svg', svg(8, 'ANALYZE: from both cameras to u, v and w', b, [
+  add('stereo-step8-analysis.svg', svg(8, 'In the software: from both cameras to u, v and w', b, [
     'ANALYZE runs a 2D PIV analysis of each camera (same settings, corrected images). The two fields',
     'differ because each camera sees the out-of-plane motion from its own side; PIVlab combines them',
     'automatically into one 3D vector per point: u, v in the board plane, w along Z.']));
@@ -472,8 +501,8 @@ const add = (name, s) => { files[name] = s; };
 
 // ---------- output ----------
 const NAMES = {
-  1: 'stereo-piv-step-1-cameras-and-laser', 2: 'stereo-piv-step-2-focus', 3: 'stereo-piv-step-3-lens-calibration',
-  4: 'stereo-piv-step-4-board-position', 5: 'stereo-piv-step-5-board-in-light-sheet', 6: 'stereo-piv-step-6-stereo-calibration',
+  1: 'stereo-piv-step-1-cameras-and-laser', 2: 'stereo-piv-step-2-light-sheet', 3: 'stereo-piv-step-3-board-in-sheet',
+  4: 'stereo-piv-step-4-calibration-images', 5: 'stereo-piv-step-5-record-the-flow', 6: 'stereo-piv-step-6-stereo-calibration',
   7: 'stereo-piv-step-7-disparity-correction', 8: 'stereo-piv-step-8-analysis-u-v-w',
 };
 const tiles = Object.values(files); // in step order, with the step number (overview and card)

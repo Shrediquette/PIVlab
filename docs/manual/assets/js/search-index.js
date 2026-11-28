@@ -474,13 +474,31 @@ window.MANUAL_SEARCH = [
     title: "Stereo-PIV analysis (2D3C)",
     href: "pages/stereo-piv.html", hash: "top",
     section: "Stereo-PIV (2D3C)",
-    text: "stereo piv analysis two cameras 2d3c three components w out-of-plane import stereo images camera switch lens calibration board image load target image stereo calibration disparity correction remaining disparity reconstruction residual colour bar coordinate system x y z u v w tilted sensor check analysis rectified board stereo-piv panel checklist export w column vtk tecplot ascii mat w component 3d magnitude mean tke"
+    text: "stereo piv analysis two cameras 2d3c three components w out-of-plane import stereo images import stereo / multicam images multicam camera switch lens calibration board image load target image stereo calibration disparity correction remaining disparity reconstruction residual colour bar coordinate system x y z u v w tilted sensor check analysis rectified board stereo-piv panel stereo-piv / multicam panel compute stereo / 3d alignment checklist export w column vtk tecplot ascii mat w component 3d magnitude mean tke"
   },
   {
     title: "Stereo-PIV: set-up and recording",
     href: "pages/stereo-setup.html", hash: "top",
     section: "Stereo-PIV (2D3C)",
-    text: "stereo piv set-up setup experiment recording two cameras laser camera arrangement angle opposite sides same side forward scatter backward scatter particle brightness transparent board mirrored scheimpflug adapter focus sharpness overlay charuco board lens calibration images measurement position overlap field of view light sheet alignment board images laser off normal lighting snapshot particle images synchronized"
+    text: "stereo piv set-up setup experiment recording two cameras laser camera arrangement angle opposite sides same side forward scatter backward scatter particle brightness transparent board mirrored scheimpflug adapter focus sharpness overlay charuco board lens calibration images measurement plane overlap field of view light sheet alignment board images laser off normal lighting snapshot particle images synchronized order of the steps"
+  },
+  {
+    title: "Stereo-PIV: the light sheet is the measurement plane",
+    href: "pages/stereo-setup.html", hash: "sheet",
+    section: "Stereo-PIV (2D3C)",
+    text: "light sheet measurement plane position thickness align laser sheet optics where to measure visible plane"
+  },
+  {
+    title: "Stereo-PIV: board in the sheet, focus and overlap",
+    href: "pages/stereo-setup.html", hash: "focus",
+    section: "Stereo-PIV (2D3C)",
+    text: "board in the light sheet focus scheimpflug tilt whole board sharp sharpness overlay aim the cameras views overlap measurement area dashed frame charuco board"
+  },
+  {
+    title: "Stereo-PIV: the calibration images",
+    href: "pages/stereo-setup.html", hash: "calibration-images",
+    section: "Stereo-PIV (2D3C)",
+    text: "calibration images board image in the light sheet one per camera laser off normal lighting snapshot lens calibration many positions tilts whole image window water remove the board cameras must not move"
   },
   {
     title: "Phase averaging and frame selection for temporal derivation",
