@@ -17,16 +17,16 @@ if nargin < 3
     paths = {};
 end
 was_stereo = isequal(gui.retr('stereomode'), 1);
-was_combined = fov.gui_active; % two cameras combined into a larger field of view
+was_combined = fov.gui_active; % two cameras combined into a stitched field of view
 if isempty(paths) && (was_stereo || was_combined) && ~batch
-    answer = gui.custom_msgbox('quest', getappdata(0,'hgui'), 'Stereo-PIV / multicam', ['Load new images of both cameras?' newline newline ...
+    answer = gui.custom_msgbox('quest', getappdata(0,'hgui'), 'Stereo-PIV / stitching', ['Load new images of both cameras?' newline newline ...
         'Results, masks and background images are removed. The calibrations stay if ' ...
         'the new images have the same size.'], 'modal', {'Yes','No'}, 'Yes');
     if ~strcmp(answer, 'Yes')
         return
     end
 elseif isempty(paths) && ~isempty(gui.retr('filepath')) && ~batch
-    answer = gui.custom_msgbox('quest', getappdata(0,'hgui'), 'Stereo-PIV / multicam', ['Start a session with two cameras?' ...
+    answer = gui.custom_msgbox('quest', getappdata(0,'hgui'), 'Stereo-PIV / stitching', ['Start a session with two cameras?' ...
         newline newline 'The images, calibrations and results that are loaded now are removed.'], 'modal', {'Yes','No'}, 'Yes');
     if ~strcmp(answer, 'Yes')
         return
@@ -112,7 +112,7 @@ if restored && isfield(kept, 'fov_calib')
     % same cameras as the combined data set before: combined again (no new 3D alignment needed)
     fov.enter_combined(kept.fov_calib);
     if ~batch
-        gui.custom_msgbox('success', getappdata(0,'hgui'), 'Stereo-PIV / multicam', ['Images of both cameras loaded (' ...
+        gui.custom_msgbox('success', getappdata(0,'hgui'), 'Stereo-PIV / stitching', ['Images of both cameras loaded (' ...
             int2str(n_images(1) / 2) ' image pairs each).' newline newline 'The lens calibrations and the 3D alignment ' ...
             'were kept (same cameras): both cameras are combined into one image again.'], 'modal');
     end
@@ -138,7 +138,7 @@ end
 end
 
 function kept = calibration_of_combined_cameras
-% two cameras combined into a larger field of view: the calibration data of both cameras and the 3D alignment
+% two cameras combined into a stitched field of view: the calibration data of both cameras and the 3D alignment
 % (fov.enter_combined) for new images of the same size
 calib = gui.retr('fov_calib');
 kept.cameras = calib.cameras;

@@ -73,7 +73,7 @@ if n > 1
             lines{end + 1} = 'Warning: the angle between the cameras is small, W will be very noisy.';
         end
     else
-        % larger field of view: overlap width and warnings as in fov.report
+        % stitched field of view: overlap width and warnings as in fov.report
         px_per_mm = 1 / mean(info.mm_per_px(:));
         [width, along_x, warnings] = fov.overlap_width({g.views(1), g.views(2)}, g.overlap, px_per_mm);
         n_img = g.cams{1}.imageSize(1 + along_x); % image width for cameras side by side, else height

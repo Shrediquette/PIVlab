@@ -2,7 +2,7 @@ function mask = coverage_mask(calib)
 %COVERAGE_MASK Output pixels that are not covered by the camera views (PIVlab mask convention: true = masked).
 %   mask = stereo.coverage_mask(calib)
 %   calib  stereo.calibrate (Ravg, grid_info.views, use)
-%   stereo-PIV: outside the view of one camera; larger field of view (calib.use = "fov"): outside both views
+%   stereo-PIV: outside the view of one camera; stitched field of view (calib.use = "fov"): outside both views
 H = calib.Ravg.ImageSize(1);
 W = calib.Ravg.ImageSize(2);
 in = false(H, W, 2);

@@ -14,7 +14,7 @@ if fov.gui_active % two cameras combined into one image: a normal 2D data set, o
     measured = isfield(calib, 'sheet') && ~isempty(calib.sheet);
     done = [true true true true measured time_step_applied(calib)];
     names = {'Images of both cameras', 'Lens calibration', 'Board in the light sheet', ...
-        '3D alignment: larger field of view (u, v)', 'Light sheet position (disparity in the overlap)', ...
+        '3D alignment: stitched field of view (u, v)', 'Light sheet position (disparity in the overlap)', ...
         'Time step (calibration panel, CTRL+Z)'};
     set(handles.stereo_steps, 'Visible', 'off');
     set_rows(rows, done, names);
@@ -27,7 +27,7 @@ if fov.gui_active % two cameras combined into one image: a normal 2D data set, o
 end
 if ~isequal(gui.retr('stereomode'), 1)
     set(rows, 'Visible', 'off');
-    set(handles.stereo_steps, 'Visible', 'on', 'String', 'Load the images of both cameras first (Input data panel: "Import stereo / multicam images").');
+    set(handles.stereo_steps, 'Visible', 'on', 'String', 'Load the images of both cameras first (Input data panel: "Import images of two cameras").');
     set(handles.stereo_disp_report, 'String', 'Not measured yet.');
     return
 end

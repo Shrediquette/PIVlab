@@ -54,6 +54,12 @@
       on the laser's side (backward scatter). Place both cameras downstream if you can, e.g. at
       40–45° on opposite sides of the sheet. Keep a transparent board thin and flat.
     </div>
+    <div class="note">
+      <strong>Each camera on its own part of the sheet</strong>
+      Two cameras that cover neighbouring parts of the sheet, with a small overlap, give u and v over
+      a larger area instead of w. The rest of this page applies, except that the views overlap only a
+      little: <a href="stitched-fov.html">Stitched field of view</a>.
+    </div>
     <p>Each camera looks at the sheet at an angle, so a normal lens can not keep the whole sheet in
     focus. A <strong>Scheimpflug adapter</strong> tilts the lens against the sensor, so that the
     oblique plane is sharp everywhere. The board also defines the
@@ -124,7 +130,7 @@
       <li>With <a href="capture.html#stereo">stereo acquisition</a> in PIVlab, both cameras get the same
       trigger and the recording opens directly in stereo mode.</li>
       <li>Images recorded with another system are <a href="stereo-piv.html#import">imported</a> with
-      <span class="ui">Import stereo / multicam images</span>.</li>
+      <span class="ui">Import images of two cameras</span>.</li>
     </ul>
     <p>Next: <a href="stereo-piv.html">Stereo-PIV analysis</a>, from the images to u, v and w. To try
     everything without hardware, the <a href="synthetic-images.html">stereo-PIV simulator</a> creates

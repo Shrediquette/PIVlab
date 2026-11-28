@@ -1,5 +1,5 @@
 function out = combineCameras(imgs, boards, board, opts)
-%COMBINECAMERAS Two cameras side by side combined into ONE larger image set (larger field of view, u and v).
+%COMBINECAMERAS Two cameras side by side combined into ONE larger image set (stitched field of view, u and v).
 %   out = pivlab.combineCameras(imgs, boards, board)
 %   out = pivlab.combineCameras(imgs, boards, board, Name=Value)
 %
@@ -61,7 +61,7 @@ d = stereo.defaults();
 d.calibration = merged(d.calibration, opts.Calibration, 'calibration');
 d.disparity = merged(d.disparity, opts.Disparity, 'disparity');
 cal = d.calibration;
-cal.Use = "fov"; % explicit call: always the larger field of view
+cal.Use = "fov"; % explicit call: always the stitched field of view
 calib = stereo.calibrate({imgs{1}.cam, imgs{2}.cam}, boards, board, cal);
 if opts.Sheet
     calib = fov.measure_sheet(imgs, calib, d, opts.Verbose);

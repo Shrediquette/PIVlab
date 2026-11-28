@@ -59,11 +59,11 @@ st = stereo_settings(S, opts.Stereo);
 
 cal = st.calibration;
 if strcmpi(cal.Use, "auto")
-    cal.Use = "stereo"; % explicit call: stereo-PIV (pivlab.combineCameras for a larger field of view)
+    cal.Use = "stereo"; % explicit call: stereo-PIV (pivlab.combineCameras for a stitched field of view)
 end
 calib = stereo.calibrate({imgs{1}.cam, imgs{2}.cam}, boards, board, cal);
 if calib.use_info.use == "fov" && cal.Use == "stereo"
-    warning('pivlab:stereo:fovGeometry', ['%s. The cameras look like a set-up for a larger field of view: ' ...
+    warning('pivlab:stereo:fovGeometry', ['%s. The cameras look like a set-up for a stitched field of view: ' ...
         'pivlab.combineCameras combines them into one 2D image.'], calib.use_info.reason);
 end
 if verbose

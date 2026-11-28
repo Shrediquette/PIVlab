@@ -1,5 +1,5 @@
 function enter_combined(calib)
-%ENTER_COMBINED Two cameras -> ONE combined 2D data set in the PIVlab window (larger field of view).
+%ENTER_COMBINED Two cameras -> ONE combined 2D data set in the PIVlab window (stitched field of view).
 %   fov.enter_combined(calib)
 %   calib  stereo.calibrate with calib.use = "fov", plus calib.boards (board image files of both cameras) and
 %          calib.cameras (per-camera calibration data, kept for a new import of the same cameras)

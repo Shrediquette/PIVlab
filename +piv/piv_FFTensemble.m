@@ -115,7 +115,7 @@ else
 end
 % stereo-PIV (cam.stereo_map): the images are read with import.read_frame, which subtracts the (raw)
 % background images before the stereo transform; the subtraction further down is then skipped.
-% larger field of view (cam.fov): read with import.read_frame too (it combines both cameras)
+% stitched field of view (cam.fov): read with import.read_frame too (it combines both cameras)
 read_via_read_frame = (isfield(cam,'stereo_map') && ~isempty(cam.stereo_map)) || fov.is_combined(cam);
 stereo_bg = [];
 if read_via_read_frame

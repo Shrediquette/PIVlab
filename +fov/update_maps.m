@@ -1,5 +1,5 @@
 function update_maps
-%UPDATE_MAPS Maps of the combined image of two cameras in the PIVlab window (larger field of view).
+%UPDATE_MAPS Maps of the combined image of two cameras in the PIVlab window (stitched field of view).
 %   fov.update_maps
 % From the 3D alignment (gui.retr('fov_calib')) and the frame list of camera 2 (gui.retr('fov_src2')):
 % fov.maps, kept in gui.retr('fov_maps') (not in sessions: made again after loading).

@@ -1,5 +1,5 @@
 function c = helper_fov_synthetic_case(folder, n_pairs, opts)
-%HELPER_FOV_SYNTHETIC_CASE Two cameras side by side for a larger field of view, with known displacement (unit tests).
+%HELPER_FOV_SYNTHETIC_CASE Two cameras side by side for a stitched field of view, with known displacement (unit tests).
 %   c = helper_fov_synthetic_case(folder, n_pairs)
 %   c = helper_fov_synthetic_case(folder, n_pairs, Name=Value)
 % Two pinhole cameras perpendicular to the light sheet, side by side (x), 1024 x 1024 px, about 0.09 mm/px,

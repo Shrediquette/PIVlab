@@ -26,7 +26,7 @@ function calib = calibrate(cams, boards, board, opts)
 %     extrinsics{k}, centre (2x3)        camera poses, camera centres [mm]
 %     board_from_behind  [1x2 logical] camera k saw the board mirrored (from its back side)
 %     opposite_sides   true: the cameras are on opposite sides of the light sheet
-%     use              "stereo" (stereo-PIV) or "fov" (larger field of view), opts.Use; "auto" (default):
+%     use              "stereo" (stereo-PIV) or "fov" (stitched field of view), opts.Use; "auto" (default):
 %                      from the geometry (stereo.camera_use)
 %     use_info         overlap [%], angle between the lines of sight [deg], reason (one line for the report)
 %     Ravg             common output grid (imref2d, mm): square pixels, cropped to the overlap (stereo) or
@@ -111,7 +111,7 @@ for k = 1:2
     calib.extrinsics{k} = extr;
 end
 calib.opposite_sides = stereo.opposite_sides(calib);
-% stereo-PIV or larger field of view (automatic unless opts.Use says it)
+% stereo-PIV or stitched field of view (automatic unless opts.Use says it)
 d = stereo.defaults();
 use_opts = d.calibration;
 for f = ["Use", "StereoMinOverlap", "StereoMinAngle"]
@@ -138,7 +138,7 @@ if calib.use == "fov"
     region = "union";
 end
 [calib.Ravg, calib.grid_info] = stereo.square_grid(calib.tform, calib.image_size, opts.PixelSize, calib.cams, region, views);
-% mask: output pixels outside the view of one camera (stereo), outside both views (larger field of view)
+% mask: output pixels outside the view of one camera (stereo), outside both views (stitched field of view)
 calib.mask = stereo.coverage_mask(calib);
 end
 

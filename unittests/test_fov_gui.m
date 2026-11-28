@@ -1,7 +1,7 @@
-%% Two cameras for a larger field of view in the PIVlab window
+%% Two cameras for a stitched field of view in the PIVlab window
 %
-% "Import stereo / multicam images" + lens calibration and board image per camera + "Compute stereo / 3D alignment" with two
-% cameras side by side: PIVlab chooses the larger field of view and makes ONE combined 2D data set (camera
+% "Import images of two cameras" + lens calibration and board image per camera + "Compute stereo / 3D alignment" with two
+% cameras side by side: PIVlab chooses the stitched field of view and makes ONE combined 2D data set (camera
 % switch gone, px -> mm filled in, automatic region of interest inside the views, calibration panel locked). Then: analysis
 % against the ground truth, background, image-based validation, sessions, a new import of the same cameras
 % (combined again), a 2D import (combined data removed), removing images, Show 3D setup.
@@ -61,7 +61,7 @@ verifyEqual(testCase, calib.auto_roi, roirect);
 verifyEqual(testCase, get(h.ROI_Man_w, 'String'), int2str(roirect(3)));
 verifyEmpty(testCase, gui.retr('masks_in_frame'));
 % the checklist of the panel
-verifyTrue(testCase, contains(get(h.stereo_step_4, 'String'), 'larger field of view'));
+verifyTrue(testCase, contains(get(h.stereo_step_4, 'String'), 'stitched field of view'));
 end
 
 function test_analysis_against_ground_truth(testCase)
@@ -131,7 +131,7 @@ verifyEqual(testCase, import.get_img(5), before);
 end
 
 function test_new_import_keeps_alignment(testCase)
-% "Import stereo / multicam images" with images of the same cameras: combined again, no new 3D alignment
+% "Import images of two cameras" with images of the same cameras: combined again, no new 3D alignment
 c = testCase.TestData.c;
 combined(c);
 calib = gui.retr('fov_calib');
@@ -175,7 +175,7 @@ fig = setdiff(findall(0, 'Type', 'figure'), before);
 verifyNumElements(testCase, fig, 1);
 cleanup = onCleanup(@() delete(fig));
 report = findall(fig, 'Tag', 'stereo_calib_report');
-verifyTrue(testCase, any(contains(report.String, 'larger field of view')));
+verifyTrue(testCase, any(contains(report.String, 'stitched field of view')));
 end
 
 function test_measure_disparity_moves_cameras_onto_sheet(testCase)

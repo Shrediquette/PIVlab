@@ -16,7 +16,7 @@ addpath(helper_root());
 end
 
 function test_small_overlap_side_by_side(testCase)
-% cameras side by side (larger field of view): the common markers are one column, a projective fit from it
+% cameras side by side (stitched field of view): the common markers are one column, a projective fit from it
 % extrapolated to anything (62 % / 100 % instead of 8 % at some updates)
 s = side_by_side_setup();
 [markers, truth] = board_markers(s);

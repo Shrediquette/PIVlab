@@ -16,7 +16,7 @@ function ov = camera_overlap(markers)
 %   ov.region{k}   polyshape in camera k's image: the part of camera k's view that the other camera sees too
 %   ov.fraction(k) area of ov.region{k} / area of camera k's image
 %   Used for the live image of stereo acquisition (acquisition.draw_camera_overlap: aligning the cameras). Two
-%   cameras for a larger field of view (dev_notes/two_camera_fov_plan.md) can use it in the same way.
+%   cameras for a stitched field of view (dev_notes/two_camera_fov_plan.md) can use it in the same way.
 ov.ok = false;
 ov.n_common = 0;
 ov.tform = [];

@@ -7,7 +7,7 @@ function [Ravg, info] = square_grid(tforms, image_sizes, pixel_size, cams, regio
 %             the camera's own view for region "union"); the smaller of the two.
 % cams{k} (optional): camera settings with the lens calibration (import.cam_settings), see stereo.view_polygons.
 % region (optional): "overlap" (default, stereo-PIV): Ravg covers the bounding box of the overlap (the parts
-%             seen by only one camera are masked later). "union" (two cameras for a larger field of view):
+%             seen by only one camera are masked later). "union" (two cameras for a stitched field of view):
 %             Ravg covers the bounding box of both views together; the views do not have to overlap.
 % views (optional): stereo.view_polygons of tforms / image_sizes / cams, when the caller has them already
 % info.footprint: [world units] per camera pixel for camera 1 and 2, info.pixel_size, info.overlap (polyshape,

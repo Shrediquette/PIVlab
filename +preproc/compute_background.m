@@ -188,7 +188,7 @@ end
 
 % stereo-PIV (cam.stereo_map): the background stays a raw camera image, it is subtracted before the
 % stereo transform (import.read_frame)
-% larger field of view (cam.fov): background of camera 2 in the same way, then both combined like the
+% stitched field of view (cam.fov): background of camera 2 in the same way, then both combined like the
 % frames (import.read_frame subtracts it from the combined image)
 if fov.is_combined(cam)
     [bg2_A, bg2_B, msg2] = preproc.compute_background(cam.fov.src, sequencer, bg_operation, [], progressFcn);

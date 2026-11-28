@@ -1,4 +1,4 @@
-% +FOV  Two cameras for a larger field of view (one combined 2D image)
+% +FOV  Two cameras for a stitched field of view (one combined 2D image)
 %
 % Two cameras side by side see different parts of one light sheet. A ChArUco board that both cameras see
 % (stereo.calibrate, calib.use = "fov") places both on one board grid; their raw images are combined into

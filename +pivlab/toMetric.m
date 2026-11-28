@@ -7,7 +7,7 @@ function res = toMetric(res, opts)
 %
 %   Stereo-PIV result (pivlab.stereo): res = pivlab.toMetric(res, DeltaT=dt) is enough, the image scale comes
 %   from the stereo calibration (as in the GUI). res.w is then in m/s too. The same holds for two cameras
-%   combined into a larger field of view (pivlab.combineCameras).
+%   combined into a stitched field of view (pivlab.combineCameras).
 %
 %   res = pivlab.toMetric(res, Settings=s) uses the calibration stored in a PIVlab session or
 %   settings file (s = pivlab.loadSettings(file)).

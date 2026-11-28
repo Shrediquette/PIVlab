@@ -1,5 +1,5 @@
 function out = compose(img1, img2, F)
-%COMPOSE One larger image from the raw images of two cameras (larger field of view).
+%COMPOSE One larger image from the raw images of two cameras (stitched field of view).
 %   out = fov.compose(img1, img2, F)
 %   img1, img2  raw images of camera 1 and 2 (colour images are converted to grey values)
 %   F           fov.maps (cam.fov)

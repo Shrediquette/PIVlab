@@ -289,6 +289,46 @@ Findings worth never re-deriving:
 
 Newest first. **Add an entry whenever you change the manual**, and bump the watermark.
 
+### 2026-11-28 — new section: Stitched field of view (2D2C)
+The `+fov` package (two cameras side by side combined into one larger image) was in the program
+since the stereo work but **nowhere in the manual** — the only trace was the word "multicam" in two
+GUI labels, quoted without ever saying what that half does. A user whose cameras happen to overlap
+by less than 50 % got the message "Both cameras are combined into one image" with nothing to read
+about it.
+
+New page `pages/stitched-fov.html` and a new nav group **"Stitched field of view (2D2C)"** right after
+"Stereo-PIV (2D3C)" (`assets/js/nav.js`; the home page builds its tiles from the same file).
+
+**The program was renamed to match, not the other way round.** The user rejected "mosaic" and
+"multicam" for the same reason — both sound like more than two cameras, and PIVlab supports exactly
+two. So in the MATLAB source (44 files, GUI strings, reports, tooltips, help text, comments and two
+unit-test assertions):
+
+| was | is |
+|---|---|
+| larger field of view | **stitched field of view** |
+| Stereo-PIV / multicam (menu, panel, message-box titles) | **Stereo-PIV / stitching** |
+| Import stereo / multicam images (Input data panel) | **Import images of two cameras** |
+
+The identifiers stay as they are: the package is still `+fov`, `calib.use` is still `"fov"`, and the
+session keys are still `fov_calib` / `fov_src2`. Only text the user reads was changed. The manual
+quotes the new labels; "multicam" is kept as a search keyword so the old name still finds the pages.
+
+Facts in it come from the source, not from guesswork — if they change, update the page:
+`stereo.defaults` (`StereoMinOverlap = 50 %`, `StereoMinAngle = 10°`), `stereo.camera_use` (the
+automatic choice and its report line), `fov.report` / `fov.sheet_report` (the report numbers and
+the 0.5 px rms warning), `stereo.calibrate_Callback` (what the alignment resets),
+`fov.enter_combined` (camera switch gone, calibration checkboxes off) and
+`pivlab.combineCameras` (the script example, `Sheet=false`).
+
+Also: a short `#stitched` sub-section on `capture.html` under "Stereo acquisition" (same recording,
+cameras side by side, the Overlap readout, the board must reach into both views), a pointer from
+`stereo-piv.html`, five search records and one line in `llms.txt`.
+
+Both gaps from the first draft are now closed: `command-line.html` has a `#stitched` section for
+`pivlab.combineCameras` (and a row in the function table), and `stereo-setup.html` carries a `.note`
+under the arrangement table pointing at the side-by-side case. Six search records in all.
+
 ### 2026-11-28 — stereo-PIV workflow drawings reordered (steps 2–5)
 The eight-drawing explainer was rearranged on the user's initiative. What was wrong with the old
 order, in case anyone is tempted to put it back:

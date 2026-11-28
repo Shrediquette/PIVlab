@@ -65,6 +65,13 @@ window.MANUAL_NAV = {
       ]
     },
     {
+      title: "Stitched field of view (2D2C)",
+      items: [
+        { label: "Two cameras side by side",            href: "pages/stitched-fov.html",          status: "live",
+          blurb: "Two cameras stitched into one larger image, analysed like a normal 2D measurement." }
+      ]
+    },
+    {
       title: "Validation",
       items: [
         { label: "Velocity-based validation",           href: "pages/validation-velocity.html",  status: "live",

@@ -1,6 +1,6 @@
-%% Tests of two cameras for a larger field of view (+fov, pivlab.combineCameras) without the PIVlab window
+%% Tests of two cameras for a stitched field of view (+fov, pivlab.combineCameras) without the PIVlab window
 %
-% Automatic choice stereo-PIV / larger field of view, output grid covering both views, owner map (seam),
+% Automatic choice stereo-PIV / stitched field of view, output grid covering both views, owner map (seam),
 % frame reading with cam.fov (combined images, background, ensemble), scale, and a small synthetic
 % recording of two cameras side by side with known displacement (about a minute).
 % Plan: dev_notes/two_camera_fov_plan.md

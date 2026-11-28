@@ -3,7 +3,7 @@ function plot_setup(ax, calib, disparity)
 %   stereo.plot_setup(ax, calib)
 %   stereo.plot_setup(ax, calib, disparity)
 %   ax         scene of scene3d.window (stereo.show_3d_Callback)
-%   calib      stereo.calibrate (stereo-PIV, or calib.use = "fov": two cameras combined into a larger field of view)
+%   calib      stereo.calibrate (stereo-PIV, or calib.use = "fov": two cameras combined into a stitched field of view)
 %   disparity  stereo.measure_disparity (optional): the light sheet position (stereo.sheet_position)
 % World coordinates of calib = board coordinates in mm of patternWorldPoints (x right, y down, z into the
 % board, away from camera 1; turned by 180 degrees about y if camera 1 sees the board from behind). The
@@ -61,7 +61,7 @@ if nargin >= 3 && ~isempty(disparity)
 end
 legend(ax, 'Location', 'northeast', 'TextColor', ax.XColor, 'Color', 'none', 'EdgeColor', 'none', 'AutoUpdate', 'off');
 if combined
-    scene3d.caption(ax, 'Two cameras combined: larger field of view');
+    scene3d.caption(ax, 'Two cameras combined: stitched field of view');
 else
     [~, info] = stereo.geometry_report(calib);
     scene3d.caption(ax, sprintf('Angle between the cameras: %.0f%s', info.stereo_angle, char(176)));

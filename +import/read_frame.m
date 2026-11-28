@@ -57,7 +57,7 @@ if isfield(cam,'stereo_map') && ~isempty(cam.stereo_map)
     end
 else
     if fov.is_combined(cam)
-        % larger field of view: combine camera 1 (this frame list) and camera 2 (cam.fov.src), then 2D
+        % stitched field of view: combine camera 1 (this frame list) and camera 2 (cam.fov.src), then 2D
         currentimage = fov.compose(currentimage{1}, currentimage{2}, cam.fov);
     else
         currentimage = undistort(currentimage, cam);

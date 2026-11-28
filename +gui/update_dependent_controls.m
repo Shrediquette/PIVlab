@@ -188,11 +188,11 @@ show(handles.stereo_rect_note, stereo_mode || combined);
 if combined
     set([handles.calib_undist_cam_label handles.calib_rect_cam_label], 'String', 'Both cameras combined', ...
         'ForegroundColor', get(handles.filenameshow, 'ForegroundColor'));
-    set(handles.stereo_rect_note, 'String', ['Two cameras combined into one image (larger field of view): lens undistortion ' ...
+    set(handles.stereo_rect_note, 'String', ['Two cameras combined into one image (stitched field of view): lens undistortion ' ...
         'and the board grid are in the images. Lens calibration and rectification are locked.'], ...
         'ForegroundColor', get(handles.filenameshow, 'ForegroundColor'));
 else
-    set(handles.stereo_rect_note, 'String', 'Two cameras: this board image is used by the 3D alignment (Analysis -> Stereo-PIV / multicam).');
+    set(handles.stereo_rect_note, 'String', 'Two cameras: this board image is used by the 3D alignment (Analysis -> Stereo-PIV / stitching).');
 end
 % Statistics panel: w in the histogram list (item 5; items 1-4 as in 2D) and a 3D scatter plot
 hist_items = {'u velocity'; 'v velocity'; 'velocity magnitude'; 'sub-pixels'};

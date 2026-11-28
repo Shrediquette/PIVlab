@@ -1,5 +1,5 @@
 function measure_sheet_Callback
-%MEASURE_SHEET_CALLBACK "Measure disparity" with two cameras combined into one image (larger field of view).
+%MEASURE_SHEET_CALLBACK "Measure disparity" with two cameras combined into one image (stitched field of view).
 % Correlates both cameras in their overlap (stereo.gui_image_sets, settings of the disparity panel), finds the
 % light sheet position (fov.measure_sheet) and maps both cameras onto the sheet (fov.apply_alignment). Results and
 % the background are reset (they were computed with the old maps).

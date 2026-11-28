@@ -1,5 +1,5 @@
 function [lines, info] = report(calib)
-%REPORT Short description of two cameras combined into a larger field of view.
+%REPORT Short description of two cameras combined into a stitched field of view.
 %   [lines, info] = fov.report(calib)
 %   calib  stereo.calibrate (calib.use = "fov")
 %   lines  cellstr; info: the numbers

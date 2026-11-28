@@ -1,5 +1,5 @@
 function panel_Callback(~, ~, ~)
-%PANEL_CALLBACK Menu Analysis -> Stereo-PIV / multicam: show the Stereo-PIV / multicam panel.
+%PANEL_CALLBACK Menu Analysis -> Stereo-PIV / stitching: show the Stereo-PIV / stitching panel.
 if ~misc.require_toolbox('Computer Vision Toolbox','Stereo-PIV')
     return
 end
