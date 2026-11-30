@@ -71,7 +71,14 @@ gui.apply_ui_mode('basic');
 gui.switchui('multip08');
 gui.update_dependent_controls;
 gui.sliderdisp(gui.retr('pivlab_axis')); drawnow;
+always_unticked = {'ac_displ_sharp', 'ac_displ_grid', 'calib_dolivedetect', 'ac_realtime_PIV', 'ac_pivcapture_save'};
+for k = 1:numel(always_unticked)
+    set(h.(always_unticked{k}), 'Value', 1); % stored in the session, but unticked when it is loaded
+end
 saved_settings = gui.collect_settings;
+for k = 1:numel(always_unticked)
+    saved_settings.acquisition.(always_unticked{k}) = 0; % expected after loading
+end
 saved_data = session_data();
 saved_view = gui.collect_view;
 states = helper_states();

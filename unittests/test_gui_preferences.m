@@ -131,6 +131,10 @@ h = gui.gethand;
 set(h.ac_interpuls, 'String', '1234');
 set(h.ac_expo, 'String', '77');
 set(h.pass1_size, 'String', '96');
+overlays = {'ac_displ_sharp', 'ac_displ_grid', 'calib_dolivedetect', 'ac_realtime_PIV', 'ac_pivcapture_save'};
+for k = 1:numel(overlays)
+    set(h.(overlays{k}), 'Value', 1);
+end
 gui.store_last_acquisition_settings;
 helper_close_pivlab();
 hgui = helper_start_pivlab();
@@ -139,6 +143,10 @@ testCase.verifyEqual(settings.acquisition.ac_interpuls, 1234);
 testCase.verifyEqual(settings.acquisition.ac_expo, 77);
 default = gui.default_settings;
 testCase.verifyEqual(settings.analysis.pass1_size, default.analysis.pass1_size, 'only acquisition is remembered');
+for k = 1:numel(overlays)
+    testCase.verifyEqual(settings.acquisition.(overlays{k}), 0, [overlays{k} ': the live overlays and Save always start unticked']);
+end
+testCase.verifyEqual(get(gui.gethand().ac_imgamount, 'Enable'), 'off', 'Save unticked: image amount disabled');
 rmpref('PIVlab', 'last_acquisition_settings');
 end
 

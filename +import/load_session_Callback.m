@@ -55,7 +55,8 @@ if ~isempty(filename)
 end
 %% settings (all groups, also the controls whose data is only in sessions)
 gui.put('pending_popup_texts',[]);
-gui.apply_settings(session.settings, fieldnames(gui.default_settings), true);
+gui.apply_settings(gui.remove_always_unticked(session.settings), fieldnames(gui.default_settings), true); %live overlays and Save unticked
+set(handles.ac_imgamount,'Enable','off'); %Save is unticked (acquisition.pivcapture_save_Callback)
 %% displays of the data
 gui.refresh_data_displays(handles)
 %% view
