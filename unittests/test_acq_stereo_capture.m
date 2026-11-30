@@ -42,14 +42,23 @@ verifyEqual(testCase, get(h.ac_stereo, 'Value'), 1, 'two cameras connected');
 verifyEqual(testCase, acquisition.capture_cameras, 2);
 % RAM: an image amount that fits for one camera, but not for two
 set(h.ac_pivcapture_save, 'Value', 1);
-max_pairs = PIVlab_capture_max_possible_images(gui.retr('ac_ROI_general'), [], 8);
+max_pairs = PIVlab_capture_max_possible_images(gui.retr('ac_ROI_general'), 8);
 set(h.ac_imgamount, 'String', int2str(round(0.75 * max_pairs)));
+setappdata(0, 'PIVlabTestLastMessage', []);
 acquisition.image_amount_Callback;
 stereo_color = get(h.ac_imgamount, 'BackgroundColor');
+msg = getappdata(0, 'PIVlabTestLastMessage');
+verifyEqual(testCase, msg.title, 'Not enough RAM', 'stereo: message box');
+verifySubstring(testCase, msg.message, int2str(round(0.75 * max_pairs)));
+verifySubstring(testCase, msg.message, 'both cameras');
+recommended = str2double(regexp(msg.message, '(\d+) double images\.$', 'tokens', 'once'));
+verifyLessThan(testCase, abs(recommended - max_pairs/2), 0.01 * max_pairs + 5, 'recommendation: half of one camera');
+setappdata(0, 'PIVlabTestLastMessage', []);
 set(h.ac_stereo, 'Value', 0);
 acquisition.image_amount_Callback;
 mono_color = get(h.ac_imgamount, 'BackgroundColor');
 verifyNotEqual(testCase, stereo_color, mono_color, 'stereo: the image amount is marked (RAM of two cameras)');
+verifyEmpty(testCase, getappdata(0, 'PIVlabTestLastMessage'), 'one camera: fits, no message');
 % another camera: unticked and disabled
 set(h.ac_stereo, 'Value', 1);
 set(h.ac_config, 'Value', find(strcmp(h.ac_config.String, 'PIVlab LD-PS + pco.edge 26 DS CLHS'))); % a camera without stereo

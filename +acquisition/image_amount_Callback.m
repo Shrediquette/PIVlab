@@ -52,7 +52,11 @@ else
 		end
 	end
 
-    max_possible_dbl_images = floor(PIVlab_capture_max_possible_images(ac_ROI_general,[],bitmode) / acquisition.capture_cameras); %stereo: both cameras record into RAM
+    grabber_buffers = 0;
+    if strcmp(camera_type,'OPTRONIS') && endsWith(gui.retr('camera_sub_type'),'-bitflow')
+        grabber_buffers = 0.25; %BitFlow grabber buffers: a quarter of the recorded frames (OPTRONIS bitflow synced_start)
+    end
+    max_possible_dbl_images = floor(PIVlab_capture_max_possible_images(ac_ROI_general,bitmode,grabber_buffers) / acquisition.capture_cameras); %stereo: both cameras record into RAM
     if imageamount > max_possible_dbl_images
         if get(handles.ac_pivcapture_save,'Value')==1
             if gui.retr('darkmode')
@@ -60,8 +64,14 @@ else
             else
     			set(handles.ac_imgamount,'BackgroundColor',[1 0.5 0])
             end
-            beep
-            warning(['RAM most likely not sufficient to capture this amount of double images.' newline 'Please reduce the amount of double images.' newline 'Maximum double images is approx. ' num2str(max_possible_dbl_images)])
+            if acquisition.capture_cameras > 1
+                cameras_text = ' (both cameras record into the RAM)';
+            else
+                cameras_text = '';
+            end
+            gui.custom_msgbox('warn',getappdata(0,'hgui'),'Not enough RAM', ...
+                [int2str(imageamount) ' double images do not fit into the free RAM' cameras_text '.' newline newline ...
+                'Recommended maximum with the current image size and bit depth: ' int2str(max_possible_dbl_images) ' double images.'],'modal');
         end
     else
         if gui.retr('darkmode')

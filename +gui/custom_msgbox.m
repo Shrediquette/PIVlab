@@ -2,6 +2,7 @@
 %gui.custom_msgbox('error',getappdata(0,'hgui'),'Title','Message','modal');
 function answer=custom_msgbox(type,target,windowtitle,message,modal,options,default)
 if isappdata(0,'PIVlabTestMode') && isequal(getappdata(0,'PIVlabTestMode'),true)
+    setappdata(0,'PIVlabTestLastMessage',struct('type',type,'title',windowtitle,'message',message)); %for the tests
     if nargin >= 7 && ~isempty(default)
         answer=default;
     elseif nargin >= 6 && ~isempty(options)

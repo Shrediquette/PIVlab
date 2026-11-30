@@ -44,11 +44,12 @@ if do_save_frames > 0
 		end
 	end
 	frame_times = cell(1,n_cameras);
-	%The frames are taken from RAM in blocks of 50 image pairs, camera after camera. Abort stops between two
-	%blocks, so all cameras keep the same number of image pairs; and only one block is copied in RAM at a time.
-	block = 100; %frames
+	%The frames are taken from RAM in blocks, camera after camera. Abort stops between two
+	%blocks, so all cameras keep the same number of image pairs; about two blocks are copied in RAM.
+	block = PIVlab_capture_save_block_frames; %frames
 	cntr=0; %saved image pairs per camera
 	aborted = false;
+	jobs = []; %files of the previous block, written in the background while the next block is taken from RAM
 	for first_frame=1:block:do_save_frames
 		if getappdata(hgui,'cancel_capture') == 1 %Abort pressed while saving
 			aborted = true;
@@ -58,24 +59,20 @@ if do_save_frames > 0
 		for k=1:n_cameras
 			[OPTOcam_data,times] = getdata(OPTOcam_vid{k},n_frames);
 			frame_times{k} = [frame_times{k}; times(:)];
-			pair = cntr;
-			for image_save_number=1:2:n_frames
-				imgA_path=fullfile(folders{k},['PIVlab_' sprintf('%4.4d',pair) '_A.tif']);
-				imgB_path=fullfile(folders{k},['PIVlab_' sprintf('%4.4d',pair) '_B.tif']);
-				imwrite(OPTOcam_data(:,:,:,image_save_number)*bitmultiplicator,imgA_path,'compression','none'); %tif file saving seems to be the fastest method for saving data...
-				imwrite(OPTOcam_data(:,:,:,image_save_number+1)*bitmultiplicator,imgB_path,'compression','none');
-				pair=pair+1;
-				if n_cameras == 1
-					set(frame_nr_display,'String',['Saving images to disk: Image pair ' num2str(pair) ' of ' num2str(do_save_frames/2)]);
-				else
-					set(frame_nr_display,'String',['Saving images to disk: Camera ' int2str(k) ', image pair ' num2str(pair) ' of ' num2str(do_save_frames/2)]);
-				end
-				drawnow limitrate; %also processes the Abort button
+			%the block in parallel and in the background, while the next block is taken from RAM
+			jobs = PIVlab_capture_write_pairs(OPTOcam_data,folders{k},cntr,1:2:n_frames,bitmultiplicator,jobs);
+			pair = cntr + n_frames/2;
+			if n_cameras == 1
+				set(frame_nr_display,'String',['Saving images to disk: Image pair ' num2str(pair) ' of ' num2str(do_save_frames/2)]);
+			else
+				set(frame_nr_display,'String',['Saving images to disk: Camera ' int2str(k) ', image pair ' num2str(pair) ' of ' num2str(do_save_frames/2)]);
 			end
+			drawnow limitrate; %also processes the Abort button
 		end
 		cntr = cntr + n_frames/2;
 	end
-	clear OPTOcam_data
+	PIVlab_capture_write_tiffs_wait(jobs); %the last block
+	clear OPTOcam_data jobs %the jobs also hold the last block
 	actually_saved_images=cntr;
 	gui.put('capture_frame_times',frame_times); %frame times per camera (s), for checks of skipped frames
 	if aborted
