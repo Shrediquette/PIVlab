@@ -80,6 +80,14 @@ timing.duration = toc(started);
 timing.finished = tic;
 if isvalid(himg{1})
     setappdata(himg{1}, 'overlay_timing', timing);
+    if strcmp(mode, 'capture') && timing.duration > 0
+        % PIV capture: the overlays are computed in the loop that draws the images and wait as long as they
+        % took; acquisition.display_rate keeps the display rate low enough that they run with every image
+        % (20 % margin). Otherwise images came in bursts without overlays, then a long pause.
+        setappdata(himg{1}, 'overlay_rate_limit', 1 / (2.4 * timing.duration));
+    else
+        setappdata(himg{1}, 'overlay_rate_limit', []); % live image: the preview callback draws on its own
+    end
 end
 end
 

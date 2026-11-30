@@ -17,14 +17,17 @@ set(frame_nr_display,'backgroundcolor','k');
 %frames and a high CPU load.
 is_preview = isinf(OPTRONIS_frames_to_capture); %PIV preview: endless acquisition, frames are discarded with flushdata
 %Frames drawn per second and camera, from the pixels actually drawn (zoom, CAM button, one or two cameras;
-%acquisition.display_rate): at most 5 per second while recording, 10 in the PIV preview, and 5 megapixels per
-%second in total, so that MATLAB is not busy with the display while the cameras record.
+%acquisition.display_rate). Recording: at most 5 per second and 5 megapixels per second in total, so that
+%MATLAB is not busy with the display while the cameras record (a busy MATLAB loses frames). PIV preview: the
+%frames are discarded anyway, only PIVlab must stay responsive: at most 10 per second and 20 megapixels per
+%second (two Cyclone-2-2000-M at full resolution: about 5 per second).
 if ~is_preview
     max_rate = 5;
+    pixel_budget = 5e6;
 else
     max_rate = 10;
+    pixel_budget = 20e6;
 end
-pixel_budget = 5e6;
 t0 = tic;
 next_update = 0;
 ima = image_handles{1}.CData;

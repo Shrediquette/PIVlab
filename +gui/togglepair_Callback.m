@@ -29,12 +29,7 @@ if capturing==0
 		else
 			gui.sliderdisp(gui.retr('pivlab_axis'))
 		end
-		selected=2*floor(get(handles.fileselector, 'value'))-(1-toggler);
-		if gui.retr('video_selection_done') == 0
-			set(handles.filenamebox,'value',selected);
-		else
-			set(handles.filenamebox,'value',1);
-		end
+		gui.select_in_image_list %slow for long lists: only while the list is shown
 	end
 end
 

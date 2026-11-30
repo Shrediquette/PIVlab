@@ -6,8 +6,8 @@ function show_active_camera
 handles = gui.gethand;
 filename = gui.retr('filename');
 if ~isempty(filename)
-    value = min(max(get(handles.filenamebox, 'Value'), 1), numel(filename));
-    set(handles.filenamebox, 'String', filename, 'Value', value);
+    set(handles.filenamebox, 'String', filename, 'Value', 1); % names of this camera (fast)
+    gui.select_in_image_list % the image shown; slow for long lists: only while the list is shown
 end
 gui.sliderrange(0);
 gui.update_dependent_controls(handles);

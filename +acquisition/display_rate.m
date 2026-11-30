@@ -30,6 +30,12 @@ rate = max_rate;
 if pixels > 0
     rate = min(max_rate, budget / pixels);
 end
+if ~isempty(himg) && isvalid(himg{1})
+    overlay_limit = getappdata(himg{1}, 'overlay_rate_limit'); % PIV capture only (acquisition.live_overlays)
+    if ~isempty(overlay_limit)
+        rate = min(rate, overlay_limit);
+    end
+end
 for k = 1:numel(himg)
     if isvalid(himg{k})
         setappdata(himg{k}, 'max_display_rate', rate);

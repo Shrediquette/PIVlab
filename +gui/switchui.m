@@ -33,6 +33,7 @@ if ~strcmp(who,'multip01')
 	delete(findobj(getappdata(0,'hgui'),'Tag','mode_btn_basic'));
 	delete(findobj(getappdata(0,'hgui'),'Tag','mode_btn_advanced'));
 elseif strcmp(who,'multip01')
+	gui.select_in_image_list %the image shown: not selected while the list was hidden
 	resultslist=gui.retr('resultslist');
 	currentframe=floor(get(handles.fileselector, 'value'));
 	if isempty(resultslist)
