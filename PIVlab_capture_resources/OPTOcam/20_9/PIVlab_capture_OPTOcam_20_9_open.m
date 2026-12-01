@@ -9,7 +9,7 @@ function [OPTOcam_vids,imaq_error] = PIVlab_capture_OPTOcam_20_9_open(bitmode,n_
 %   imaq_error    0 = ok, 1 = no Image Acquisition Toolbox, 2 = no GenTL adaptor, 3 = camera not found,
 %                 4 = stereo: fewer than two cameras found
 %
-%   A 20/9 is found by its device name (PIVlab_capture_OPTOcam_model). Camera 1 and 2 of a stereo setup are
+%   A 20/9 is found by its model name (PIVlab_capture_OPTOcam_model), the cameras are opened to read it. Camera 1 and 2 of a stereo setup are
 %   told apart by their serial numbers (camera setting 'OPTOcam_20_9_stereo_serials', set the first time and
 %   swapped in the OPTOcam 20/9 settings window); by default the camera with the lower serial number is
 %   camera 1. With one camera and two connected, camera 1 of the stereo setup is used.
@@ -96,20 +96,31 @@ if imaq_error == 0
 		end
 	end
 end
-%% open the 20/9 cameras (found by their device name) and read their serial numbers
+%% open the cameras and read their model names and serial numbers
+%a 20/9 is only known from its model name (PIVlab_capture_OPTOcam_model), so the GenTL cameras are opened, the
+%most likely first (PIVlab_capture_OPTOcam_candidates); those that are not a 20/9 are closed again
 if ~iscell(saved_serials)
 	saved_serials = {};
 end
 opened = {};
 serials = {};
 if imaq_error == 0
-	for CamID = 1:numel(info.DeviceInfo)
-		if ~strcmp(PIVlab_capture_OPTOcam_model(info.DeviceInfo(CamID).DeviceName),'20_9')
-			continue
-		end
+	candidates = PIVlab_capture_OPTOcam_candidates(info.DeviceInfo,'20_9');
+	for c = 1:numel(candidates)
+		CamID = candidates(c);
 		try
 			vid = videoinput(info.AdaptorName,info.DeviceInfo(CamID).DeviceID,video_format);
 		catch
+			continue %another camera, e.g. without this pixel format
+		end
+		model_name = '';
+		try
+			OPTOcam_src = vid.Source; %imaq: vid.Source.DeviceModelName in one expression is not allowed
+			model_name = char(OPTOcam_src.DeviceModelName);
+		catch
+		end
+		if ~strcmp(PIVlab_capture_OPTOcam_model(model_name),'20_9')
+			delete(vid);
 			continue
 		end
 		opened{end+1} = vid; %#ok<AGROW>
@@ -136,7 +147,7 @@ elseif imaq_error == 2
 	disp('https://de.mathworks.com/matlabcentral/fileexchange/45180')
 	gui.custom_msgbox('error',getappdata(0,'hgui'),'Error, support package missing',{'ERROR: gentl adaptor not found. Please got to Matlab file exchange and search for "GenICam Interface " to install it.' 'Link: https://de.mathworks.com/matlabcentral/fileexchange/45180'},'modal');
 elseif imaq_error == 3
-	if ~PIVlab_capture_OPTOcam_model_changed('20_9') %an OPTOcam 2/80 is connected instead: GUI switched to it, message shown
+	if ~PIVlab_capture_OPTOcam_model_changed('20_9') %another OPTOcam model is connected instead: GUI switched to it, message shown
 		gui.custom_msgbox('error',getappdata(0,'hgui'),'Error','Error: Camera not found! Is it connected?','modal');
 	end
 elseif imaq_error == 4

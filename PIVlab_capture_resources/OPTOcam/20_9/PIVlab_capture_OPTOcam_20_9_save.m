@@ -5,8 +5,9 @@ function [OutputError, actually_saved_images] = PIVlab_capture_OPTOcam_20_9_save
 % Frames arrive as a stream A,B,A,B,... (one image pair per external trigger, produced by the sensor's
 % mvPivShutter double frame). Odd frames -> _A (1st exposure), even frames -> _B (2nd exposure) (A/B order
 % confirmed on the rig). Stereo: both cameras get the same triggers, so pair k of camera 1 belongs to pair k
-% of camera 2. After saving, a warning reports missing frames per camera, from the arrival times of the A
-% frames (pair_rate = trigger rate, image pairs/s; a camera that misses a trigger shifts its pairs).
+% of camera 2. After saving, a warning reports missing frames per camera, from the camera timestamps of the A
+% frames (pair_rate = trigger rate, image pairs/s; a camera that misses a trigger shifts its pairs). Without
+% camera timestamps, the arrival times on the PC are used (acquisition.missing_frames).
 if nargin < 6
 	pair_rate = inf; %no check
 end
@@ -52,6 +53,8 @@ if do_save_frames > 0
 	%blocks, so all cameras keep the same number of image pairs; about two blocks are copied in RAM.
 	block = PIVlab_capture_save_block_frames; %frames
 	frame_times = cell(1,n_cameras);
+	camera_times = cell(1,n_cameras); %camera timestamps (s); empty when the camera did not send them
+	has_camera_times = true(1,n_cameras);
 	cntr=0; %saved image pairs per camera
 	aborted = false;
 	jobs = []; %files of the previous block, written in the background while the next block is taken from RAM
@@ -62,8 +65,13 @@ if do_save_frames > 0
 		end
 		n_frames = min(block,do_save_frames-first_frame+1);
 		for k=1:n_cameras
-			[OPTOcam_data,times] = getdata(OPTOcam_vid{k},n_frames);
+			[OPTOcam_data,times,metadata] = getdata(OPTOcam_vid{k},n_frames);
 			frame_times{k} = [frame_times{k}; times(:)];
+			block_camera_times = acquisition.chunk_timestamps(metadata);
+			if isempty(block_camera_times)
+				has_camera_times(k) = false;
+			end
+			camera_times{k} = [camera_times{k}; block_camera_times];
 			%the block in parallel and in the background, while the next block is taken from RAM
 			jobs = PIVlab_capture_write_pairs(OPTOcam_data,folders{k},cntr,1:2:n_frames,bitmultiplicator,jobs);
 			pair = cntr + n_frames/2;
@@ -80,6 +88,7 @@ if do_save_frames > 0
 	clear OPTOcam_data jobs %the jobs also hold the last block
 	actually_saved_images=cntr;
 	gui.put('capture_frame_times',frame_times); %frame times per camera (s), for checks of skipped frames
+	gui.put('capture_camera_times',camera_times); %camera timestamps per camera (s)
 	if aborted
 		for k=1:n_cameras
 			flushdata(OPTOcam_vid{k}); %free the RAM of the frames that were not saved
@@ -92,7 +101,11 @@ if do_save_frames > 0
 	missing = zeros(1,n_cameras); %image pairs per camera missing in the recording (ignored triggers or lost frames)
 	first_missing = zeros(1,n_cameras);
 	for k=1:n_cameras
-		[missing(k),first] = acquisition.missing_frames(frame_times{k}(1:2:end),pair_rate); %A frames: one per trigger
+		if has_camera_times(k)
+			[missing(k),first] = acquisition.missing_frames_camera(camera_times{k}(1:2:end),pair_rate); %A frames: one per trigger; exact
+		else
+			[missing(k),first] = acquisition.missing_frames(frame_times{k}(1:2:end),pair_rate); %arrival times on the PC
+		end
 		if ~isempty(first)
 			first_missing(k) = first;
 		end

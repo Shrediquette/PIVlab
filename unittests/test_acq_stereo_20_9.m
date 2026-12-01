@@ -1,6 +1,6 @@
 %% Tests of the stereo acquisition with two OPTOcam 20/9, without hardware
 %
-% Simulated cameras (unittests/mocks_imaq) with 20/9 device names (vendor ID VID164C). Every frame carries its
+% Simulated cameras (unittests/mocks_imaq) with the 20/9 model name. Every frame carries its
 % trigger number and the device number in its first pixels (see test_acq_stereo_capture). The 20/9 delivers
 % two frames (A, B) per trigger; the simulated camera makes one frame per "trigger", so frame 2i-1 is A and
 % frame 2i is B of image pair i. The device listed first has the higher serial number: camera 1 is device 2.
@@ -341,7 +341,7 @@ serials = {'FF000002', 'FF000001'};
 for k = 1:n_connected
     reg.devices(k).name = ['MATRIX VISION GmbH VID164C_PID5533_' serials{k}];
     reg.devices(k).serial = serials{k};
-    reg.devices(k).user_id = '';
+    reg.devices(k).model = 'BF3-5M-0204AG'; % DeviceModelName of the 20/9
 end
 setappdata(0, 'mock_imaq', reg);
 end
@@ -353,7 +353,7 @@ helper_start_pivlab();
 h = gui.gethand;
 set(h.ac_project, 'String', folder);
 set(h.ac_config, 'Value', find(strcmp(h.ac_config.String, 'PIVlab LD-PS + OPTOcam')));
-acquisition.select_capture_config_Callback;
+acquisition.select_capture_config_Callback(h.ac_config); % selected in the menu: the model is detected again
 set(h.ac_fps, 'Value', find(strcmp(h.ac_fps.String, '17')));
 gui.put('ac_ROI_general', [1 1 320 240]);
 set(h.ac_stereo, 'Value', double(n_cameras == 2));

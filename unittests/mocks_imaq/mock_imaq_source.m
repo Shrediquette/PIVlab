@@ -4,7 +4,7 @@ classdef mock_imaq_source < matlab.mixin.SetGet
     %   misspelled property of the real camera).
     properties
         DeviceSerialNumber = ''
-        DeviceUserID = ''             % set before shipping, e.g. 'OPTOcam 2/80'
+        DeviceModelName = ''          % identifies the OPTOcam model (PIVlab_capture_OPTOcam_model)
         DeviceLinkThroughputLimitMode = 'Off'
         DeviceLinkThroughputLimit = 0
         ExposureMode = 'Timed'
@@ -27,6 +27,9 @@ classdef mock_imaq_source < matlab.mixin.SetGet
         DeviceFirmwareVersion = 'mock/1.0'
         TriggerActivation = 'RisingEdge'
         mvShutterMode = 'mvGlobalShutter' % OPTOcam 20/9: 'mvPivShutter' = double frame
+        ChunkModeActive = 'False'     % 'True': getdata delivers the camera timestamp of every frame
+        ChunkSelector = 'Image'
+        ChunkEnable = 'True'
         mvResultingFrameRate = 40
         BinningHorizontal = 1
         BinningVertical = 1
@@ -36,9 +39,9 @@ classdef mock_imaq_source < matlab.mixin.SetGet
         connected = true              % false: the camera was unplugged and plugged in again (the object is stale)
     end
     methods
-        function obj = mock_imaq_source(serial, user_id)
+        function obj = mock_imaq_source(serial, model_name)
             obj.DeviceSerialNumber = serial;
-            obj.DeviceUserID = user_id;
+            obj.DeviceModelName = model_name;
         end
         function executeCommand(obj, command)
             obj.commands{end + 1} = char(command);

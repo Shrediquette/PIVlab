@@ -29,24 +29,14 @@ stereo.acquisition_stereo_mode %ticked: stereo-PIV mode (lens calibration per ca
 acquisition.camera_view_button %CAM button: cameras shown (only with two cameras)
 
 function n_found = connected_cameras(camera_type)
-%number of connected cameras of this type (OPTOcam 2/80: by user ID, see PIVlab_capture_OPTOcam_model)
+%number of connected cameras of this type (OPTOcam: by model name, see PIVlab_capture_OPTOcam_model)
 n_found = 0;
 try
 	hwinf = imaqhwinfo;
 	for adaptorID = 1:numel(hwinf.InstalledAdaptors)
 		info = imaqhwinfo(hwinf.InstalledAdaptors{adaptorID});
 		if strcmp(camera_type,'OPTOcam') && (strcmp(info.AdaptorName,'gentl') || strcmp(info.AdaptorName,'mwgentlimaq'))
-			candidates = PIVlab_capture_OPTOcam_candidates(info.DeviceInfo); %a 2/80 is only known from its user ID
-			for c = 1:numel(candidates)
-				d = info.DeviceInfo(candidates(c));
-				user_id = PIVlab_capture_OPTOcam_user_id(info.AdaptorName,d.DeviceID);
-				if strcmp(PIVlab_capture_OPTOcam_model(d.DeviceName,user_id),'2_80')
-					n_found = n_found+1;
-					if n_found == 2
-						break %enough for stereo
-					end
-				end
-			end
+			n_found = count_OPTOcams(info,'2_80');
 		elseif strcmp(camera_type,'OPTRONIS') && strcmp(info.AdaptorName,'bitflow')
 			%two Cyclone-2-2000-M on one grabber: both cameras are opened briefly (no message boxes)
 			[vids,imaq_error] = PIVlab_capture_OPTRONIS_bitflow_open('PIVMode8bit',2,4,false);
@@ -59,12 +49,24 @@ try
 				delete(vids{k});
 			end
 		elseif strcmp(camera_type,'OPTOcam_20_9') && (strcmp(info.AdaptorName,'gentl') || strcmp(info.AdaptorName,'mwgentlimaq'))
-			for CamID = 1:numel(info.DeviceInfo) %a 20/9 is known from its device name, no camera is opened
-				if strcmp(PIVlab_capture_OPTOcam_model(info.DeviceInfo(CamID).DeviceName),'20_9')
-					n_found = n_found+1;
-				end
-			end
+			n_found = count_OPTOcams(info,'20_9');
+		elseif strcmp(camera_type,'OPTOcam_2_80_v2') && (strcmp(info.AdaptorName,'gentl') || strcmp(info.AdaptorName,'mwgentlimaq'))
+			n_found = count_OPTOcams(info,'2_80_v2'); %no mixed pairs: only two 2/80 v2 count
 		end
 	end
 catch %no Image Acquisition Toolbox
+end
+
+function n_found = count_OPTOcams(info,model)
+%number of connected OPTOcams of this model (0, 1 or 2); the cameras are opened briefly to read their model name
+n_found = 0;
+candidates = PIVlab_capture_OPTOcam_candidates(info.DeviceInfo,model); %the most likely cameras first
+for c = 1:numel(candidates)
+	model_name = PIVlab_capture_OPTOcam_model_name(info.AdaptorName,info.DeviceInfo(candidates(c)).DeviceID);
+	if strcmp(PIVlab_capture_OPTOcam_model(model_name),model)
+		n_found = n_found+1;
+		if n_found == 2
+			break %enough for stereo
+		end
+	end
 end

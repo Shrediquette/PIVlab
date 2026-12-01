@@ -24,7 +24,7 @@ if strcmp(camera_type,'OPTRONIS')
         camera_type='NaN'; %prevent execution of ROI selection for versions < R2025a
     end
 end
-if strcmp(camera_type,'pco_panda') || strcmp(camera_type,'pco_edge26') || strcmp(camera_type,'basler') || strcmp(camera_type,'OPTOcam') || strcmp(camera_type,'OPTOcam_20_9') || strcmp(camera_type,'OPTRONIS')
+if strcmp(camera_type,'pco_panda') || strcmp(camera_type,'pco_edge26') || strcmp(camera_type,'basler') || strcmp(camera_type,'OPTOcam') || strcmp(camera_type,'OPTOcam_20_9') || strcmp(camera_type,'OPTOcam_2_80_v2') || strcmp(camera_type,'OPTRONIS')
     try
         expos=round(str2num(get(handles.ac_expo,'String'))*1000);
     catch
@@ -88,6 +88,22 @@ if strcmp(camera_type,'pco_panda') || strcmp(camera_type,'pco_edge26') || strcmp
             if errorcode ~= 0
                 capture_ok=0; %camera not found or swapped: no ROI selection on an empty image
             end
+        elseif strcmp(camera_type,'OPTOcam_2_80_v2')
+            % returns after the first REAL camera frame (the preview placeholder image is skipped)
+            try
+                if acquisition.camera_view() == 2 %stereo, CAM 2 shown: the ROI is drawn on the image of camera 2
+                    [errorcode, caliimg]=PIVlab_capture_OPTOcam_2_80_v2_calibration_image(1,expos,[1,1,max_cam_res/binning],2);
+                    caliimg=only_camera(caliimg,2,errorcode);
+                else
+                    [errorcode, caliimg]=PIVlab_capture_OPTOcam_2_80_v2_calibration_image(1,expos,[1,1,max_cam_res/binning]);
+                end
+            catch ME
+                PIVlab_capture_OPTOcam_capture_error(ME,'2_80_v2'); %returns only if another OPTOcam model is connected instead (GUI switched to it)
+                errorcode=1; caliimg=[];
+            end
+            if errorcode ~= 0
+                capture_ok=0; %camera not found or swapped: no ROI selection on an empty image
+            end
         elseif strcmp(camera_type,'OPTRONIS')
             expos=round(str2num(get(handles.ac_expo,'String'))*1000);
             camera_sub_type=gui.retr('camera_sub_type');
@@ -129,7 +145,7 @@ if strcmp(camera_type,'pco_panda') || strcmp(camera_type,'pco_edge26') || strcmp
             end
             current_image_size=size(bla.CData);
             if isempty(ac_ROI_general)
-                if strcmp(camera_type,'OPTOcam_20_9')
+                if strcmp(camera_type,'OPTOcam_20_9') || strcmp(camera_type,'OPTOcam_2_80_v2')
                     ac_ROI_general=[0.5,0.5,current_image_size(2),current_image_size(1)]; %default ROI = whole displayed image (it is already binned)
                 else
                     ac_ROI_general=[0.5,0.5,current_image_size(2)/binning,current_image_size(1)/binning]; %1 Hz default ROI
@@ -187,6 +203,10 @@ if strcmp(camera_type,'pco_panda') || strcmp(camera_type,'pco_edge26') || strcmp
                 m3 = uimenu(c_menu,'Label','OPTOcam 20/9 1000x1000 (8bit: 43 fps, 12bit: 36 fps)','Callback',@roi.setdefaultroi);
                 m4 = uimenu(c_menu,'Label','OPTOcam 20/9 608x584 (8bit: 68 fps, 12bit: 57 fps)','Callback',@roi.setdefaultroi);
                 m5 = uimenu(c_menu,'Label','Enter ROI','Callback',@roi.setdefaultroi);
+            end
+            if strcmp(camera_type,'OPTOcam_2_80_v2')
+                m0 = uimenu(c_menu,'Label','OPTOcam 2/80 v2 1936x1216 (8bit: 160 fps, 12bit: 100 fps)','Callback',@roi.setdefaultroi);
+                m1 = uimenu(c_menu,'Label','Enter ROI','Callback',@roi.setdefaultroi);
             end
 
             if strcmp(camera_type,'OPTRONIS')

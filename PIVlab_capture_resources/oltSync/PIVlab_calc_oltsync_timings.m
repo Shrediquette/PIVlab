@@ -24,6 +24,12 @@ if strcmp(camera_type,'OPTOcam')
 	end
 end
 
+if strcmp(camera_type,'OPTOcam_2_80_v2')
+	T280v2 = PIVlab_capture_OPTOcam_2_80_v2_timing(bitrate); %normal_shutter, constants in one place
+	blind_time = T280v2.blind_time;
+	cam_delay = T280v2.cam_delay;
+end
+
 if strcmp(camera_type,'pco_pixelfly')
 	blind_time=2;
 	cam_delay=3;

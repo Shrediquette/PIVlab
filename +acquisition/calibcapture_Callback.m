@@ -114,6 +114,13 @@ if ready==1
                 PIVlab_capture_OPTOcam_capture_error(ME,'20_9'); %returns only if an OPTOcam 2/80 is connected instead (GUI switched to it)
                 errorcode=1; caliimg=[];
             end
+        elseif strcmp(camera_type,'OPTOcam_2_80_v2')
+            try
+                [errorcode, caliimg]=PIVlab_capture_OPTOcam_2_80_v2_calibration_image(inf,expos,ac_ROI_general,acquisition.capture_cameras); %stereo: caliimg = {camera 1, camera 2}
+            catch ME
+                PIVlab_capture_OPTOcam_capture_error(ME,'2_80_v2'); %returns only if another OPTOcam model is connected instead (GUI switched to it)
+                errorcode=1; caliimg=[];
+            end
         elseif strcmp(camera_type,'OPTRONIS')
             camera_sub_type=gui.retr('camera_sub_type');
             if endsWith(camera_sub_type, '-bitflow') && startsWith(camera_sub_type,'CyclonePlus')

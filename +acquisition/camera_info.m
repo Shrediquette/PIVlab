@@ -68,7 +68,7 @@ if ~ischar(camera_type)
     return
 end
 switch camera_type
-    case 'OPTOcam_20_9'
+    case {'OPTOcam_20_9', 'OPTOcam_2_80_v2'} %2/80 v2: same setup as the 20/9 for now; TODO: own page for the 2/80 v2
         url = 'https://www.pivlab.de/wiki/cameras/optocam-20-9/';
     case 'OPTOcam'
         url = 'https://www.pivlab.de/wiki/cameras/optocam-2-80/';

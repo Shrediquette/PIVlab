@@ -1,8 +1,8 @@
 function PIVlab_capture_OPTOcam_list_devices
 %PIVlab_capture_OPTOcam_list_devices  Prints everything that could identify the connected GenTL cameras.
 %   Diagnostic tool: run it with an OPTOcam connected and send the output to the developers. It shows the
-%   device name, the user ID and how PIVlab_capture_OPTOcam_model classifies the camera.
-%   Each camera is opened briefly (about 2 s per camera).
+%   device name, the model name and how PIVlab_capture_OPTOcam_model classifies the camera.
+%   Each camera is opened briefly (1 to 3 s per camera).
 delete(imaqfind); imaqreset
 hwinf = imaqhwinfo;
 for a = 1:numel(hwinf.InstalledAdaptors)
@@ -15,7 +15,7 @@ for a = 1:numel(hwinf.InstalledAdaptors)
 		d = info.DeviceInfo(k);
 		fprintf('\n--- %s device %d ---\nName: %s\nDefault format: %s\nFormats: %s\n', ...
 			adaptor, k, d.DeviceName, d.DefaultFormat, strjoin(d.SupportedFormats, ', '));
-		user_id = '';
+		model_name = '';
 		try
 			v = videoinput(adaptor, d.DeviceID);
 			s = v.Source;
@@ -27,14 +27,14 @@ for a = 1:numel(hwinf.InstalledAdaptors)
 				end
 			end
 			try
-				user_id = char(s.DeviceUserID);
+				model_name = char(s.DeviceModelName);
 			catch
 			end
 			delete(v);
 		catch ME
 			fprintf('Could not open the camera: %s\n', ME.message);
 		end
-		fprintf('Detected as: "%s"\n', PIVlab_capture_OPTOcam_model(d.DeviceName, user_id));
+		fprintf('Detected as: "%s"\n', PIVlab_capture_OPTOcam_model(model_name));
 	end
 end
 delete(imaqfind); imaqreset

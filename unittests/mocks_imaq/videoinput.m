@@ -55,11 +55,11 @@ classdef videoinput < handle
             obj.DeviceID = device_id;
             obj.VideoFormat = video_format;
             obj.camera_index = device_id;
-            user_id = '';
-            if isfield(reg.devices, 'user_id')
-                user_id = reg.devices(device_id).user_id;
+            model_name = '';
+            if isfield(reg.devices, 'model')
+                model_name = reg.devices(device_id).model;
             end
-            obj.Source = mock_imaq_source(reg.devices(device_id).serial, user_id);
+            obj.Source = mock_imaq_source(reg.devices(device_id).serial, model_name);
             obj.Name = [video_format '-' adaptor '-' int2str(device_id)];
             objects = getappdata(0, 'mock_imaq_objects');
             objects{end + 1} = obj;
@@ -150,13 +150,21 @@ classdef videoinput < handle
             m = numel(obj.logged);
             data = cat(4, obj.logged{max(1, m - n + 1):m});
         end
-        function [data, times] = getdata(obj, n)
+        function [data, times, metadata] = getdata(obj, n)
+            % metadata: with chunk mode on (Source.ChunkModeActive), ChunkData.Timestamp = camera time in ns
+            % (the trigger time: a missed trigger leaves a gap, like on the real camera)
             update(obj);
             if n > numel(obj.logged)
                 error('imaq:getdata:timeout', 'mock: only %d frames available', numel(obj.logged));
             end
             data = cat(4, obj.logged{1:n});
             times = obj.logged_times(1:n)';
+            metadata = struct('AbsTime', cell(n, 1), 'FrameNumber', cell(n, 1));
+            if strcmp(obj.Source.ChunkModeActive, 'True')
+                for k = 1:n
+                    metadata(k).ChunkData = struct('Timestamp', uint64(round(times(k) * 1e9)));
+                end
+            end
             obj.logged(1:n) = [];
             obj.logged_times(1:n) = [];
         end

@@ -9,6 +9,8 @@ elseif strcmp(camera_type,'OPTOcam')
     PIVlab_capture_OPTOcam_settings_GUI
 elseif strcmp(camera_type,'OPTOcam_20_9')
     PIVlab_capture_OPTOcam_20_9_settings_GUI
+elseif strcmp(camera_type,'OPTOcam_2_80_v2')
+    PIVlab_capture_OPTOcam_2_80_v2_settings_GUI
 elseif strcmp(camera_type,'OPTRONIS')
     camera_sub_type=gui.retr('camera_sub_type');
     if endsWith(camera_sub_type, '-bitflow')

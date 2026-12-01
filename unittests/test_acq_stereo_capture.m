@@ -417,6 +417,23 @@ setappdata(0, 'stereo_capture_test', r);
 uiresume; % = double click on the ROI
 end
 
+function test_model_kept_for_session(testCase)
+% The OPTOcam model is detected once per session: opening "Acquire images" again does not look for the cameras
+% again; selecting the entry in the menu does. "No OPTOcam found" is not kept.
+folder = new_folder(testCase, 'session_model');
+h = start_capture_gui(folder, 1, 1);
+verifyFalse(testCase, logical(gui.retr('OPTOcam_missing')), 'OPTOcam 2/80 detected');
+mock_imaq_setup(0, 80); % camera unplugged: looking for it again would find no OPTOcam
+acquisition.capture_images_Callback; % "Acquire images" again
+verifyFalse(testCase, logical(gui.retr('OPTOcam_missing')), 'the model of this session is used again');
+verifyEqual(testCase, gui.retr('camera_type'), 'OPTOcam');
+acquisition.select_capture_config_Callback(h.ac_config); % entry selected in the menu
+verifyTrue(testCase, logical(gui.retr('OPTOcam_missing')), 'selected in the menu: detected again, no OPTOcam');
+mock_imaq_setup(1, 80); % plugged in again
+acquisition.capture_images_Callback;
+verifyFalse(testCase, logical(gui.retr('OPTOcam_missing')), '"none" is not kept: found when "Acquire images" is opened again');
+end
+
 function folder = new_folder(testCase, name)
 folder = fullfile(testCase.TestData.Dir, name);
 mkdir(folder);
@@ -429,7 +446,7 @@ helper_start_pivlab();
 h = gui.gethand;
 set(h.ac_project, 'String', folder);
 set(h.ac_config, 'Value', find(strcmp(h.ac_config.String, 'PIVlab LD-PS + OPTOcam'))); % the simulated cameras are detected as OPTOcam 2/80
-acquisition.select_capture_config_Callback;
+acquisition.select_capture_config_Callback(h.ac_config); % selected in the menu: the model is detected again
 set(h.ac_fps, 'Value', find(strcmp(h.ac_fps.String, '80')));
 gui.put('ac_ROI_general', [1 1 320 240]);
 set(h.ac_stereo, 'Value', double(n_cameras == 2));

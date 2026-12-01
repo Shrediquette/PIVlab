@@ -84,6 +84,8 @@ if alreadyconnected
                 camera_sub_type=gui.retr('camera_sub_type');
                 if strcmp(camera_type,'OPTOcam_20_9')
                     bitmode =gui.camera_setting('OPTOcam_20_9_bits'); %the 20/9 has its own bit depth setting (its timing depends on it!)
+                elseif strcmp(camera_type,'OPTOcam_2_80_v2')
+                    bitmode =gui.camera_setting('OPTOcam_2_80_v2_bits'); %the 2/80 v2 has its own bit depth setting (its timing depends on it!)
                 else
                     bitmode =gui.camera_setting('OPTOcam_bits');
                 end

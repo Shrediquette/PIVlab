@@ -1,14 +1,17 @@
-function select_capture_config_Callback (~,~,~)
+function select_capture_config_Callback (src,~,~)
 handles=gui.gethand;
 value=get(handles.ac_config,'value');
 config_string = char(handles.ac_config.String(value));
 
-%"PIVlab LD-PS + OPTOcam": the connected model (2/80 or 20/9) is detected here. The rest of PIVlab only
-%sees camera_type ('OPTOcam' = 2/80, 'OPTOcam_20_9' = 20/9). With no OPTOcam, the 2/80 settings are used for the
+%"PIVlab LD-PS + OPTOcam": the connected model (2/80, 2/80 v2 or 20/9) is detected here. The rest of PIVlab only
+%sees camera_type ('OPTOcam' = 2/80, 'OPTOcam_2_80_v2' = 2/80 v2, 'OPTOcam_20_9' = 20/9). With no OPTOcam, the 2/80 settings are used for the
 %laser and 'OPTOcam_missing' is true (capture, live image, ROI and camera settings refuse to start).
+%The model is detected once per session (opening the cameras takes seconds). It is detected again when the
+%user selects the entry in the menu, and after a failed start (PIVlab_capture_OPTOcam_model_changed).
 OPTOcam_model = '';
 if strcmpi(config_string,'PIVlab LD-PS + OPTOcam')
-	OPTOcam_model = detect_OPTOcam_model;
+	selected_in_menu = nargin > 0 && isequal(src,handles.ac_config);
+	OPTOcam_model = detect_OPTOcam_model(selected_in_menu);
 end
 config_key = [config_string ' ' OPTOcam_model]; %another detected OPTOcam model counts as another configuration
 
@@ -218,6 +221,28 @@ if strcmpi(config_string,'PIVlab LD-PS + OPTOcam 20_9') % OPTOcam 20/9 (detected
 		gui.put('binning',1); %do not inherit a binning that was set for another camera
 	end
 end
+if strcmpi(config_string,'PIVlab LD-PS + OPTOcam 2_80_v2') % OPTOcam 2/80 v2 (detected; one frame per trigger like the 2/80)
+	gui.put('camera_type','OPTOcam_2_80_v2');
+	gui.put('f1exp',352) % Exposure start -> Q1 delay (as for the 2/80)
+	gui.put('f1exp_cam',350); %exposure time setting first frame (as for the 2/80)
+	gui.put('master_freq',15);
+	avail_freqs={'160' '100' '80' '60' '50' '25' '5'}; %as for the 2/80
+	gui.put('max_cam_res',[1936,1216]);
+	OPTOcam_2_80_v2_bits =gui.camera_setting('OPTOcam_2_80_v2_bits');
+	if isempty (OPTOcam_2_80_v2_bits)
+		OPTOcam_2_80_v2_bits=8;
+		gui.set_camera_setting('OPTOcam_2_80_v2_bits',8); %8 bit by default (highest frame rate)
+	end
+	%the same values are refreshed by PIVlab_capture_OPTOcam_2_80_v2_settings_GUI when the bit depth changes
+	T = PIVlab_capture_OPTOcam_2_80_v2_timing(OPTOcam_2_80_v2_bits);
+	gui.put('min_allowed_interframe',T.min_allowed_interframe);
+	gui.put('blind_time',T.blind_time);
+	set(handles.ac_fps,'string',avail_freqs);
+	if ~strcmpi(config_string,old_setting)
+		set(handles.ac_fps,'value',numel(avail_freqs))
+		gui.put('binning',1); %do not inherit a binning that was set for another camera
+	end
+end
 if strcmpi(config_string,'PIVlab LD-PS + OPTRONIS Cyclone') % OPTRONIS
 	gui.put('camera_type','OPTRONIS');
 	camera_sub_type=gui.retr('camera_sub_type');
@@ -391,13 +416,19 @@ straddling_figure=findobj('tag','straddling_figure');
 acquisition.initiate_straddling_graph
 acquisition.camera_view_button %CAM button: stereo may have been switched off
 
-function model = detect_OPTOcam_model
-%'2_80', '20_9' or 'none'. A list found just before (PIVlab_capture_OPTOcam_model_changed) is used once
-%instead of enumerating the cameras again.
+function model = detect_OPTOcam_model(selected_in_menu)
+%'2_80', '2_80_v2', '20_9' or 'none'. A model found before in this session is used again, unless the user selected the
+%entry in the menu. A list found just before (PIVlab_capture_OPTOcam_model_changed) is used once instead of
+%enumerating the cameras again. 'none' is not kept: a camera that is connected later is found next time.
+model = gui.retr('OPTOcam_session_model');
 models = gui.retr('OPTOcam_detected_models');
 gui.put('OPTOcam_detected_models',[]);
+if ischar(model) && ~selected_in_menu && ~iscell(models)
+	return %found before in this session
+end
+gui.put('OPTOcam_session_model',[]);
 if ~iscell(models)
-	gui.toolsavailable(0,'Looking for the OPTOcam...') %releasing the cameras and listing them can take seconds
+	gui.toolsavailable(0,'Looking for the OPTOcam...') %releasing the cameras and opening them takes seconds
 	drawnow
 	[models,imaq_error] = PIVlab_capture_OPTOcam_detect();
 	gui.toolsavailable(1)
@@ -416,15 +447,21 @@ elseif isempty(models)
 	gui.custom_msgbox('error',getappdata(0,'hgui'),'No OPTOcam found','No OPTOcam found. Connect it and select the entry again.','modal');
 elseif isscalar(models)
 	model = models{1};
-else %a 2/80 and a 20/9 are connected
-	answer = gui.custom_msgbox('quest',getappdata(0,'hgui'),'Two OPTOcam models connected', ...
-		'An OPTOcam 2/80 and an OPTOcam 20/9 are connected. Which one should be used?','modal',{'OPTOcam 2/80','OPTOcam 20/9'},'OPTOcam 2/80');
-	if strcmp(answer,'OPTOcam 20/9')
-		model = '20_9';
-	else
-		model = '2_80';
+else %several OPTOcam models are connected
+	names = cell(1,numel(models));
+	for k = 1:numel(models)
+		names{k} = PIVlab_capture_OPTOcam_display_name(models{k});
+	end
+	answer = gui.custom_msgbox('quest',getappdata(0,'hgui'),'Several OPTOcam models connected', ...
+		['These OPTOcam models are connected: ' strjoin(names,', ') '. Which one should be used?'],'modal',names,names{1});
+	model = models{1};
+	for k = 1:numel(models)
+		if strcmp(answer,names{k})
+			model = models{k};
+		end
 	end
 end
 if ~strcmp(model,'none')
-	disp(['Detected camera: OPTOcam ' strrep(model,'_','/')])
+	disp(['Detected camera: ' PIVlab_capture_OPTOcam_display_name(model)])
+	gui.put('OPTOcam_session_model',model); %used again until the user selects the entry again
 end

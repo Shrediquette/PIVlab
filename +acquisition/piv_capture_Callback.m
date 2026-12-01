@@ -103,7 +103,11 @@ if required_files_check
 				las_percent=str2double(get(handles.ac_power,'String'));
 				pulse_sep=str2double(get(handles.ac_interpuls,'String'));
 				binning=gui.retr('binning');
-				OPTOcam_bits =gui.camera_setting('OPTOcam_bits');
+				if strcmp(camera_type,'OPTOcam_2_80_v2')
+					OPTOcam_bits =gui.camera_setting('OPTOcam_2_80_v2_bits');
+				else
+					OPTOcam_bits =gui.camera_setting('OPTOcam_bits');
+				end
 				if isempty (OPTOcam_bits)
 					OPTOcam_bits=8;
 				end
@@ -291,6 +295,46 @@ if required_files_check
 					gui.custom_msgbox('quest',getappdata(0,'hgui'),'Laser is armed','Pressing ''OK'' will start the laser.','modal',{'OK'},'OK');
 					acquisition.control_simple_sync_serial(1,0); gui.put('laser_running',1); %turn on laser
 					[OutputError,OPTOcam_vid] = PIVlab_capture_OPTOcam_synced_capture(OPTOcam_vid,imageamount,do_realtime,ac_ROI_realtime,frame_nr_display,OPTOcam_bits); %capture n images, display livestream
+				else
+					if ~isempty(Error_Reason) && OutputError == 0 %camera not found / swapped: that message was shown already
+						gui.custom_msgbox('error',getappdata(0,'hgui'),'',Error_Reason,'modal');
+					end
+					gui.put('cancel_capture',1);
+					imageamount=inf; %will prevent saving of images
+				end
+			elseif strcmp(camera_type,'OPTOcam_2_80_v2')  %OPTOcam 2/80 v2 (one frame per trigger, like the 2/80)
+				OPTOcam_bits =gui.camera_setting('OPTOcam_2_80_v2_bits');
+				if isempty (OPTOcam_bits)
+					OPTOcam_bits=8;
+				end
+				try
+					[OutputError,OPTOcam_vid,frame_nr_display,max_fps_with_current_settings] = PIVlab_capture_OPTOcam_2_80_v2_synced_start(imageamount,ac_ROI_general,cam_fps,OPTOcam_bits,acquisition.capture_cameras); %prepare cam(s) and start (waiting for trigger on Line4); OPTOcam_vid: one videoinput per camera
+				catch ME
+					PIVlab_capture_OPTOcam_capture_error(ME,'2_80_v2'); %returns only if another OPTOcam model is connected instead (GUI switched to it)
+					OutputError=1; OPTOcam_vid={}; frame_nr_display=[]; max_fps_with_current_settings=inf;
+				end
+				Error_Reason={};
+				OPTOcam_settings_check = 1;
+				if OutputError ~= 0 %camera(s) not found: the message was shown already
+					OPTOcam_settings_check = 0;
+				elseif cam_fps > max_fps_with_current_settings
+					OPTOcam_settings_check = 0;
+					Error_Reason{end+1,1}='Frame rate too high for selected ROI and/or bit rate.';
+					Error_Reason{end+1,1}=['With current settings, sensor max. fps is ' num2str(round(max_fps_with_current_settings,1)) ' fps'];
+					Error_Reason{end+1,1}='Please make the ROI smaller, or decrease the frame rate.';
+				end
+				min_allowed_interframe = gui.retr('min_allowed_interframe');
+				pulse_sep=str2double(get(handles.ac_interpuls,'String'));
+				if pulse_sep < min_allowed_interframe
+					OPTOcam_settings_check = 0;
+					Error_Reason{end+1,1}='Pulse distance too small for current bit mode.';
+					Error_Reason{end+1,1}=['In ' num2str(OPTOcam_bits) ' bit mode, the pulse distance must be at least ' num2str(min_allowed_interframe) ' µs.'];
+					Error_Reason{end+1,1}='Please increase the pulse distance, or decrease the bit mode.';
+				end
+				if OPTOcam_settings_check == 1
+					gui.custom_msgbox('quest',getappdata(0,'hgui'),'Laser is armed','Pressing ''OK'' will start the laser.','modal',{'OK'},'OK');
+					acquisition.control_simple_sync_serial(1,0); gui.put('laser_running',1); %turn on laser
+					[OutputError,OPTOcam_vid] = PIVlab_capture_OPTOcam_2_80_v2_synced_capture(OPTOcam_vid,imageamount,do_realtime,ac_ROI_realtime,frame_nr_display,OPTOcam_bits); %capture n images, display livestream
 				else
 					if ~isempty(Error_Reason) && OutputError == 0 %camera not found / swapped: that message was shown already
 						gui.custom_msgbox('error',getappdata(0,'hgui'),'',Error_Reason,'modal');
@@ -498,6 +542,12 @@ if required_files_check
 			if strcmp(camera_type,'OPTOcam') %OPTOcam 2/80
 				if ~isinf(imageamount) % when the nr. of images is inf, then dont save images. nr of images becomes inf when user selects to not save the images.
 					[OutputError,actually_saved_images] = PIVlab_capture_OPTOcam_save(OPTOcam_vid,imageamount,projectpath,frame_nr_display,OPTOcam_bits,cam_fps); %save the images from ram to disk.
+					imageamount=actually_saved_images;
+				end
+			end
+			if strcmp(camera_type,'OPTOcam_2_80_v2') %OPTOcam 2/80 v2
+				if ~isinf(imageamount) % when the nr. of images is inf, then dont save images. nr of images becomes inf when user selects to not save the images.
+					[OutputError,actually_saved_images] = PIVlab_capture_OPTOcam_2_80_v2_save(OPTOcam_vid,imageamount,projectpath,frame_nr_display,OPTOcam_bits,cam_fps); %save the images from ram to disk (stereo: cam1 / cam2).
 					imageamount=actually_saved_images;
 				end
 			end

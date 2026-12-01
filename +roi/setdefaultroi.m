@@ -64,6 +64,10 @@ if ~isempty(gui.retr('doing_roi')) && gui.retr('doing_roi')==1
             des_x=1936;
             des_y=1216;
 
+        case 'OPTOcam 2/80 v2 1936x1216 (8bit: 160 fps, 12bit: 100 fps)'
+            des_x=1936;
+            des_y=1216;
+
         case 'OPTOcam 20/9 4512x4512 (8bit: 9 fps, 12bit: 5 fps)'
             des_x=4512;
             des_y=4512;

@@ -168,6 +168,14 @@ else
 end
 OPTOcam_vid.ROIPosition = ROI_OPTOcam;
 
+%% camera timestamp in every frame: exact check for missing frames when saving (acquisition.chunk_timestamps)
+try
+    OPTOcam_settings.Source.ChunkModeActive = 'True';
+    OPTOcam_settings.Source.ChunkSelector = 'Timestamp';
+    OPTOcam_settings.Source.ChunkEnable = 'True';
+catch
+end
+
 %% Line0 = ExposureActive output (used to measure timings/delays on the rig)
 OPTOcam_settings.Source.LineSelector = 'Line0';
 OPTOcam_settings.Source.LineSource   = 'ExposureActive';

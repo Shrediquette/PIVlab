@@ -94,9 +94,9 @@ if imaq_error == 0
 		end
 	end
 end
-%% open the cameras and read their user IDs and serial numbers
-%a 2/80 is only known from its user ID (PIVlab_capture_OPTOcam_model), so the GenTL cameras except a 20/9
-%are opened, the most likely first (PIVlab_capture_OPTOcam_candidates); those that are not a 2/80 are closed again
+%% open the cameras and read their model names and serial numbers
+%a 2/80 is only known from its model name (PIVlab_capture_OPTOcam_model), so the GenTL cameras are opened, the
+%most likely first (PIVlab_capture_OPTOcam_candidates); those that are not a 2/80 are closed again
 saved_serials = gui.camera_setting('OPTOcam_stereo_serials');
 if ~iscell(saved_serials)
 	saved_serials = {};
@@ -104,22 +104,21 @@ end
 opened = {};
 serials = {};
 if imaq_error == 0
-	candidates = PIVlab_capture_OPTOcam_candidates(info.DeviceInfo);
+	candidates = PIVlab_capture_OPTOcam_candidates(info.DeviceInfo,'2_80');
 	for c = 1:numel(candidates)
 		CamID = candidates(c);
-		camName = info.DeviceInfo(CamID).DeviceName;
 		try
 			vid = videoinput(info.AdaptorName,info.DeviceInfo(CamID).DeviceID,video_format);
 		catch
 			continue %another camera, e.g. without this pixel format
 		end
-		user_id = '';
+		model_name = '';
 		try
-			OPTOcam_src = vid.Source; %imaq: vid.Source.DeviceUserID in one expression is not allowed
-			user_id = char(OPTOcam_src.DeviceUserID);
+			OPTOcam_src = vid.Source; %imaq: vid.Source.DeviceModelName in one expression is not allowed
+			model_name = char(OPTOcam_src.DeviceModelName);
 		catch
 		end
-		if ~strcmp(PIVlab_capture_OPTOcam_model(camName,user_id),'2_80')
+		if ~strcmp(PIVlab_capture_OPTOcam_model(model_name),'2_80')
 			delete(vid);
 			continue
 		end
@@ -147,7 +146,7 @@ elseif imaq_error == 2
 	disp('https://de.mathworks.com/matlabcentral/fileexchange/45180')
 	gui.custom_msgbox('error',getappdata(0,'hgui'),'Error, support package missing',{'ERROR: gentl adaptor not found. Please got to Matlab file exchange and search for "GenICam Interface " to install it.' 'Link: https://de.mathworks.com/matlabcentral/fileexchange/45180'},'modal');
 elseif imaq_error == 3
-	if ~PIVlab_capture_OPTOcam_model_changed('2_80') %an OPTOcam 20/9 is connected instead: GUI switched to it, message shown
+	if ~PIVlab_capture_OPTOcam_model_changed('2_80') %another OPTOcam model is connected instead: GUI switched to it, message shown
 		gui.custom_msgbox('error',getappdata(0,'hgui'),'Error','Error: Camera not found! Is it connected?','modal');
 	end
 elseif imaq_error == 4
