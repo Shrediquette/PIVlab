@@ -77,7 +77,6 @@ try
 	if disconnected
 		imaqreset %the toolbox finds the plugged-in camera again only after a reset
 	end
-	warning off
 	hwinf = imaqhwinfo;
 catch
 	imaq_error = 1;
@@ -113,12 +112,7 @@ if imaq_error == 0
 		catch
 			continue %another camera, e.g. without this pixel format
 		end
-		model_name = '';
-		try
-			OPTOcam_src = vid.Source; %imaq: vid.Source.DeviceModelName in one expression is not allowed
-			model_name = char(OPTOcam_src.DeviceModelName);
-		catch
-		end
+		model_name = PIVlab_capture_OPTOcam_model_name(info.AdaptorName,info.DeviceInfo(CamID).DeviceID); %read from vid
 		if ~strcmp(PIVlab_capture_OPTOcam_model(model_name),'2_80_v2')
 			delete(vid);
 			continue

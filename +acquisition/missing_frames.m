@@ -1,6 +1,8 @@
-function [n_missing, first_missing] = missing_frames(frame_times, frame_rate)
+function [n_missing, first_missing] = missing_frames(frame_times, frame_rate, camera_times)
 %Number of frames that are missing in a triggered recording, from the arrival times of the frames on the PC.
 %frame_times: arrival time of every received frame (s); frame_rate: trigger rate of the camera (Hz).
+%camera_times (optional): camera timestamp of every received frame (s, acquisition.chunk_timestamps). When
+%there is one for every frame, the exact check acquisition.missing_frames_camera is used instead.
 %A camera that ignores triggers or loses frames delivers fewer frames than triggers: from there on, every
 %frame arrives one frame period later than expected, for good.
 %Frames never arrive early, only late: the PC sometimes falls behind (USB, Windows) and then catches up, which
@@ -14,7 +16,10 @@ function [n_missing, first_missing] = missing_frames(frame_times, frame_rate)
 %   that is caught up later does not count, no matter how slowly it is caught up.
 %first_missing: index of the first frame from which on the frames stay at least one period late (empty if
 %none is missing). Frames missing within the last 2 seconds (the window) are not counted.
-%Cameras that deliver their own timestamp per frame use acquisition.missing_frames_camera instead (exact).
+if nargin > 2 && ~isempty(camera_times) && numel(camera_times) == numel(frame_times)
+	[n_missing, first_missing] = acquisition.missing_frames_camera(camera_times, frame_rate); %exact
+	return
+end
 n_missing = 0;
 first_missing = [];
 t = frame_times(:);

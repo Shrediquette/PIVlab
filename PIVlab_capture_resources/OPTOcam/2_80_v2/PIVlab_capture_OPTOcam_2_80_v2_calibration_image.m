@@ -29,7 +29,7 @@ binning = getappdata(hgui,'binning'); %set with the "Binning" button
 if isempty(binning)
     binning = 1;
 end
-ROI_OPTOcam=[ROI_OPTOcam(1)-1,ROI_OPTOcam(2)-1,ROI_OPTOcam(3),ROI_OPTOcam(4)]; %unfortunaletly different definitions of ROI in pco and OPTOcam.
+ROI_OPTOcam=[ROI_OPTOcam(1)-1,ROI_OPTOcam(2)-1,ROI_OPTOcam(3),ROI_OPTOcam(4)]; %0-based offset for the camera
 for k=1:n_cameras
     configure_live(OPTOcam_vids{k},exposure_time,ROI_OPTOcam,binning);
 end
@@ -239,10 +239,8 @@ end
 
 function configure_live(OPTOcam_vid,exposure_time,ROI_OPTOcam,binning)
 %free-running single-frame camera for the live image (stereo: the same settings for both cameras)
-OPTOcam_settings = get(OPTOcam_vid);
-%Sensor power management (standby/active) intentionally NOT used for now:
-%putting the sensor to standby increases its reaction time to software triggers. The sensor is
-%left in its default active state.
+OPTOcam_settings.Source = OPTOcam_vid.Source; %(get(OPTOcam_vid) would read every property)
+%No sensor standby: it delays the reaction to the trigger.
 try
     OPTOcam_settings.Source.DeviceLinkThroughputLimitMode = 'Off';
 catch

@@ -35,8 +35,14 @@ try
 	hwinf = imaqhwinfo;
 	for adaptorID = 1:numel(hwinf.InstalledAdaptors)
 		info = imaqhwinfo(hwinf.InstalledAdaptors{adaptorID});
-		if strcmp(camera_type,'OPTOcam') && (strcmp(info.AdaptorName,'gentl') || strcmp(info.AdaptorName,'mwgentlimaq'))
-			n_found = count_OPTOcams(info,'2_80');
+		if startsWith(camera_type,'OPTOcam') && (strcmp(info.AdaptorName,'gentl') || strcmp(info.AdaptorName,'mwgentlimaq'))
+			%model of the camera type: 'OPTOcam' = 2/80, 'OPTOcam_20_9' = 20/9, 'OPTOcam_2_80_v2' = 2/80 v2
+			if strcmp(camera_type,'OPTOcam')
+				model = '2_80';
+			else
+				model = erase(camera_type,'OPTOcam_');
+			end
+			n_found = count_OPTOcams(info,model); %no mixed pairs: only cameras of this model count
 		elseif strcmp(camera_type,'OPTRONIS') && strcmp(info.AdaptorName,'bitflow')
 			%two Cyclone-2-2000-M on one grabber: both cameras are opened briefly (no message boxes)
 			[vids,imaq_error] = PIVlab_capture_OPTRONIS_bitflow_open('PIVMode8bit',2,4,false);
@@ -48,10 +54,6 @@ try
 			for k = 1:numel(vids)
 				delete(vids{k});
 			end
-		elseif strcmp(camera_type,'OPTOcam_20_9') && (strcmp(info.AdaptorName,'gentl') || strcmp(info.AdaptorName,'mwgentlimaq'))
-			n_found = count_OPTOcams(info,'20_9');
-		elseif strcmp(camera_type,'OPTOcam_2_80_v2') && (strcmp(info.AdaptorName,'gentl') || strcmp(info.AdaptorName,'mwgentlimaq'))
-			n_found = count_OPTOcams(info,'2_80_v2'); %no mixed pairs: only two 2/80 v2 count
 		end
 	end
 catch %no Image Acquisition Toolbox

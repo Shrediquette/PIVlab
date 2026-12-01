@@ -35,21 +35,8 @@ else
 		bitmode=8;
 	elseif strcmpi(config_string,'PIVlab LD-PS + FLIR FFY-U3-16S2M')  %flir cameras
 		bitmode=8;
-	elseif strcmp(camera_type,'OPTOcam')  %OPTOcam 2/80
-		bitmode =gui.camera_setting('OPTOcam_bits');
-		if isempty (bitmode)
-			bitmode=8;
-		end
-	elseif strcmp(camera_type,'OPTOcam_20_9')  %OPTOcam 20/9
-		bitmode =gui.camera_setting('OPTOcam_20_9_bits');
-		if isempty (bitmode)
-			bitmode=8;
-		end
-	elseif strcmp(camera_type,'OPTOcam_2_80_v2')  %OPTOcam 2/80 v2
-		bitmode =gui.camera_setting('OPTOcam_2_80_v2_bits');
-		if isempty (bitmode)
-			bitmode=8;
-		end
+	elseif any(strcmp(camera_type,{'OPTOcam','OPTOcam_20_9','OPTOcam_2_80_v2'}))  %OPTOcam 2/80, 20/9, 2/80 v2
+		bitmode = acquisition.camera_bits(camera_type);
 	elseif strcmpi(config_string,'PIVlab LD-PS + OPTRONIS Cyclone')  %OPTRONIS
 		bitmode =gui.camera_setting('OPTRONIS_bits');
 		if isempty (bitmode)

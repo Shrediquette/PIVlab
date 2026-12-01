@@ -25,11 +25,7 @@ if get(handles.ac_enable_straddling_figure, 'Value')==1
 		pulse_sep=str2double(get(handles.ac_interpuls,'String'));
 		camera_sub_type=gui.retr('camera_sub_type');
 		camera_type=gui.retr('camera_type');
-			if strcmp(camera_type,'OPTOcam_20_9')
-				bitmode =gui.camera_setting('OPTOcam_20_9_bits'); %the 20/9 has its own bit depth setting
-			else
-				bitmode =gui.camera_setting('OPTOcam_bits');
-			end
+			bitmode = acquisition.camera_bits(camera_type);
 			ac_fps_value=get(handles.ac_fps,'Value');
 			ac_fps_str=get(handles.ac_fps,'String');
 			framerate=str2double(ac_fps_str(ac_fps_value));

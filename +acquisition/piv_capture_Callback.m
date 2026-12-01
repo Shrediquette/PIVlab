@@ -103,14 +103,7 @@ if required_files_check
 				las_percent=str2double(get(handles.ac_power,'String'));
 				pulse_sep=str2double(get(handles.ac_interpuls,'String'));
 				binning=gui.retr('binning');
-				if strcmp(camera_type,'OPTOcam_2_80_v2')
-					OPTOcam_bits =gui.camera_setting('OPTOcam_2_80_v2_bits');
-				else
-					OPTOcam_bits =gui.camera_setting('OPTOcam_bits');
-				end
-				if isempty (OPTOcam_bits)
-					OPTOcam_bits=8;
-				end
+				OPTOcam_bits = acquisition.camera_bits(camera_type);
 				recording_time=char(datetime('now'));
 				logger_path = get(handles.ac_project,'String');
 				if exist(logger_path,'dir') %only log when directory has been set up.
@@ -259,10 +252,7 @@ if required_files_check
 				acquisition.control_simple_sync_serial(1,0); gui.put('laser_running',1); %turn on laser
 				[OutputError,flir_vid] = PIVlab_capture_flir_synced_capture(flir_vid,imageamount,do_realtime,ac_ROI_realtime,frame_nr_display); %capture n images, display livestream
 			elseif strcmp(camera_type,'OPTOcam')  %OPTOcam 2/80
-				OPTOcam_bits =gui.camera_setting('OPTOcam_bits');
-				if isempty (OPTOcam_bits)
-					OPTOcam_bits=8;
-				end
+				OPTOcam_bits = acquisition.camera_bits(camera_type);
 				try
 					[OutputError,OPTOcam_vid,frame_nr_display] = PIVlab_capture_OPTOcam_synced_start(imageamount,ac_ROI_general,cam_fps,OPTOcam_bits,acquisition.capture_cameras); %prepare cam(s) and start (waiting for trigger...); OPTOcam_vid: one videoinput per camera
 				catch ME
@@ -303,10 +293,7 @@ if required_files_check
 					imageamount=inf; %will prevent saving of images
 				end
 			elseif strcmp(camera_type,'OPTOcam_2_80_v2')  %OPTOcam 2/80 v2 (one frame per trigger, like the 2/80)
-				OPTOcam_bits =gui.camera_setting('OPTOcam_2_80_v2_bits');
-				if isempty (OPTOcam_bits)
-					OPTOcam_bits=8;
-				end
+				OPTOcam_bits = acquisition.camera_bits(camera_type);
 				try
 					[OutputError,OPTOcam_vid,frame_nr_display,max_fps_with_current_settings] = PIVlab_capture_OPTOcam_2_80_v2_synced_start(imageamount,ac_ROI_general,cam_fps,OPTOcam_bits,acquisition.capture_cameras); %prepare cam(s) and start (waiting for trigger on Line4); OPTOcam_vid: one videoinput per camera
 				catch ME
@@ -343,10 +330,7 @@ if required_files_check
 					imageamount=inf; %will prevent saving of images
 				end
 			elseif strcmp(camera_type,'OPTOcam_20_9')  %OPTOcam 20/9 (double-frame mvPivShutter)
-				OPTOcam_bits =gui.camera_setting('OPTOcam_20_9_bits');
-				if isempty (OPTOcam_bits)
-					OPTOcam_bits=8;
-				end
+				OPTOcam_bits = acquisition.camera_bits(camera_type);
 				pulse_sep=str2double(get(handles.ac_interpuls,'String'));
 				las_percent=str2double(get(handles.ac_power,'String'));
 				%shared double-frame timing model: delivers the ExposureTime that has to be programmed

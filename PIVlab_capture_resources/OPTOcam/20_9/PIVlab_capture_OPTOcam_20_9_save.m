@@ -53,8 +53,7 @@ if do_save_frames > 0
 	%blocks, so all cameras keep the same number of image pairs; about two blocks are copied in RAM.
 	block = PIVlab_capture_save_block_frames; %frames
 	frame_times = cell(1,n_cameras);
-	camera_times = cell(1,n_cameras); %camera timestamps (s); empty when the camera did not send them
-	has_camera_times = true(1,n_cameras);
+	camera_times = cell(1,n_cameras); %camera timestamps (s); missing when the camera did not send them
 	cntr=0; %saved image pairs per camera
 	aborted = false;
 	jobs = []; %files of the previous block, written in the background while the next block is taken from RAM
@@ -67,11 +66,7 @@ if do_save_frames > 0
 		for k=1:n_cameras
 			[OPTOcam_data,times,metadata] = getdata(OPTOcam_vid{k},n_frames);
 			frame_times{k} = [frame_times{k}; times(:)];
-			block_camera_times = acquisition.chunk_timestamps(metadata);
-			if isempty(block_camera_times)
-				has_camera_times(k) = false;
-			end
-			camera_times{k} = [camera_times{k}; block_camera_times];
+			camera_times{k} = [camera_times{k}; acquisition.chunk_timestamps(metadata)];
 			%the block in parallel and in the background, while the next block is taken from RAM
 			jobs = PIVlab_capture_write_pairs(OPTOcam_data,folders{k},cntr,1:2:n_frames,bitmultiplicator,jobs);
 			pair = cntr + n_frames/2;
@@ -101,11 +96,7 @@ if do_save_frames > 0
 	missing = zeros(1,n_cameras); %image pairs per camera missing in the recording (ignored triggers or lost frames)
 	first_missing = zeros(1,n_cameras);
 	for k=1:n_cameras
-		if has_camera_times(k)
-			[missing(k),first] = acquisition.missing_frames_camera(camera_times{k}(1:2:end),pair_rate); %A frames: one per trigger; exact
-		else
-			[missing(k),first] = acquisition.missing_frames(frame_times{k}(1:2:end),pair_rate); %arrival times on the PC
-		end
+		[missing(k),first] = acquisition.missing_frames(frame_times{k}(1:2:end),pair_rate,camera_times{k}(1:2:end)); %A frames: one per trigger; camera timestamps if complete
 		if ~isempty(first)
 			first_missing(k) = first;
 		end

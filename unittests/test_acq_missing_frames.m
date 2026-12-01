@@ -77,6 +77,13 @@ verifyEqual(testCase, first, 500);
 t = (0:999)' / 160 + 2e-6 * randn(1000, 1); % trigger jitter of a few us
 verifyEqual(testCase, acquisition.missing_frames_camera(t, 160), 0, 'jitter');
 verifyEqual(testCase, acquisition.missing_frames_camera([], 160), 0, 'no frames');
+% missing_frames uses the camera timestamps when there is one for every frame, else the arrival times
+cam = (0:999)' / 160;
+cam(500:end) = cam(500:end) + 1 / 160;
+pc = (0:999)' / 160 + 0.002;
+verifyEqual(testCase, acquisition.missing_frames(pc, 160, cam), 1, 'camera timestamps');
+verifyEqual(testCase, acquisition.missing_frames(pc, 160, cam(1:500)), 0, 'incomplete timestamps: arrival times');
+verifyEqual(testCase, acquisition.missing_frames(pc, 160, []), 0, 'no timestamps: arrival times');
 end
 
 function test_chunk_timestamps(testCase)
