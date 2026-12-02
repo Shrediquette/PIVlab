@@ -28,8 +28,8 @@ if imaq_error ~= 0
 	return
 end
 ROI_OPTOcam=[ROI_OPTOcam(1)-1,ROI_OPTOcam(2)-1,ROI_OPTOcam(3),ROI_OPTOcam(4)]; %0-based offset for the camera
-T = PIVlab_capture_OPTOcam_2_80_v2_timing(bitmode);
-exposure_time = floor(1/frame_rate*1000*1000 - T.blind_time);
+T = PIVlab_capture_OPTOcam_2_80_v2_timing(bitmode,frame_rate);
+exposure_time = T.exposure_set; %the laser pulses are placed for this value (PIVlab_calc_oltsync_timings)
 for k=1:n_cameras
 	max_fps = min(max_fps,configure_synced(OPTOcam_vid{k},exposure_time,ROI_OPTOcam,binning));
 end
@@ -113,7 +113,7 @@ triggerconfig(OPTOcam_vid, 'hardware');
 OPTOcam_src.TriggerSelector = 'FrameStart';
 OPTOcam_src.TriggerSource = 'Line4'; %trigger input from the synchronizer
 OPTOcam_src.TriggerActivation = 'RisingEdge';
-OPTOcam_src.TriggerMode = 'On';
+OPTOcam_src.TriggerMode = 'mvLowLatency'; %measured: 7 us shorter blind time and 1 us instead of 6-7 us trigger jitter than 'On'
 OPTOcam_src.ExposureTime = exposure_time;
 
 %% camera timestamp in every frame: exact check for missing frames when saving (acquisition.chunk_timestamps)

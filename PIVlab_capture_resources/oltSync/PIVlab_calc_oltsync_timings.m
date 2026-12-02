@@ -112,10 +112,32 @@ if strcmp(camera_principle,'normal_shutter')
 		laser_period = max_laser_period;
 	end
 	
-	laserpulse1_on =  cam_period - interframe/2 - laser_period/2 + blind_time + cam_delay;
-	laserpulse1_off = cam_period - interframe/2 + laser_period/2 + cam_delay;
-	laserpulse2_on =  cam_period + interframe/2 - laser_period/2 + blind_time + cam_delay;
-	laserpulse2_off = cam_period + interframe/2 + laser_period/2 + cam_delay;
+	if strcmp(camera_type,'OPTOcam_2_80_v2')
+		%% OPTOcam 2/80 v2: the pulses lie only where the frames really expose (measured, see
+		% PIVlab_capture_OPTOcam_2_80_v2_timing): frame 1 ends at the earliest cam_delay + ExposureTime -
+		% exposure_short after trigger 1, frame 2 starts at the latest cam_delay_max after trigger 2 (the pin
+		% string rounds the trigger time). The pulse centres lie symmetric around the middle of that gap, one
+		% pulse distance apart. Laser energy in % = fraction of the longest pulse that fits (as for the 20/9):
+		% at 100 % the pulses touch the gap. Edges in whole us (synchronizer resolution), rounded towards the
+		% inside of the pulse: both pulses have the same fraction, so the pulse distance stays exact.
+		T280v2 = PIVlab_capture_OPTOcam_2_80_v2_timing(bitrate,framerate);
+		frame1_end = T280v2.cam_delay + T280v2.exposure_set - T280v2.exposure_short;
+		frame2_start = round(frame_time/2) + T280v2.cam_delay_max;
+		gap_middle = (frame1_end + frame2_start)/2;
+		longest_pulse = min(interframe - (frame2_start - frame1_end), max_laser_period); %laser duty cycle limited to 50 %
+		pulse_length = longest_pulse*laser_energy/100;
+		laserpulse1_on =  ceil(gap_middle - interframe/2 - pulse_length/2);
+		laserpulse1_off = floor(gap_middle - interframe/2 + pulse_length/2);
+		laserpulse2_on =  ceil(gap_middle + interframe/2 - pulse_length/2);
+		laserpulse2_off = floor(gap_middle + interframe/2 + pulse_length/2);
+		laserpulse1_off = max(laserpulse1_off,laserpulse1_on); %pulse distance too small for the laser energy: no light
+		laserpulse2_off = max(laserpulse2_off,laserpulse2_on);
+	else
+		laserpulse1_on =  cam_period - interframe/2 - laser_period/2 + blind_time + cam_delay;
+		laserpulse1_off = cam_period - interframe/2 + laser_period/2 + cam_delay;
+		laserpulse2_on =  cam_period + interframe/2 - laser_period/2 + blind_time + cam_delay;
+		laserpulse2_off = cam_period + interframe/2 + laser_period/2 + cam_delay;
+	end
 
 	pin1_times=[      0             cam_period         frame_time/2      frame_time/2 + cam_period]; %camera
 	pin2_times=[laserpulse1_on    laserpulse1_off    laserpulse2_on           laserpulse2_off     ]; %laser

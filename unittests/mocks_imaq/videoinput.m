@@ -180,7 +180,7 @@ classdef videoinput < handle
         end
         function update_frames(obj, reg)
             elapsed = toc(obj.started);
-            hardware = strcmp(obj.TriggerType, 'hardware') && strcmp(obj.Source.TriggerMode, 'On');
+            hardware = strcmp(obj.TriggerType, 'hardware') && any(strcmp(obj.Source.TriggerMode, {'On', 'mvLowLatency'}));
             if obj.running && hardware
                 due = floor(elapsed * reg.trigger_fps);
                 new_frames = 0;
