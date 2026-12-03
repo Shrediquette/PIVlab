@@ -13,7 +13,9 @@ if bitmode>8
 end
 [~,systemview] = memory;
 mem_free=systemview.PhysicalMemory.Available/1024^3;
-ram_reserve=0.5; %how much RAM (in GB) is needed for Matlab operations not including image capture. This is a guessed number that probably depends on computer, Matlab version etc.
+%RAM that stays free: the Image Acquisition Toolbox refuses frames ("insufficient free physical memory") when
+%about 10 % of the physical RAM is left (rig 2026-12-02: stopped at 13 GB free of 127.6 GB), at least 0.5 GB for MATLAB.
+ram_reserve=max(0.5, 0.11*systemview.PhysicalMemory.Total/1024^3);
 frame_GB = ROI(3)*ROI(4)*bitmode/8/1024^3;
 save_frames = 2*PIVlab_capture_save_block_frames; %two blocks of the save functions
 max_possible_images = max(0, floor(((mem_free-ram_reserve)/frame_GB - save_frames) / (2*(1+grabber_buffers)))); %max possible double images

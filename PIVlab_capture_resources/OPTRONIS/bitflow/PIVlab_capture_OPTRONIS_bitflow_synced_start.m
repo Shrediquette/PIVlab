@@ -40,7 +40,9 @@ end
 if isinf(nr_of_images) %PIV preview
     buffers_needed = 125;
 else
-    buffers_needed = nr_of_images*2 / 4 ; % one quarter of images RAM buffer
+    %Williams tests while Claude sleeps because usage limit hit... :P
+    %125 seems to work. Tested with 1000 fps stereo, 10000 image pairs each camera. Even 0 worked.
+    buffers_needed = 125; %nr_of_images*2 / 4 ; % one quarter of images RAM buffer
 end
 
 %% Prepare cameras
