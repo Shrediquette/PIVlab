@@ -199,8 +199,7 @@ if strcmpi(EventType, 'error')
     fprintf('%s\n', EventData.Message);
 end
 
-if strcmpi(event.Data.MessageID,'imaq:imaqmex:outofmemory')
-    gui.custom_msgbox('error',getappdata(0,'hgui'),'Memory full','Out of memory. RAM is full, most likely, you need to lower the amount of frames to capture to fix this error.','modal');
+if strcmpi(event.Data.MessageID,'imaq:imaqmex:outofmemory') || contains(lower(event.Data.Message),'memory') %also "insufficient free physical memory"    gui.custom_msgbox('error',getappdata(0,'hgui'),'Memory full','Out of memory. RAM is full, most likely, you need to lower the amount of frames to capture to fix this error.','modal');
 else
     gui.custom_msgbox('error',getappdata(0,'hgui'),'Error','Image capture timeout. Most likely, memory is full and you need to lower the amount of frames to capture to fix this error. It is also possible that the synchronization cable is not plugged in correctly.','modal');
 end

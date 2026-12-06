@@ -556,6 +556,24 @@ if required_files_check
 				end
 			end
 		
+			%free the RAM of frames that were not saved (recording cancelled and "No" to saving, or out of memory):
+			%otherwise they stay in RAM until the next recording
+			try
+				vids = imaqfind; %empty for cameras without the Image Acquisition Toolbox
+			catch
+				vids = [];
+			end
+			for k = 1:numel(vids)
+				try
+					v = vids(k);
+					if iscell(v) %imaqfind may return a cell array
+						v = v{1};
+					end
+					flushdata(v);
+				catch
+				end
+			end
+
 			found_the_data=0;
 			if gui.retr('cancel_capture')==0 && isfinite(imageamount) && imageamount > 0 %Inf = images were not saved, NaN = invalid image amount
 				camera_type=gui.retr('camera_type');

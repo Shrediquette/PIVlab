@@ -44,11 +44,7 @@ else
 		end
 	end
 
-    grabber_buffers = 0;
-    if strcmp(camera_type,'OPTRONIS') && endsWith(gui.retr('camera_sub_type'),'-bitflow')
-        grabber_buffers = 0.25; %BitFlow grabber buffers: a quarter of the recorded frames (OPTRONIS bitflow synced_start)
-    end
-    max_possible_dbl_images = floor(PIVlab_capture_max_possible_images(ac_ROI_general,bitmode,grabber_buffers) / acquisition.capture_cameras); %stereo: both cameras record into RAM
+    max_possible_dbl_images = floor(PIVlab_capture_max_possible_images(ac_ROI_general,bitmode) / acquisition.capture_cameras); %stereo: both cameras record into RAM
     if imageamount > max_possible_dbl_images
         if get(handles.ac_pivcapture_save,'Value')==1
             if gui.retr('darkmode')

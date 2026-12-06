@@ -66,11 +66,9 @@ end
 bfml_dir  = fileparts(mfilename('fullpath'));
 bfml_path = fullfile(bfml_dir, [camfilemode '@' bfml_name]);
 
-if isinf(nr_of_images) %PIV preview
-    buffers_needed = 125;
-else
-    buffers_needed = nr_of_images*2 / 4 ; % one quarter of images RAM buffer
-end
+%Grabber ring buffer: the adaptor copies every frame into MATLAB's frame memory, so a small ring is enough
+%(Cyclone-2-2000-M on BitFlow 2026-12-02/03: 125 buffers, stereo 1000 fps, no lost frames)
+buffers_needed = 125;
 
 OPTRONIS_vid = videoinput('bitflow', 1, [bfml_path ';BuffersToUse=' num2str(buffers_needed)]);
 OPTRONIS_vid.UserData=struct('frame_rate',frame_rate); %needed in PIVlab_capture_OPTRONIS_plus_bitflow_save (AcquisitionFrameRate can not be read in trigger mode)
@@ -267,8 +265,7 @@ if strcmpi(EventType, 'error')
     fprintf('%s\n', EventData.Message);
 end
 
-if strcmpi(event.Data.MessageID,'imaq:imaqmex:outofmemory')
-    gui.custom_msgbox('error',getappdata(0,'hgui'),'Memory full','Out of memory. RAM is full, most likely, you need to lower the amount of frames to capture to fix this error.','modal');
+if strcmpi(event.Data.MessageID,'imaq:imaqmex:outofmemory') || contains(lower(event.Data.Message),'memory') %also "insufficient free physical memory"    gui.custom_msgbox('error',getappdata(0,'hgui'),'Memory full','Out of memory. RAM is full, most likely, you need to lower the amount of frames to capture to fix this error.','modal');
 else
     gui.custom_msgbox('error',getappdata(0,'hgui'),'Error','Image capture timeout. Most likely, memory is full and you need to lower the amount of frames to capture to fix this error. It is also possible that the synchronization cable is not plugged in correctly.','modal');
 end

@@ -144,16 +144,16 @@ verifyEqual(testCase, trigger_number(fullfile(folder, 'PIVlab_0049_B.tif')), fir
 end
 
 function test_max_possible_images(testCase)
-% RAM check: no copy of the whole recording for saving any more, only two blocks of the save functions
+% RAM check: no copy of the whole recording for saving any more, only two blocks of the save functions;
+% 11 % of the physical RAM stay free (the Image Acquisition Toolbox refuses frames below about 10 %)
 [~, systemview] = memory;
 free_GB = systemview.PhysicalMemory.Available / 1024^3;
+reserve_GB = max(0.5, 0.11 * systemview.PhysicalMemory.Total / 1024^3);
 frame_GB = 1920 * 1080 / 1024^3;
-expected = floor(((free_GB - 0.5) / frame_GB - 2*PIVlab_capture_save_block_frames) / 2);
+expected = max(0, floor(((free_GB - reserve_GB) / frame_GB - 2*PIVlab_capture_save_block_frames) / 2));
 n = PIVlab_capture_max_possible_images([1 1 1920 1080], 8);
 verifyLessThan(testCase, abs(n - expected), 0.01 * expected + 20, '8 bit'); % free RAM changes a little
 n16 = PIVlab_capture_max_possible_images([1 1 1920 1080], 10);
 verifyLessThan(testCase, abs(n16 - n/2), 0.01 * n + 60, '10 bit is stored as uint16');
 verifyEqual(testCase, PIVlab_capture_max_possible_images([1 1 1e5 1e5], 8), 0, 'never negative');
-n_bitflow = PIVlab_capture_max_possible_images([1 1 1920 1080], 8, 0.25);
-verifyLessThan(testCase, abs(n_bitflow - n/1.25), 0.01 * n + 20, 'BitFlow: grabber buffers of a quarter of the frames');
 end

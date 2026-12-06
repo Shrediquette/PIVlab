@@ -37,13 +37,9 @@ if bitmode > 8
     exposure_gap = exposure_gap + 1; %maximum exposure issmaller at 10 bit
 end
 
-if isinf(nr_of_images) %PIV preview
-    buffers_needed = 125;
-else
-    %Williams tests while Claude sleeps because usage limit hit... :P
-    %125 seems to work. Tested with 1000 fps stereo, 10000 image pairs each camera. Even 0 worked.
-    buffers_needed = 125; %nr_of_images*2 / 4 ; % one quarter of images RAM buffer
-end
+%Grabber ring buffer: the adaptor copies every frame into MATLAB's frame memory, so a small ring is enough
+%(rig 2026-12-02/03: 125 buffers, stereo 1000 fps, 10000 pairs per camera, no lost frames)
+buffers_needed = 125;
 
 %% Prepare cameras
 imaqreset
@@ -245,8 +241,7 @@ if strcmpi(EventType, 'error')
     fprintf('%s\n', EventData.Message);
 end
 
-if strcmpi(event.Data.MessageID,'imaq:imaqmex:outofmemory')
-    gui.custom_msgbox('error',getappdata(0,'hgui'),'Memory full','Out of memory. RAM is full, most likely, you need to lower the amount of frames to capture to fix this error.','modal');
+if strcmpi(event.Data.MessageID,'imaq:imaqmex:outofmemory') || contains(lower(event.Data.Message),'memory') %also "insufficient free physical memory"    gui.custom_msgbox('error',getappdata(0,'hgui'),'Memory full','Out of memory. RAM is full, most likely, you need to lower the amount of frames to capture to fix this error.','modal');
 else
     gui.custom_msgbox('error',getappdata(0,'hgui'),'Error','Image capture timeout. Most likely, memory is full and you need to lower the amount of frames to capture to fix this error. It is also possible that the synchronization cable is not plugged in correctly.','modal');
 end
