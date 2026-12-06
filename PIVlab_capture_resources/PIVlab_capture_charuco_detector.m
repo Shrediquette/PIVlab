@@ -182,19 +182,11 @@ if ~isempty(locs) && size(locs,3) == size(ids,1)
 		end
 
 		%% estimate alpha and beta
-		%multiplication with 255 is necessary, OMG...!
 		cameraParams = camera_params(camera); %the corners are only needed for the pose, which needs the lens calibration
 		imagePoints1 = [];
 		if ~isempty(cameraParams)
-			if mirrored %board seen from behind: corners can only be read in the mirrored image
-				imagePoints1 = detectCharucoBoardPoints(fliplr(img*255),patternDims,markerFamily,checkerSize,markerSize, 'OriginCheckerColor', originCheckerColor,'ResolutionPerBit',16,'MarkerSizeRange',[0.005 1]);
-				if ~isempty(imagePoints1)
-					imagePoints1(:,1) = size(img,2) + 1 - imagePoints1(:,1); %back to the coordinates of the image as recorded
-				end
-			else
-				imagePoints1 = detectCharucoBoardPoints(img*255,patternDims,markerFamily,checkerSize,markerSize, 'OriginCheckerColor', originCheckerColor,'ResolutionPerBit',16,'MarkerSizeRange',[0.005 1]);
-			end
-			imagePoints1 = preproc.cam_filter_charuco_corners(imagePoints1, patternDims); % corners of wrongly decoded markers
+			%board orientation (seen from behind) as found by read_markers; quick: img is already reduced and equalised
+			imagePoints1 = preproc.cam_detect_charuco(img,patternDims,markerFamily,checkerSize,markerSize,originCheckerColor,mirrored,true);
 			imagePoints1 = (imagePoints1-1)*step+1; %corners were detected in the reduced image, the camera calibration is for the full resolution
 		else
 			orientation_message='Perform camera calibration to display yaw / pitch / roll angle of camera';
@@ -328,7 +320,7 @@ out = imlincomb(255/(hi-lo), img, -255*lo/(hi-lo), 'uint8');
 function [ids,locs,mirrored] = read_markers(img,camera,handles)
 %ArUco markers in the (reduced, equalised) image. A camera behind the light sheet sees the board mirrored
 %(transparent board): the markers can then only be read in the mirrored image (as
-%preproc.cam_detect_rectification_board). The orientation of the last detection of this camera is tried first; the
+%preproc.cam_detect_charuco). Only the markers, for speed (no board corners). The orientation of the last detection of this camera is tried first; the
 %other one only when less than half of the markers of the board are found.
 %locs: in the coordinates of the image as given (also when mirrored)
 mirrored_states = gui.retr('charuco_mirrored');

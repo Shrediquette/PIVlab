@@ -7,7 +7,6 @@ handles=gui.gethand;
 cameraParams=gui.retr('cameraParams');
 cam_selected_rectification_image = gui.retr('cam_selected_rectification_image');
 if ~isempty (cameraParams) && ~isempty(cam_selected_rectification_image)
-    %detector = vision.calibration.monocular.CharucoBoardDetector();
     patternDims = [str2double(handles.calib_rows.String),str2double(handles.calib_columns.String)];
     if contains(handles.calib_boardtype.String{handles.calib_boardtype.Value}, 'DICT_4X4_1000')
         markerFamily = 'DICT_4X4_1000';
@@ -22,7 +21,7 @@ if ~isempty (cameraParams) && ~isempty(cam_selected_rectification_image)
         return
     end
     % also detects a mirrored board (camera behind the light sheet)
-    [imagePoints1,mirrored,tmp_img] = preproc.cam_detect_rectification_board(imread(cam_selected_rectification_image),patternDims,markerFamily,checkerSize,markerSize,originCheckerColor);
+    [imagePoints1,mirrored,tmp_img] = preproc.cam_detect_charuco(imread(cam_selected_rectification_image),patternDims,markerFamily,checkerSize,markerSize,originCheckerColor);
     if isempty(imagePoints1) || all(isnan(imagePoints1(:)))
         gui.custom_msgbox('error',getappdata(0,'hgui'),'Error','No ChArUco markers detected.','modal');
         return
@@ -61,4 +60,4 @@ if ~isempty (cameraParams) && ~isempty(cam_selected_rectification_image)
     imshow(img_out,'Parent',gui.retr('pivlab_axis'))
 else
     gui.custom_msgbox('error',getappdata(0,'hgui'),'Error','Camera calibration not activated or no images for camera rectification loaded.','modal');
-end
+end

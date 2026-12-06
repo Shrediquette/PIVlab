@@ -83,7 +83,6 @@ end
 if ~isempty(cam_selected_rectification_image)
 	%handles.calib_usecalibration.Value = 0;
 	gui.toolsavailable(0,'Detecting markers...');drawnow;
-	%detector = vision.calibration.monocular.CharucoBoardDetector();
 	patternDims = [str2double(handles.calib_rows.String),str2double(handles.calib_columns.String)];
 	if contains(handles.calib_boardtype.String{handles.calib_boardtype.Value}, 'DICT_4X4_1000')
 		markerFamily = 'DICT_4X4_1000';
@@ -95,9 +94,8 @@ if ~isempty(cam_selected_rectification_image)
 		gui.toolsavailable(1)
 		return
 	end
-	minMarkerID = 0;
 	% also detects a mirrored board (camera behind the light sheet)
-	[imagePoints1,mirrored,tmp_img] = preproc.cam_detect_rectification_board(imread(cam_selected_rectification_image),patternDims,markerFamily,checkerSize,markerSize,originCheckerColor);
+	[imagePoints1,mirrored,tmp_img] = preproc.cam_detect_charuco(imread(cam_selected_rectification_image),patternDims,markerFamily,checkerSize,markerSize,originCheckerColor);
 	if isempty(imagePoints1) || all(isnan(imagePoints1(:)))
 		gui.custom_msgbox('error',getappdata(0,'hgui'),'Error','No ChArUco markers detected.','modal');
 		gui.toolsavailable(1)
@@ -165,12 +163,8 @@ if handles.calib_userectification.Value == 1
 	cam.use_rectification = 1;
 	cam.rectification_tform = rectification_tform;
 	caliimg = preproc.cam_undistort_with(tmp_img, cam);
-	if mirrored % the rectified image shows the board still mirrored
-		imagePoints1 = preproc.cam_detectCharucoBoardPoints_scaled(fliplr(caliimg),patternDims,markerFamily,checkerSize,markerSize, 'MinMarkerID', minMarkerID, 'OriginCheckerColor', originCheckerColor,'RefineCorners',true,'ResolutionPerBit',16,'MarkerSizeRange',[0.005 1]);
-		imagePoints1(:,1) = size(caliimg,2) + 1 - imagePoints1(:,1);
-	else
-		imagePoints1 = preproc.cam_detectCharucoBoardPoints_scaled(caliimg,patternDims,markerFamily,checkerSize,markerSize, 'MinMarkerID', minMarkerID, 'OriginCheckerColor', originCheckerColor,'RefineCorners',true,'ResolutionPerBit',16,'MarkerSizeRange',[0.005 1]);
-	end % scaled: downscales high resolution images, removes corners of wrongly decoded markers
+	% the rectified image shows the board still mirrored when it was seen from behind
+	imagePoints1 = preproc.cam_detect_charuco(caliimg,patternDims,markerFamily,checkerSize,markerSize,originCheckerColor,mirrored);
 	worldPoints = patternWorldPoints("charuco-board",patternDims,checkerSize);
 	worldPoints(isnan(imagePoints1))=NaN;
 	imagePoints1 = rmmissing(imagePoints1); %remove missing entries... does that work simply like this? --> yes. If matching world points are also removed.
@@ -194,4 +188,4 @@ if handles.calib_userectification.Value == 1
 	gui.put('caliimg', caliimg);
 	gui.put('pointscali',[[topLeft_image(1) ; bottomRight_image(1)] [topLeft_image(2) ; bottomRight_image(2)]]);
 	calibrate.pixeldist_changed_Callback()
-end
+end

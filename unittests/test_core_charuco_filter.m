@@ -103,8 +103,8 @@ center = [(dims(2) - 2) / 2, (dims(1) - 2) / 2, 0] * 10;
 cam = simulate.camera(ImageSize=[1000 1200], FocalLength=3000, Position=center + [-280 0 -300], Target=center, RadialDistortion=[0.15 -0.04]);
 I = simulate.charuco_image(cam, PatternDims=dims, CheckerSize=10, MarkerSize=7, Blur=0.7);
 plain = detectCharucoBoardPoints(I, dims, "DICT_4X4_1000", 10, 7, 'MinMarkerID', 0, 'OriginCheckerColor', 'black');
-filtered = preproc.cam_detectCharucoBoardPoints_scaled(I, dims, 'DICT_4X4_1000', 10, 7, 'MinMarkerID', 0, 'OriginCheckerColor', 'black');
-testCase.verifyEqual(filtered, plain);
+filtered = preproc.cam_detect_charuco(I, dims, 'DICT_4X4_1000', 10, 7, 'black');
+verify_same_corners(testCase, filtered, plain);
 end
 
 function test_tall_board_wrong_marker_removed(testCase)
@@ -129,9 +129,9 @@ center = [(dims(2) - 2) / 2, (dims(1) - 2) / 2, 0] * 10;
 cam = simulate.camera(ImageSize=[1200 1000], FocalLength=3000, Position=center + [-280 0 -300], Target=center, RadialDistortion=[0.15 -0.04]);
 I = simulate.charuco_image(cam, PatternDims=dims, CheckerSize=10, MarkerSize=7, Blur=0.7);
 plain = detectCharucoBoardPoints(I, dims, "DICT_4X4_1000", 10, 7, 'MinMarkerID', 0, 'OriginCheckerColor', 'black');
-filtered = preproc.cam_detectCharucoBoardPoints_scaled(I, dims, 'DICT_4X4_1000', 10, 7, 'MinMarkerID', 0, 'OriginCheckerColor', 'black');
+filtered = preproc.cam_detect_charuco(I, dims, 'DICT_4X4_1000', 10, 7, 'black');
 testCase.verifyGreaterThan(nnz(~isnan(plain(:, 1))), 50, 'Board not detected.');
-testCase.verifyEqual(filtered, plain);
+verify_same_corners(testCase, filtered, plain);
 end
 
 function test_board_with_2000_checkers(testCase)
@@ -139,13 +139,19 @@ function test_board_with_2000_checkers(testCase)
 dims = [40 50];
 c = 24; % px per checker
 I = generateCharucoBoard(dims * c + 2 * c, dims, 'DICT_4X4_1000', c, round(0.7 * c), MarginSize=c);
-P = preproc.cam_detectCharucoBoardPoints_scaled(I, dims, 'DICT_4X4_1000', 10, 7, 'MinMarkerID', 0, 'OriginCheckerColor', 'black');
+P = preproc.cam_detect_charuco(I, dims, 'DICT_4X4_1000', 10, 7, 'black');
 testCase.verifyEqual(nnz(isnan(P(:, 1))), 0, 'Not all corners of the 2000-checker board found.');
 end
 
 % -------------------------------------------------------------------------
 % Helpers
 % -------------------------------------------------------------------------
+
+function verify_same_corners(testCase, filtered, plain)
+% the same corners as detectCharucoBoardPoints; positions differ slightly (contrast stretch)
+testCase.verifyEqual(isnan(filtered(:, 1)), isnan(plain(:, 1)), 'Not the same corners found.');
+testCase.verifyEqual(filtered, plain, 'AbsTol', 0.3);
+end
 
 function P = board_corners(dims, radial_distortion)
 % exact image positions of the corners of an oblique board (order of detectCharucoBoardPoints)

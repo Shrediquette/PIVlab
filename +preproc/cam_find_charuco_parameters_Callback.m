@@ -64,7 +64,6 @@ if ~isequal(filename,0)
         gui.custom_msgbox('error',getappdata(0,'hgui'),'Error','Could not estimate parameters','modal');
         return
     end
-    num_markers=boardSize(1)*boardSize(2);
 
     imshow(tmp_img2);
     hold on
@@ -77,35 +76,21 @@ if ~isequal(filename,0)
     [~, iMax] = max(counts);
     mostCommonFamily = u(iMax);
 
+    % origin checker colour: the one with more board corners found (also a board seen from behind)
+    n_black = 0;
+    n_white = 0;
     try
-        imagePoints_black = detectCharucoBoardPoints(tmp_img,boardSize,mostCommonFamily,10,7, 'MinMarkerID', 0, 'OriginCheckerColor', 'Black','ResolutionPerBit',16,'MarkerSizeRange',[0.005 1]);
+        imagePoints_black = preproc.cam_detect_charuco(tmp_img,boardSize,mostCommonFamily,10,7,'Black');
+        n_black = nnz(~isnan(imagePoints_black(:,1)));
     catch
-        imagePoints_black=0;
     end
     try
-        imagePoints_white = detectCharucoBoardPoints(tmp_img,boardSize,mostCommonFamily,10,7, 'MinMarkerID', 0, 'OriginCheckerColor', 'White','ResolutionPerBit',16,'MarkerSizeRange',[0.005 1]);
+        imagePoints_white = preproc.cam_detect_charuco(tmp_img,boardSize,mostCommonFamily,10,7,'White');
+        n_white = nnz(~isnan(imagePoints_white(:,1)));
     catch
-        imagePoints_white=0;
     end
-
-    diff_black=abs(size(imagePoints_black,1) - num_markers);
-    diff_white=abs(size(imagePoints_white,1) - num_markers);
-
-    if diff_black < diff_white
-        OriginCheckerColor = 'Black';
-    end
-
-    if diff_black == diff_white
-        stdev_white=std(diff(imagePoints_white(:,1))) + std(diff(imagePoints_white(:,2)));
-        stdev_black=std(diff(imagePoints_black(:,1))) + std(diff(imagePoints_black(:,2)));
-        if stdev_black <= stdev_white
-            OriginCheckerColor = 'Black';
-        else
-            OriginCheckerColor = 'White';
-        end
-    end
-
-    if diff_black > diff_white
+    OriginCheckerColor = 'Black';
+    if n_white > n_black
         OriginCheckerColor = 'White';
     end
 

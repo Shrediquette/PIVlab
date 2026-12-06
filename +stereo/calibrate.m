@@ -75,7 +75,7 @@ for k = 1:2
         target = rgb2gray(target);
     end
     calib.image_size{k} = size(target, 1, 2);
-    target = imadjust(preproc.cam_undistort_with(target, cam));
+    target = preproc.cam_undistort_with(target, cam);
     side = [];
     if ~isempty(from_behind)
         side = logical(from_behind(k));
@@ -143,53 +143,23 @@ calib.mask = stereo.coverage_mask(calib);
 end
 
 function [ip, wp, n_rejected, mirrored] = detect_board(target, board, corner_filter, side)
-% Board corners in the undistorted board image; side = [] tries the image as it is and mirrored (board
-% seen from behind) and keeps the one with more corners, side = false / true uses only one of them.
+% Board corners in the undistorted board image; side = [] also detects a board seen from behind
+% (mirrored), side = false / true uses only the image as it is / mirrored (preproc.cam_detect_charuco).
 % ip: image points in the (not mirrored) image, wp: board coordinates [mm]
-all_wp = patternWorldPoints("charuco-board", board.PatternDims, board.CheckerSize);
-if isempty(side)
-    tries = [false true];
-else
-    tries = side;
-end
-ip = [];
-wp = [];
+[ip, mirrored] = preproc.cam_detect_charuco(target, board.PatternDims, char(board.MarkerFamily), ...
+    board.CheckerSize, board.MarkerSize, char(board.OriginCheckerColor), side);
 n_rejected = 0;
-mirrored = false;
-for t = 1:numel(tries)
-    img = target;
-    if tries(t)
-        img = fliplr(target);
-    end
-    p = preproc.cam_detectCharucoBoardPoints_scaled(img, board.PatternDims, char(board.MarkerFamily), ...
-        board.CheckerSize, board.MarkerSize, 'MinMarkerID', 0, 'OriginCheckerColor', char(board.OriginCheckerColor), ...
-        'RefineCorners', true, 'ResolutionPerBit', 16, 'MarkerSizeRange', [0.005 1]);
-    if isempty(p) || all(isnan(p(:)))
-        continue
-    end
-    if tries(t)
-        p(:, 1) = size(target, 2) + 1 - p(:, 1); % back to the coordinates of the image as recorded
-    end
-    w = all_wp;
-    w(isnan(p)) = NaN;
-    p = rmmissing(p);
-    w = rmmissing(w);
-    n_bad = 0;
-    if corner_filter && size(p, 1) >= 8
-        % max distance 0.1 checker: a wrong marker ID moves a corner by whole checkers
-        [p, w, n_bad] = stereo.filter_corners(p, w, 0.1 * board.CheckerSize);
-    end
-    if size(p, 1) > size(ip, 1)
-        ip = p;
-        wp = w;
-        n_rejected = n_bad;
-        mirrored = tries(t);
-    end
-    if isempty(side) && ~tries(t) && size(ip, 1) >= min(0.5 * size(all_wp, 1), 50)
-        % more than half of the board, or 50 corners, found as it is: a mirrored board can not give that
-        % (with one large board over two cameras side by side, each camera sees only a part of it)
-        break
-    end
+if isempty(ip)
+    wp = [];
+    return
+end
+wp = patternWorldPoints("charuco-board", board.PatternDims, board.CheckerSize);
+wp(isnan(ip)) = NaN;
+ip = rmmissing(ip);
+wp = rmmissing(wp);
+if corner_filter && size(ip, 1) >= 8
+    % max distance 0.1 checker: a wrong marker ID moves a corner by whole checkers
+    [ip, wp, n_rejected] = stereo.filter_corners(ip, wp, 0.1 * board.CheckerSize);
 end
 end
 

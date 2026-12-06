@@ -78,7 +78,7 @@ centre = [(dims(2) - 2) * S / 2, (dims(1) - 2) * S / 2, 0];
 for position = {[-120 40 -520], [260 300 480]}
     cam = simulate.camera(ImageSize=[1200 1600], FocalLength=4200, Position=position{1}, Target=centre);
     img = simulate.charuco_image(cam, PatternDims=dims, CheckerSize=S, MarkerSize=9, Decorated=true);
-    [ip, mirrored] = preproc.cam_detect_rectification_board(img, dims, 'DICT_4X4_1000', S, 9, 'black');
+    [ip, mirrored] = preproc.cam_detect_charuco(img, dims, 'DICT_4X4_1000', S, 9, 'black');
     verifyEqual(testCase, mirrored, position{1}(3) > 0, 'board seen from behind: mirrored');
     [~, ok, pose] = acquisition.charuco_pose(ip, dims, S, mirrored, cam.intrinsics, [false false]);
     verifyTrue(testCase, ok);

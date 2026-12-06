@@ -20,7 +20,6 @@ end
 if ~isempty(cam_selected_target_images)
     handles.calib_usecalibration.Value = 0;
     gui.toolsavailable(0,'Detecting markers...');drawnow;
-    detector = vision.calibration.monocular.CharucoBoardDetector();
     patternDims = [str2double(handles.calib_rows.String),str2double(handles.calib_columns.String)];
     if contains(handles.calib_boardtype.String{handles.calib_boardtype.Value}, 'DICT_4X4_1000')
         markerFamily = 'DICT_4X4_1000';
@@ -32,7 +31,6 @@ if ~isempty(cam_selected_target_images)
         gui.toolsavailable(1)
         return
     end
-    minMarkerID = 0;
     for i=1:numel(cam_selected_target_images)
         tmp_img=imread(cam_selected_target_images{i});
         tmp_img=tmp_img(:,:,1);
@@ -67,8 +65,6 @@ if ~isempty(cam_selected_target_images)
             break
         end
     end
-    %% Slower but more robust due to image preprocessing:
-    %%{
     if isMATLABReleaseOlderThan("R2025b")
         fig = uifigure;
         d = uiprogressdlg(fig,'Title','ChArUco board pattern detection...','Message','Starting ChArUco board pattern detection...');
@@ -79,11 +75,9 @@ if ~isempty(cam_selected_target_images)
     imagesUsed=false(numel(cam_selected_target_images),1);
     imagePoints=[];
     for i=1:numel(cam_selected_target_images)
-        tmp_img=imread(cam_selected_target_images{i});
-        tmp_img=tmp_img(:,:,1);
-        tmp_img=imadjust(tmp_img);
         try
-            imagePoints_single = preproc.cam_detectCharucoBoardPoints_scaled(tmp_img,patternDims,markerFamily,checkerSize,markerSize, 'MinMarkerID', minMarkerID, 'OriginCheckerColor', originCheckerColor,'ResolutionPerBit',16,'MarkerSizeRange',[0.005 1]);
+            % also a board seen from behind (mirrored); corners in the coordinates of the image as recorded
+            [imagePoints_single,mirrored] = preproc.cam_detect_charuco(imread(cam_selected_target_images{i}),patternDims,markerFamily,checkerSize,markerSize,originCheckerColor);
         catch ME
             gui.custom_msgbox('error',getappdata(0,'hgui'),'Error',ME.message,'modal','OK');
             gui.toolsavailable(1)
@@ -100,6 +94,9 @@ if ~isempty(cam_selected_target_images)
         [~,name,ext] = fileparts(cam_selected_target_images{i});
         percentage_detected=  round(numel(find(~isnan(imagePoints_single)))  / (numel(imagePoints_single)+0.00001) * 100);
         d.Message = [name ext '  -->  '  num2str(percentage_detected) ' % valid markers.' ];
+        if mirrored
+            d.Message = [d.Message ' (board seen from behind)'];
+        end
         d.Value=i/numel(cam_selected_target_images);
     end
     if isMATLABReleaseOlderThan("R2025b")
@@ -118,9 +115,6 @@ if ~isempty(cam_selected_target_images)
 			hold off;
 		end
     %}
-    %%}
-    %% Faster, but dark images are ignored:
-    %[imagePoints, imagesUsed] = detectPatternPoints(detector, cam_selected_target_images, patternDims, markerFamily, checkerSize, markerSize, 'MinMarkerID', minMarkerID, 'OriginCheckerColor', originCheckerColor);
     if isempty(imagePoints)
         gui.custom_msgbox('error',getappdata(0,'hgui'),'Error','No ChArUco markers detected.','modal');
         gui.toolsavailable(1)
@@ -135,7 +129,7 @@ if ~isempty(cam_selected_target_images)
     [mrows, ncols, ~] = size(originalImage);
 
     % Generate world coordinates for the planar pattern keypoints
-    worldPoints = generateWorldPoints(detector, 'PatternDims', patternDims, 'CheckerSize', checkerSize);
+    worldPoints = patternWorldPoints("charuco-board", patternDims, checkerSize);
     % Calibrate the camera
     use_tilted_model = logical(get(handles.calib_use_tilted_model, 'Value'));
     % Scheimpflug tilt about the vertical image axis; 0 (or no number): estimate the tilt

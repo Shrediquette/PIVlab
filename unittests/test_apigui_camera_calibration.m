@@ -120,8 +120,8 @@ h = gui.gethand;
 ax = gui.retr('pivlab_axis');
 % detection: same corners as in the front view, mirrored back
 dims = [17 22];
-[p_front, m_front] = preproc.cam_detect_rectification_board(imread(testCase.TestData.RectBoard), dims, 'DICT_4X4_1000', 10, 7, 'Black');
-[p_back, m_back] = preproc.cam_detect_rectification_board(imread(mirrored_board), dims, 'DICT_4X4_1000', 10, 7, 'Black');
+[p_front, m_front] = preproc.cam_detect_charuco(imread(testCase.TestData.RectBoard), dims, 'DICT_4X4_1000', 10, 7, 'Black');
+[p_back, m_back] = preproc.cam_detect_charuco(imread(mirrored_board), dims, 'DICT_4X4_1000', 10, 7, 'Black');
 testCase.verifyFalse(m_front);
 testCase.verifyTrue(m_back);
 both = all(~isnan(p_front), 2) & all(~isnan(p_back), 2);
@@ -167,6 +167,27 @@ testCase.verifyEqual(scale_ratio, 1, 'AbsTol', 0.01);
 scale_front = str2double(h.realdist.String) / str2double(h.pixeldist.String);
 fprintf('mirrored board: spatial calibration %.5f mm/px (front view: %.5f)\n', scale_back, scale_front);
 testCase.verifyEqual(scale_back, scale_front, 'RelTol', 0.01,'spatial calibration differs from the front view');
+helper_close_pivlab();
+end
+
+function test_mirrored_lens_calibration_boards(testCase)
+% "Estimate cam parameters" with every second board image seen from behind (mirrored): all images are
+% used, the focal length is the same as with the front views only
+D = testCase.TestData.Dir;
+boards = testCase.TestData.Boards;
+for k = 2:2:numel(boards)
+    boards{k} = fullfile(D, sprintf('board_mirrored_%02d.png', k));
+    imwrite(fliplr(imread(testCase.TestData.Boards{k})), boards{k});
+end
+helper_start_pivlab(1);
+helper_gui_load_images(testCase.TestData.Files);
+calibrate_in_gui(boards, false);
+cp = gui.retr('cameraParams');
+testCase.assertNotEmpty(cp, 'no camera parameters estimated with mirrored board images');
+fprintf('mirrored lens calibration boards: %d of %d images used, focal length %.1f / %.1f px (true %.1f)\n', ...
+    cp.NumPatterns, numel(boards), cp.Intrinsics.FocalLength, testCase.TestData.TrueK(1));
+testCase.verifyGreaterThanOrEqual(cp.NumPatterns, numel(boards) - 2, 'mirrored board images not used');
+testCase.verifyEqual(cp.Intrinsics.FocalLength, testCase.TestData.TrueK, 'RelTol', 0.02);
 helper_close_pivlab();
 end
 

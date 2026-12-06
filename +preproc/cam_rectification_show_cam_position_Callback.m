@@ -20,7 +20,6 @@ end
 if ~isempty(cam_selected_rectification_image)
     %handles.calib_usecalibration.Value = 0;
     gui.toolsavailable(0,'Detecting markers...');drawnow;
-    %detector = vision.calibration.monocular.CharucoBoardDetector();
     patternDims = [str2double(handles.calib_rows.String),str2double(handles.calib_columns.String)];
     if contains(handles.calib_boardtype.String{handles.calib_boardtype.Value}, 'DICT_4X4_1000')
         markerFamily = 'DICT_4X4_1000';
@@ -33,7 +32,7 @@ if ~isempty(cam_selected_rectification_image)
         return
     end
     % also detects a mirrored board (camera behind the light sheet)
-    [imagePoints1,mirrored] = preproc.cam_detect_rectification_board(imread(cam_selected_rectification_image),patternDims,markerFamily,checkerSize,markerSize,originCheckerColor);
+    [imagePoints1,mirrored] = preproc.cam_detect_charuco(imread(cam_selected_rectification_image),patternDims,markerFamily,checkerSize,markerSize,originCheckerColor);
     if isempty(imagePoints1) || all(isnan(imagePoints1(:)))
         gui.custom_msgbox('error',getappdata(0,'hgui'),'Error','No ChArUco markers detected.','modal');
         gui.toolsavailable(1)
@@ -83,4 +82,4 @@ function draw_camera(ax, board, frame, extrinsics, intrinsics)
 scene3d.board(ax, board, Frame=frame);
 col = stereo.camera_colors(1);
 scene3d.camera(ax, extrinsics, col, '', View=scene3d.view_outline(intrinsics, extrinsics));
-end
+end
