@@ -98,6 +98,51 @@ end
 % Number of pairs
 % -------------------------------------------------------------------------
 
+% -------------------------------------------------------------------------
+% Sparse particles on a static background (intensity limits)
+% -------------------------------------------------------------------------
+
+function test_sparse_particles_background_without_autolimit(testCase)
+% Few particles on a bright static background, background subtracted: what is left is noise of a
+% few counts. With autolimit off the ensemble must find the particle shift; before the fix
+% piv_FFTensemble ignored autolimit, stretched the noise to full intensity and found ~0 px.
+S = sparse_background_series();
+[~,~,u,v] = piv.piv_FFTensemble(filepath=S.filePaths, interrogationarea=64, step=32, ...
+    clahe=0, autolimit=0, bg_img_A=S.bgA, bg_img_B=S.bgB, use_gui=false, verbose=false);
+rmdir(S.folder, 's');
+testCase.verifyEqual(median(u(:),'omitnan'), S.u_true, 'AbsTol', 1, ...
+    'Sparse particles, background subtracted, autolimit off: u wrong');
+testCase.verifyEqual(median(v(:),'omitnan'), S.v_true, 'AbsTol', 1, ...
+    'Sparse particles, background subtracted, autolimit off: v wrong');
+end
+
+function test_autolimit_stretches_the_noise(testCase)
+% Same images with autolimit on: stretchlim returns the noise range, the noise dominates. The
+% result must differ from the run with autolimit off (shows that the setting is used at all).
+S = sparse_background_series();
+[~,~,u0] = piv.piv_FFTensemble(filepath=S.filePaths, interrogationarea=64, step=32, ...
+    clahe=0, autolimit=0, bg_img_A=S.bgA, bg_img_B=S.bgB, use_gui=false, verbose=false);
+[~,~,u1] = piv.piv_FFTensemble(filepath=S.filePaths, interrogationarea=64, step=32, ...
+    clahe=0, autolimit=1, bg_img_A=S.bgA, bg_img_B=S.bgB, use_gui=false, verbose=false);
+rmdir(S.folder, 's');
+testCase.verifyGreaterThan(max(abs(u1(:) - u0(:))), 0, 'autolimit has no effect on the ensemble');
+end
+
+function test_fixed_intensity_limits_are_used(testCase)
+% autolimit off with minintens / maxintens: the limits must reach the pre-processing. A maximum
+% below the particle intensity clips the particles but keeps the shift.
+S = sparse_background_series();
+[~,~,u,v] = piv.piv_FFTensemble(filepath=S.filePaths, interrogationarea=64, step=32, ...
+    clahe=0, autolimit=0, minintens=0, maxintens=0.3, bg_img_A=S.bgA, bg_img_B=S.bgB, ...
+    use_gui=false, verbose=false);
+[~,~,u_full] = piv.piv_FFTensemble(filepath=S.filePaths, interrogationarea=64, step=32, ...
+    clahe=0, autolimit=0, bg_img_A=S.bgA, bg_img_B=S.bgB, use_gui=false, verbose=false);
+rmdir(S.folder, 's');
+testCase.verifyEqual(median(u(:),'omitnan'), S.u_true, 'AbsTol', 1);
+testCase.verifyEqual(median(v(:),'omitnan'), S.v_true, 'AbsTol', 1);
+testCase.verifyGreaterThan(max(abs(u(:) - u_full(:))), 0, 'minintens / maxintens have no effect');
+end
+
 function test_identical_pairs_give_the_same_result(testCase)
 % For identical image pairs the ensemble average of the correlations is the same correlation, so
 % 6 pairs and 2 pairs must give the same displacement.
@@ -107,4 +152,51 @@ function test_identical_pairs_give_the_same_result(testCase)
     filepath=testCase.TestData.filePaths(1:4), interrogationarea=32, clahe=0);
 testCase.verifyEqual(double(median(u6(:))), double(median(u2(:))), 'AbsTol', 0.1, ...
     '6-pair and 2-pair ensembles should agree for identical image pairs');
+end
+
+% -------------------------------------------------------------------------
+% Helper
+% -------------------------------------------------------------------------
+
+function S = sparse_background_series()
+% 40 pairs of 256x256 uint8 images: a static background (gradient + fixed pattern, the same in A
+% and B), a few counts of noise per frame and only 6 particles per image, shifted by u = 6,
+% v = -5 px. Returns the file list and the minimum intensity background of A and B.
+rng(7);
+N = 256;
+n_pairs = 40;
+n_particles = 6;
+S.u_true = 6;
+S.v_true = -5;
+[X, Y] = meshgrid(1:N, 1:N);
+background = 10 + 30 * X / N + 5 * rand(N);
+S.folder = tempname(tempdir);
+mkdir(S.folder);
+S.filePaths = cell(2 * n_pairs, 1);
+S.bgA = [];
+S.bgB = [];
+for k = 1:n_pairs
+    px = 20 + (N - 40) * rand(n_particles, 1);
+    py = 20 + (N - 40) * rand(n_particles, 1);
+    brightness = 120 + 80 * rand(n_particles, 1);
+    A = background + 3 * rand(N);
+    B = background + 3 * rand(N);
+    for p = 1:n_particles
+        A = A + brightness(p) * exp(-((X - px(p)).^2 + (Y - py(p)).^2) / 2);
+        B = B + brightness(p) * exp(-((X - px(p) - S.u_true).^2 + (Y - py(p) - S.v_true).^2) / 2);
+    end
+    A = uint8(A);
+    B = uint8(B);
+    S.filePaths{2*k-1} = fullfile(S.folder, sprintf('img_%02d_A.tif', k));
+    S.filePaths{2*k} = fullfile(S.folder, sprintf('img_%02d_B.tif', k));
+    imwrite(A, S.filePaths{2*k-1});
+    imwrite(B, S.filePaths{2*k});
+    if isempty(S.bgA)
+        S.bgA = A;
+        S.bgB = B;
+    else
+        S.bgA = min(S.bgA, A);
+        S.bgB = min(S.bgB, B);
+    end
+end
 end

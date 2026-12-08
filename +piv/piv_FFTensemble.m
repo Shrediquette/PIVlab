@@ -4,8 +4,10 @@ function [xtable, ytable, utable, vtable, typevector, correlation_map] = piv_FFT
 arguments
     opts.filepath                        % required — cell array of paths OR video reader object
     opts.interrogationarea               % required — interrogation window size in pixels
-    opts.autolimit          = 0
-    opts.framenum           = []         % default: ones(n,1), computed after knowing image count
+    opts.autolimit          = 0          % 1: intensity limits of every image from stretchlim; 0: minintens / maxintens
+    opts.minintens          = 0          % fixed intensity limits (0...1), used when autolimit is 0
+    opts.maxintens          = 1
+    opts.framenum          = []         % default: ones(n,1), computed after knowing image count
     opts.framepart          = []         % [] = no crop; otherwise Nx2 matrix [row_start row_end] per image
     opts.video_frame_selection = []
     opts.bg_img_A           = []
@@ -40,7 +42,9 @@ if ~all(isfield(opts, required_fields))
 end
 filepath              = opts.filepath;
 interrogationarea     = opts.interrogationarea;
-autolimit             = opts.autolimit; %#ok<NASGU>
+autolimit             = opts.autolimit;
+minintens             = opts.minintens;
+maxintens             = opts.maxintens;
 video_frame_selection = opts.video_frame_selection;
 bg_img_A              = opts.bg_img_A;
 bg_img_B              = opts.bg_img_B;
@@ -164,22 +168,8 @@ for ensemble_i1=1:2:amount_input_imgs
     if ~isempty(bg_img_B)
         image2=image2-bg_img_B;
     end
-    %if autolimit == 1 %if autolimit is desired: do autolimit for each image seperately
-    if size(image1,3)>1
-        stretcher = stretchlim(rgb2gray(image1));
-    else
-        stretcher = stretchlim(image1);
-    end
-    minintens1 = stretcher(1);
-    maxintens1 = stretcher(2);
-    if size(image2,3)>1
-        stretcher = stretchlim(rgb2gray(image2));
-    else
-        stretcher = stretchlim(image2);
-    end
-    minintens2 = stretcher(1);
-    maxintens2 = stretcher(2);
-    %end
+    [minintens1, maxintens1] = intensity_limits(image1, autolimit, minintens, maxintens);
+    [minintens2, maxintens2] = intensity_limits(image2, autolimit, minintens, maxintens);
 image1 = preproc.PIVlab_preproc( ...
     in=image1, roirect=roi_inpt, clahe=clahe, clahesize=clahesize, ...
     highp=highp, highpsize=highpsize, intenscap=intenscap, ...
@@ -689,22 +679,8 @@ if cancel == 0
             if ~isempty(bg_img_B)
                 image2=image2-bg_img_B;
             end
-            %if autolimit == 1 %if autolimit is desired: do autolimit for each image seperately
-            if size(image1,3)>1
-                stretcher = stretchlim(rgb2gray(image1));
-            else
-                stretcher = stretchlim(image1);
-            end
-            minintens1 = stretcher(1);
-            maxintens1 = stretcher(2);
-            if size(image2,3)>1
-                stretcher = stretchlim(rgb2gray(image2));
-            else
-                stretcher = stretchlim(image2);
-            end
-            minintens2 = stretcher(1);
-            maxintens2 = stretcher(2);
-            %end
+            [minintens1, maxintens1] = intensity_limits(image1, autolimit, minintens, maxintens);
+            [minintens2, maxintens2] = intensity_limits(image2, autolimit, minintens, maxintens);
 image1 = preproc.PIVlab_preproc( ...
     in=image1, roirect=roi_inpt, clahe=clahe, clahesize=clahesize, ...
     highp=highp, highpsize=highpsize, intenscap=intenscap, ...
@@ -1029,6 +1005,26 @@ end
     correlation_map(typevector==0) = 0;
 end
 warning(warning_state);
+
+
+
+function [low, high] = intensity_limits(img, autolimit, minintens, maxintens)
+% intensity limits for imadjust in PIVlab_preproc (same rule as piv.prepare_image):
+% autolimit 1: from the image itself (stretchlim), otherwise the fixed limits minintens / maxintens.
+% Images with a subtracted background and few particles must not be stretched: stretchlim then
+% returns the noise range and the noise is stretched to full intensity.
+if autolimit == 1
+    if size(img,3)>1
+        stretcher = stretchlim(rgb2gray(img));
+    else
+        stretcher = stretchlim(img);
+    end
+    low = stretcher(1);
+    high = stretcher(2);
+else
+    low = minintens;
+    high = maxintens;
+end
 
 
 
