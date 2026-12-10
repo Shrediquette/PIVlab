@@ -413,8 +413,11 @@ function [img, step] = live_image(img_original, camera, min_step)
 %images: ~20 instead of ~275 markers found)
 step = max(detection_step(img_original, camera), min_step);
 img = img_original;
+if size(img,3) > 1
+	img = rgb2gray(img); %webcam: colour image (as in preproc.cam_detect_charuco)
+end
 if step > 1
-	img = img(1:step:end,1:step:end,1);
+	img = img(1:step:end,1:step:end);
 end
 img = imadjust(mat2gray(img));
 
