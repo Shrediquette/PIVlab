@@ -75,6 +75,31 @@ v2(3,3) = 2;
 testCase.verifyEqual(double(tv(3,3)), 0, 'Masked position must remain typevector 0');
 end
 
+function test_second_peak_velocity_limits(testCase)
+% A second-peak candidate is rejected when it is outside the velocity limits and used when inside.
+% The limit is inclusive (strict comparison), so a candidate exactly on the limit is still accepted.
+% Stdev and local-median checks are off, so only the velocity-limit path decides.
+td = testCase.TestData;
+velrect = [0 0 10 10];   % umin vmin uwidth vheight -> valid u in [0,10], v in [0,10]
+u2 = nan(td.N, 'single'); v2 = nan(td.N, 'single');
+% inside the limits -> used (typevector 3)
+u2(3,3) = 6; v2(3,3) = 4;
+tv = run_vel_limit(testCase, u2, v2, velrect);
+testCase.verifyEqual(double(tv(3,3)), 3, 'A second peak inside the velocity limits must be used');
+% outside the limits -> stays rejected (typevector 2)
+u2(3,3) = 20;
+tv = run_vel_limit(testCase, u2, v2, velrect);
+testCase.verifyEqual(double(tv(3,3)), 2, 'A second peak outside the velocity limits must stay rejected');
+% exactly on the upper limit -> still used (comparison is strict)
+u2(3,3) = 10; v2(3,3) = 10;
+tv = run_vel_limit(testCase, u2, v2, velrect);
+testCase.verifyEqual(double(tv(3,3)), 3, 'A second peak on the upper velocity limit must be used');
+% exactly on the lower limit -> still used
+u2(3,3) = 0; v2(3,3) = 0;
+tv = run_vel_limit(testCase, u2, v2, velrect);
+testCase.verifyEqual(double(tv(3,3)), 3, 'A second peak on the lower velocity limit must be used');
+end
+
 function test_valid_vectors_unchanged(testCase)
 % vectors that pass the validation are not touched by the substitution
 N = testCase.TestData.N;
@@ -97,6 +122,22 @@ function [u2, v2] = no_second_peaks(testCase)
 N = testCase.TestData.N;
 u2 = nan(N, 'single');
 v2 = nan(N, 'single');
+end
+
+function tv = run_vel_limit(testCase, u2, v2, velrect)
+% second-peak substitution with only the velocity-limit filter active (stdev and median off); the
+% primary outlier u = 50 is itself out of the limits, so it is rejected and becomes a candidate
+td = testCase.TestData;
+[~, ~, tv] = validate.filtervectors_all_parallel( ...
+	td.x, td.y, td.u, td.v, td.typevector_original, ...
+	1, 1, velrect, ...                   % calu, calv, velrect
+	0, 3, ...                            % stdev check OFF
+	0, 2, ...                            % local median OFF
+	0, 0, 0, 0, ...                      % contrast and brightness filters
+	0, [], [], [], [], ...               % interpolation, images
+	0, 0, [], ...                        % correlation filter
+	0, 0, 0, [], ...                     % notch filter, roi_freehand
+	u2, v2);
 end
 
 function [u_out, v_out, tv_out] = run_filter(testCase, typevector_original, u2, v2)

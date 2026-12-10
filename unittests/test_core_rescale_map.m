@@ -176,3 +176,14 @@ in = rand(30, 40);
 out = plot.rescale_map_core(in, x, y, [30 40], false, 'bilinear', true, []);
 testCase.verifyEqual(out, in);
 end
+
+function test_one_dimension_match_still_rescales(testCase)
+% the "already the image size" shortcut needs BOTH dimensions to match. If only the number of rows,
+% or only the number of columns, equals the image, the map must still be rescaled to the image size.
+in = rand(30, 40);
+[x, y] = meshgrid(1:40, 1:30);
+out_rows = plot.rescale_map_core(in, x, y, [30 50], false, 'bilinear', false, []);   % rows match, cols differ
+testCase.verifyEqual(size(out_rows), [30 50], 'rows matched but the map was not rescaled to the image size');
+out_cols = plot.rescale_map_core(in, x, y, [45 40], false, 'bilinear', false, []);   % cols match, rows differ
+testCase.verifyEqual(size(out_cols), [45 40], 'columns matched but the map was not rescaled to the image size');
+end
