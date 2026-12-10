@@ -17,7 +17,11 @@ function [K, D, rvecs, tvecs, info] = calibrate_camera(imagePoints, worldPoints,
 %   D       1x14 distortion vector [k1 k2 p1 p2 0 0 0 0 0 0 0 0 tauX tauY]
 %   rvecs   [numUsedViews x 3] rotation vectors (camera = R * X + t)
 %   tvecs   [numUsedViews x 3] translation vectors
-%   info    struct: rms (px), iterations, used_views (logical, per input image)
+%   info    struct: rms (px), iterations, used_views (logical, per input image),
+%           cov_intrinsics: 10 x 10 covariance of [fx fy cx cy k1 k2 p1 p2 tauX tauY] at the solution
+%           (sigma^2 * inv(J'J), sigma^2 = sum of squared residuals / degrees of freedom; rows and columns
+%           of fixed parameters are 0; Inf on the diagonal when J'J is singular: the images do not
+%           determine the parameters)
 %
 %   Same model, free parameters and start values as the OpenCV call it replaces
 %   (calibrateCamera with CALIB_FIX_K3..K6, CALIB_FIX_S1_S2_S3_S4, optional
@@ -99,6 +103,29 @@ end
 info.rms = sqrt(sse / total_points);
 info.iterations = iterations;
 info.used_views = used_views;
+info.cov_intrinsics = intrinsics_covariance(intr, ext, views, free_intr, total_points);
+end
+
+function C = intrinsics_covariance(intr, ext, views, free_intr, total_points)
+%covariance of the intrinsics from the normal equations at the solution (as OpenCV
+%calibrateCameraExtended, stdDeviationsIntrinsics); the board poses are free parameters too
+[JtJ, ~, sse] = normal_equations(intr, ext, views, free_intr);
+idx_intr = find(free_intr);
+nf = numel(idx_intr);
+C = zeros(10, 10);
+dof = 2 * total_points - size(JtJ, 1);
+if dof <= 0 || nf == 0
+	C(sub2ind([10 10], idx_intr, idx_intr)) = Inf;
+	return
+end
+s = 1 ./ sqrt(diag(JtJ)); % scaled: JtJ mixes pixels, millimetres and radians
+A = JtJ .* (s * s');
+if any(~isfinite(s)) || rcond(A) < 1e-14
+	C(sub2ind([10 10], idx_intr, idx_intr)) = Inf;
+	return
+end
+Cfull = (A \ eye(size(A))) .* (s * s') * (sse / dof);
+C(idx_intr, idx_intr) = Cfull(1:nf, 1:nf);
 end
 
 % =====================================================================

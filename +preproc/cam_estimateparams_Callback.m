@@ -186,22 +186,29 @@ if ~isempty(cam_selected_target_images)
         err = stats.ReprojectionErrors;
         errNorm = sqrt(err(:,1,:).^2 + err(:,2,:).^2);
         meanReprojError = mean(errNorm(:), 'omitnan');
-        if meanReprojError > 2 %valid solution, but poor fit -> warn and explain likely cause
-            diag = preproc.cam_diagnose_calibration_geometry(imagePoints, worldPoints, [mrows, ncols]);
+        %check of the image set and of the result after every calibration: a weak image set (boards not tilted
+        %enough, image not covered) often fits well but gives wrong parameters
+        diag = preproc.cam_diagnose_calibration_geometry(imagePoints, worldPoints, [mrows, ncols], stats.K_opencv, stats.D_full, stats.cov_intrinsics);
+        msg = {['Detected ' num2str(percentage_detected) '% of checkers.' ] ; ['Mean reprojection error: ' num2str(round(meanReprojError,2)) ' px']};
+        if ~isempty(stats.tilt_candidates)
+            %fixed Scheimpflug tilt: the sign that was used
+            msg{end+1} = sprintf('Sensor tilt: %+.1f deg', rad2deg(stats.D_full(14)));
+        end
+        if ~isempty(diag.summary)
+            msg{end+1} = diag.summary;
+        end
+        if meanReprojError > 2 %valid solution, but poor fit
             gui.custom_msgbox('warn',getappdata(0,'hgui'),'Calibration may be unreliable',...
-                [{['Calibration finished but the mean reprojection error is high (' num2str(round(meanReprojError,2)) ' px).']; ''}; diag.message(:)],...
-                'modal',{'OK'},'OK');
+                [{'The mean reprojection error is high.'}; msg; {''}; diag.message(:)],'modal',{'OK'},'OK');
+        elseif ~diag.ok
+            gui.custom_msgbox('warn',getappdata(0,'hgui'),'Calibration finished: image set is weak',...
+                [msg; {''}; diag.message(:)],'modal',{'OK'},'OK');
         else
-            msg = {'Success.' ;  ['Detected ' num2str(percentage_detected) '% of checkers.' ] ; ['Mean reprojection error: ' num2str(round(meanReprojError,2)) ' px']};
-            if ~isempty(stats.tilt_candidates)
-                %fixed Scheimpflug tilt: the sign that was used
-                msg{end+1} = sprintf('Sensor tilt: %+.1f deg', rad2deg(stats.D_full(14)));
-            end
-            gui.custom_msgbox('msg',getappdata(0,'hgui'),'Success',msg,'modal',{'OK'},'OK');
+            gui.custom_msgbox('msg',getappdata(0,'hgui'),'Success',[{'Success.'}; msg],'modal',{'OK'},'OK');
         end
     catch ME
         if strcmp(ME.identifier,'PIVlab:calibration:degenerate')
-            %ill-conditioned image set: explain the specific cause
+            %ill-conditioned image set: explain the specific cause (focal length estimated from the tilted images)
             diag = preproc.cam_diagnose_calibration_geometry(imagePoints, worldPoints, [mrows, ncols]);
             gui.custom_msgbox('error',getappdata(0,'hgui'),'Calibration failed',diag.message,'modal',{'OK'},'OK');
         else

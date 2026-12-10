@@ -19,17 +19,7 @@ if isempty(calibration_demo_mode)
     calibration_demo_mode=0;
 end
 img_original=img;
-large_img = numel(img) > 20000000 || calibration_demo_mode; %as before: thresholds below are for the reduced image
-step = detection_step(img_original, camera);
-if calibration_demo_mode
-	step = max(step,2);
-end
-if step > 1
-	img=img(1:step:end,1:step:end,1);
-end
-
-img=mat2gray(img);
-img=histeq(img);
+[img, step] = live_image(img_original, camera, 1 + (calibration_demo_mode == 1));
 if calibration_demo_mode
     img=adapthisteq(img);
     %img(img> 0.5)=1;
@@ -54,13 +44,8 @@ if ~isempty(locs) && size(locs,3) == size(ids,1)
 	ids(isnan(ids))=[];
 	numMarkers = numel(ids);
 	marker_locs = locs;
-	min_x = min(locs(:,1));
-	max_x = max(locs(:,1));
-	min_y = min(locs(:,2));
-	max_y = max(locs(:,2));
-	newBox = [min_x max_x min_y max_y];
 	% the QR code is in the centre of the board (preproc.cam_board_layout); first in the camera image
-	% (the equalised image destroys small QR codes), then in the equalised image
+	% (reading it in the reduced image fails for small QR codes), then in the reduced, stretched image
 	[detectionOK, qr_markerFamily, qr_originCheckerColor,qr_patternDims,qr_checkerSize,qr_markerSize,loc] = preproc.cam_get_charuco_info_from_QRcode (stretched_uint8(img_original));
 	if ~detectionOK
 		[detectionOK, qr_markerFamily, qr_originCheckerColor,qr_patternDims,qr_checkerSize,qr_markerSize,loc] = preproc.cam_get_charuco_info_from_QRcode (uint8(mat2gray(img)*255));
@@ -112,86 +97,21 @@ if ~isempty(locs) && size(locs,3) == size(ids,1)
 		markerSize=str2double(handles.calib_markersize.String);
 	end
 	percentage_detected=acquisition.calib_overlay('marker_percentage',numMarkers,patternDims);
-	infotxt=[newline 'Not enough markers'];
-	infotxt2='';
-	orientation_message='';
-	if percentage_detected > 33
-		oldBoxes = gui.retr('last_auto_detected_charuco_boxes');
-		if isempty(oldBoxes)
-			oldBoxes = [inf inf inf inf];
-		end
-		if calibration_demo_mode % in demo mode, do not remember all positions, but only the last two.
-			try
-				oldBoxes(1:size(oldBoxes,1)-1,:)=[];
-			catch
-			end
-        end
-        dx_min = abs(oldBoxes(:,1) - newBox(1));
-        dx_max = abs(oldBoxes(:,2) - newBox(2));
-        dy_min = abs(oldBoxes(:,3) - newBox(3));
-        dy_max = abs(oldBoxes(:,4) - newBox(4));
-
-
-        threshold_x = size(img_original,2)/7/(1+large_img); %as before (half resolution for large images)
-        threshold_y = size(img_original,1)/7/(1+large_img);
-
-        isNew = all( ...
-            dx_min > threshold_x | ...
-            dx_max > threshold_x | ...
-			dy_min > threshold_y | ...
-			dy_max > threshold_y ...
-			);
-		not_moving_threshold = 0.06;
-		infotxt=[newline 'Existing position'];
-		if isNew
-			infotxt=[newline 'New position'];
-			old_charuco_img=gui.retr('old_charuco_img');
-		
-			if isempty(old_charuco_img)
-				gui.put('old_charuco_img',img_original(1:2:end,1:2:end,:));
-			else
-				diff = abs(double(img_original(1:2:end,1:2:end,:)) - double(old_charuco_img));
-				motion_metric = mean(diff(:)) / mean(double(old_charuco_img(:)));
-				disp(['Image delta = ' num2str(motion_metric)]);
-				if motion_metric < not_moving_threshold
-					if ~calibration_demo_mode
-						acquisition.camera_snapshot_Callback
-					else
-						demotxt=text(x_offset+size(img_original,2)/2,size(img_original,1)/6*5,'SNAPSHOT!','tag','demolabel','Color','y','Backgroundcolor','k','FontSize',70,'FontWeight','bold','HorizontalAlignment','center','VerticalAlignment','top','Parent',figure_handle);
-						pause(0.1)
-						demotxt.Color='r';
-						pause(0.1)
-						demotxt.Color='y';
-						pause(0.1)
-						demotxt.Color='r';
-						pause(0.1)
-						delete(findobj('tag','demolabel'));
-					end
-					if isempty(oldBoxes)
-						oldBoxes = newBox;
-					else
-						oldBoxes = [oldBoxes; newBox];
-					end
-					gui.put('last_auto_detected_charuco_boxes',oldBoxes);
-					infotxt2=[newline 'Steady!'];
-				else
-					infotxt2=[newline 'Shaking...'];
-				end
-				gui.put('old_charuco_img',img_original(1:2:end,1:2:end,:));
-			end
-		end
-
-		%% estimate alpha and beta
-		cameraParams = camera_params(camera); %the corners are only needed for the pose, which needs the lens calibration
-		imagePoints1 = [];
-		if ~isempty(cameraParams)
-			%board orientation (seen from behind) as found by read_markers; quick: img is already reduced and equalised
-			imagePoints1 = preproc.cam_detect_charuco(img,patternDims,markerFamily,checkerSize,markerSize,originCheckerColor,mirrored,true);
-			imagePoints1 = (imagePoints1-1)*step+1; %corners were detected in the reduced image, the camera calibration is for the full resolution
-		else
+	board.patternDims = patternDims;
+	board.markerFamily = markerFamily;
+	board.checkerSize = checkerSize;
+	board.markerSize = markerSize;
+	board.originCheckerColor = originCheckerColor;
+	cameraParams = camera_params(camera); %lens calibration: exact tilt of the board, camera pose display
+	orientation_message = '';
+	if percentage_detected <= 33
+		capture_lines = [{'Not enough markers', ' '}, acquisition.calib_view_set('status', capture_state(img_original))];
+	else
+		[capture_lines, imagePoints1] = auto_capture(img_original,img,step,board,mirrored,camera,cameraParams,calibration_demo_mode,figure_handle,x_offset);
+		%camera pose (yaw / pitch / roll) for the display
+		if isempty(cameraParams)
 			orientation_message='Perform camera calibration to display yaw / pitch / roll angle of camera';
-		end
-		if ~isempty(imagePoints1)
+		elseif ~isempty(imagePoints1)
 			flip_xy = [handles.x_axis_direction.Value == 2, handles.y_axis_direction.Value == 2]; % axis directions as set for the PIV data (calibration panel)
 			[orientation_message, pose_ok] = acquisition.charuco_pose(imagePoints1, patternDims, checkerSize, mirrored, cameraParams.Intrinsics, flip_xy);
 			if ~pose_ok
@@ -203,24 +123,125 @@ if ~isempty(locs) && size(locs,3) == size(ids,1)
 	%status block in the top left corner of the camera image (not on the board: it would hide markers)
 	status_lines = {['Markers: ' num2str(percentage_detected) ' %']};
 	if percentage_detected >= 3
-		status_lines{end+1} = strtrim(infotxt);
-		if isempty(infotxt2)
-			status_lines{end+1} = ' '; %"Steady!" / "Shaking..." only after a new position: keep its line, the lines below do not jump
-		else
-			status_lines{end+1} = strtrim(infotxt2);
-		end
+		status_lines = [status_lines, capture_lines];
 		if mirrored
 			status_lines{end+1} = 'Board seen from behind';
 		end
 		if ~isempty(orientation_message)
 			status_lines = [status_lines, strsplit(orientation_message, newline)];
 		end
-        if calibration_demo_mode
-            text (figure_handle,x_offset+50,50,'Demonstration of the new camera calibration feature with automatic image capture and pose estimation.','tag','charucolabel','Color','k','FontSize',16,'FontWeight','bold')
-        end
+		if calibration_demo_mode
+			text (figure_handle,x_offset+50,50,'Demonstration of the new camera calibration feature with automatic image capture and pose estimation.','tag','charucolabel','Color','k','FontSize',16,'FontWeight','bold')
+		end
 	end
 end
 draw_overlays(figure_handle,camera,x_offset,size(img_original),marker_locs,qr_loc,status_lines,calibration_demo_mode);
+
+function [lines, points] = auto_capture(img_original,img,step,board,mirrored,camera,cameraParams,calibration_demo_mode,figure_handle,x_offset)
+%Automatic capture of calibration images (dev_notes/charuco_auto_capture.md). The frame is saved when
+%- the board pose differs from the views taken so far: tilt, position, distance (acquisition.calib_view_set), and
+%- the frame is sharp enough for the corner detection of the calibration, measured in this frame: width of the
+%  checker edges (acquisition.calib_edge_width) and noise of the corners as the calibration finds them
+%  (acquisition.calib_corner_noise). Blur from motion and from defocus are both seen; no reference image needed.
+%lines: status lines (view, sharpness, views taken, what to do next)
+%points: corners in full resolution pixels (found in the reduced image img), for the camera pose display
+state = capture_state(img_original);
+view_line = 'No board corners';
+sharp_line = ' '; %keeps its line: the lines below do not jump
+points = preproc.cam_detect_charuco(img,board.patternDims,board.markerFamily,board.checkerSize,board.markerSize,board.originCheckerColor,mirrored,true);
+if ~isempty(points)
+	points = (points-1)*step+1; %reduced image -> full resolution
+	view = board_view(points,board,state,cameraParams);
+	state = acquisition.calib_view_set('add_focal', state, view);
+	[is_new, view_line] = acquisition.calib_view_set('is_new', state, view, calibration_demo_mode == 1);
+	if is_new
+		[sharp, sharp_line] = sharp_enough(img_original,points,board,mirrored,camera);
+		if sharp
+			if calibration_demo_mode
+				demo_flash(figure_handle,x_offset,img_original);
+			else
+				acquisition.camera_snapshot_Callback %saves the frame that is shown, i.e. this one
+			end
+			state = acquisition.calib_view_set('add', state, view);
+			view_line = sprintf('Image %d taken', size(state.desc,1));
+		end
+	end
+end
+gui.put('charuco_capture_state', state);
+lines = [{view_line, sharp_line}, acquisition.calib_view_set('status', state)];
+
+function state = capture_state(img_original)
+%views taken so far (of the camera shown: switch_camera_state); new when the image size changed
+image_size = [size(img_original,1) size(img_original,2)];
+state = gui.retr('charuco_capture_state');
+if isempty(state) || ~isequal(state.image_size, image_size)
+	state = acquisition.calib_view_set('init', image_size);
+end
+
+function view = board_view(points,board,state,cameraParams)
+%pose of the board (acquisition.calib_view): with a lens calibration from its camera matrix and undistorted
+%corners, otherwise with the focal length estimated from the views seen so far
+if isempty(cameraParams)
+	K = acquisition.calib_view_set('camera_matrix', state);
+else
+	K = cameraParams.Intrinsics.K;
+	valid = all(~isnan(points),2);
+	if any(valid)
+		points(valid,:) = undistortPoints(points(valid,:),cameraParams.Intrinsics);
+	end
+end
+view = acquisition.calib_view(points,preproc.cam_board_corners(board.patternDims,board.checkerSize),state.image_size,K);
+
+function [ok, line] = sharp_enough(img_original,points,board,mirrored,camera)
+%Limits (synthetic boards, dev_notes/charuco_auto_capture.md), in pixels of the image in which the calibration
+%finds the corners (preproc.cam_detect_charuco reduces images with large markers by the factor s):
+%- edge width <= 1.5 px: the corner detection fails at about 4 px; with wide-angle lenses blur shifts the corners
+%  smoothly (0.15 px at 1.5 px blur), which the corner noise cannot show
+%- corner noise <= 0.15 px (sharp images of a strongly distorted wide-angle lens: 0.09 px)
+ok = false;
+marker_sizes = gui.retr('charuco_marker_size'); %remember_marker_size: of this frame
+marker_px = marker_sizes(camera+1);
+s = preproc.cam_charuco_scale(img_original, marker_px);
+edge_limit = 1.5 / s;
+noise_limit = 0.15 / s;
+ew = acquisition.calib_edge_width(img_original,points,board.patternDims,board.markerSize/board.checkerSize);
+if isnan(ew.p80)
+	line = 'Sharpness: no checker edges measured';
+	return
+end
+if ew.p80 > edge_limit
+	line = sprintf('Blurred: edge width %.1f px (max. %.1f)', ew.p80, edge_limit);
+	return
+end
+%the corners as the calibration will find them (full image, same function, same scale s)
+full_points = preproc.cam_detect_charuco(img_original,board.patternDims,board.markerFamily,board.checkerSize,board.markerSize,board.originCheckerColor,mirrored,false,marker_px);
+if isempty(full_points)
+	line = 'Sharpness: no corners found in the full image';
+	return
+end
+cn = acquisition.calib_corner_noise(full_points,board.patternDims);
+if ~isnan(cn.sigma) && cn.sigma > noise_limit
+	line = sprintf('Corners imprecise: %.2f px (max. %.2f)', cn.sigma, noise_limit);
+	return
+end
+ok = true;
+if isnan(cn.sigma) %small board or few corners: no 5 x 5 neighbourhood, edge width only
+	line = sprintf('Sharp: edge width %.1f px', ew.p80);
+else
+	line = sprintf('Sharp: edge width %.1f px, corner noise %.2f px', ew.p80, cn.sigma);
+end
+
+function demo_flash(figure_handle,x_offset,img_original)
+%demo mode: no image is saved, the snapshot is only shown
+demotxt=text(x_offset+size(img_original,2)/2,size(img_original,1)/6*5,'SNAPSHOT!','tag','demolabel','Color','y','Backgroundcolor','k','FontSize',70,'FontWeight','bold','HorizontalAlignment','center','VerticalAlignment','top','Parent',figure_handle);
+pause(0.1)
+demotxt.Color='r';
+pause(0.1)
+demotxt.Color='y';
+pause(0.1)
+demotxt.Color='r';
+pause(0.1)
+delete(findobj('tag','demolabel'));
 
 function draw_overlays(figure_handle,camera,x_offset,image_size,marker_locs,qr_loc,status_lines,calibration_demo_mode)
 %detected markers, QR code and status block of the full detection (one camera)
@@ -241,11 +262,7 @@ function stereo_detection(img,figure_handle,x_offset,camera)
 %sees, so that the board can be placed where both cameras see it, and the QR code (board parameters). No automatic
 %snapshots and no camera pose: with one camera shown (CAM button), the full detection runs for it.
 img_original=img;
-step = detection_step(img_original, camera);
-if step > 1
-	img=img(1:step:end,1:step:end,1);
-end
-img=histeq(mat2gray(img));
+[img, step] = live_image(img_original, camera, 1);
 handles=gui.gethand;
 [ids,locs] = read_markers(img,camera,handles); %also a board seen from behind (mirrored)
 locs=(locs-1)*step+1; %pixel coordinates of the full image
@@ -318,7 +335,7 @@ end
 out = imlincomb(255/(hi-lo), img, -255*lo/(hi-lo), 'uint8');
 
 function [ids,locs,mirrored] = read_markers(img,camera,handles)
-%ArUco markers in the (reduced, equalised) image. A camera behind the light sheet sees the board mirrored
+%ArUco markers in the (reduced, contrast-stretched) image. A camera behind the light sheet sees the board mirrored
 %(transparent board): the markers can then only be read in the mirrored image (as
 %preproc.cam_detect_charuco). Only the markers, for speed (no board corners). The orientation of the last detection of this camera is tried first; the
 %other one only when less than half of the markers of the board are found.
@@ -390,10 +407,20 @@ if ~isempty(locs)
 end
 gui.put('charuco_marker_size',sizes);
 
+function [img, step] = live_image(img_original, camera, min_step)
+%reduced, contrast-stretched image for the live marker and corner detection (both paths). Contrast stretch as in
+%the calibration (preproc.cam_detect_charuco). Not histeq: on a double image it keeps 64 grey levels (real board
+%images: ~20 instead of ~275 markers found)
+step = max(detection_step(img_original, camera), min_step);
+img = img_original;
+if step > 1
+	img = img(1:step:end,1:step:end,1);
+end
+img = imadjust(mat2gray(img));
+
 function switch_camera_state(camera)
-%Stereo acquisition, one camera shown: the state of the automatic snapshots (positions taken, last image) belongs
-%to this camera. When the shown camera changes, it is stored and the other one loaded.
-keys = {'last_auto_detected_charuco_boxes','old_charuco_img'};
+%Stereo acquisition, one camera shown: the views taken by the automatic capture belong to this camera. When the
+%shown camera changes, they are stored and those of the other camera loaded.
 last_camera = gui.retr('charuco_last_camera');
 if isequal(last_camera, camera)
 	return
@@ -403,18 +430,14 @@ if ~isstruct(states)
 	states = struct();
 end
 if ~isempty(last_camera)
-	for i = 1:numel(keys)
-		states.(sprintf('cam%d',last_camera)).(keys{i}) = gui.retr(keys{i});
-	end
+	states.(sprintf('cam%d',last_camera)) = gui.retr('charuco_capture_state');
 end
 field = sprintf('cam%d',camera);
-for i = 1:numel(keys)
-	value = [];
-	if isfield(states, field) && isfield(states.(field), keys{i})
-		value = states.(field).(keys{i});
-	end
-	gui.put(keys{i}, value);
+value = [];
+if isfield(states, field)
+	value = states.(field);
 end
+gui.put('charuco_capture_state', value);
 gui.put('charuco_camera_states', states);
 gui.put('charuco_last_camera', camera);
 

@@ -34,15 +34,7 @@ n_cols = patternDims(2) - 1;
 if isempty(P) || size(P, 1) ~= n_rows * n_cols
     return
 end
-grid = preproc.cam_board_corners(patternDims, 1); % corner positions on the board [checkers], in the order of the detector
-row_of = round(grid(:, 2)) + 1;
-col_of = round(grid(:, 1)) + 1;
-X = nan(n_rows, n_cols);
-Y = nan(n_rows, n_cols);
-for k = 1:size(P, 1)
-    X(row_of(k), col_of(k)) = P(k, 1);
-    Y(row_of(k), col_of(k)) = P(k, 2);
-end
+[X, Y, row_of, col_of] = preproc.cam_corner_grid(P, patternDims); % corners in the grid of the board
 
 %% 1) image neighbours must be board neighbours
 % two corners at the same place in the image (less than 0.3 checkers apart): one of them has a

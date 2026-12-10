@@ -18,7 +18,9 @@ function [cameraParams, imagesUsed, stats] = estimate_camera_parameters(imagePoi
 %   stats         ReprojectedPoints, ReprojectionErrors, MeanReprojectionError, WorldPoints,
 %                 tilted_model, tilt_candidates (fixed tilt: both signs), D_full (distortion
 %                 vector: [k1 k2 p1 p2], tilted model: 14 elements [k1 k2 p1 p2 0..0 tauX tauY]),
-%                 K_opencv ([fx 0 cx; 0 fy cy; 0 0 1], for camcal.undistort_image)
+%                 K_opencv ([fx 0 cx; 0 fy cy; 0 0 1], for camcal.undistort_image),
+%                 cov_intrinsics (10 x 10 covariance of [fx fy cx cy k1 k2 p1 p2 tauX tauY],
+%                 camcal.calibrate_camera; uncertainties: camcal.calibration_uncertainty)
 %
 %   The camera model and the calibration are those of OpenCV calibrateCamera (camcal.calibrate_camera
 %   gives the same results), without OpenCV.
@@ -87,7 +89,7 @@ if fixed_tilt
 		D_start(1:4) = Db(1:4);
 		D_start(14) = signs(s) * deg2rad(abs(tilt_angle_y));
 		opts = struct('tilted', true, 'K_init', Kb, 'D_init', D_start, 'fix_tilt', true);
-		[Ks, Ds, rvecs_s, tvecs_s] = camcal.calibrate_camera(imagePoints, worldPoints, imageSize, opts);
+		[Ks, Ds, rvecs_s, tvecs_s, info_s] = camcal.calibrate_camera(imagePoints, worldPoints, imageSize, opts);
 		distance = norm([Ks(1,3) Ks(2,3)] - centre);
 		tilt_candidates(s).tilt_angle_y = rad2deg(D_start(14)); %#ok<AGROW>
 		tilt_candidates(s).principal_point = [Ks(1,3) Ks(2,3)]; %#ok<AGROW>
@@ -100,12 +102,13 @@ if fixed_tilt
 			D2 = Ds;
 			rvecs2 = rvecs_s;
 			tvecs2 = tvecs_s;
+			info2 = info_s;
 		end
 	end
 	fprintf('  using tilt %+.2f deg\n', rad2deg(D2(14)));
 else
 	opts = struct('tilted', use_tilted_model, 'K_init', K_init, 'D_init', D_init);
-	[K2, D2, rvecs2, tvecs2] = camcal.calibrate_camera(imagePoints, worldPoints, imageSize, opts);
+	[K2, D2, rvecs2, tvecs2, info2] = camcal.calibrate_camera(imagePoints, worldPoints, imageSize, opts);
 	if ~use_tilted_model
 		D2 = D2(1:4); % standard model: [k1 k2 p1 p2]
 	end
@@ -178,4 +181,5 @@ stats.tilted_model          = use_tilted_model;
 stats.tilt_candidates       = tilt_candidates; % fixed tilt: both signs (angle, principal point)
 stats.D_full                = D2;   % distortion vector (4 or 14 elements)
 stats.K_opencv              = K_cv; % K in OpenCV layout, for camcal.undistort_image
+stats.cov_intrinsics        = info2.cov_intrinsics; % [fx fy cx cy k1 k2 p1 p2 tauX tauY] (camcal.calibrate_camera)
 end

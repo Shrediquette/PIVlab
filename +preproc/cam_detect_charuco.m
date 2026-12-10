@@ -1,11 +1,13 @@
-function [imagePoints, mirrored, prepared_img] = cam_detect_charuco(img, patternDims, markerFamily, checkerSize, markerSize, originCheckerColor, side, quick)
+function [imagePoints, mirrored, prepared_img] = cam_detect_charuco(img, patternDims, markerFamily, checkerSize, markerSize, originCheckerColor, side, quick, marker_px)
 % ChArUco board corners in a camera image. Every ChArUco corner detection of PIVlab uses this function
 % (lens calibration, rectification, stereo calibration, board parameters, live camera pose).
 %   [imagePoints, mirrored, prepared_img] = preproc.cam_detect_charuco(img, patternDims, markerFamily, ...
 %       checkerSize, markerSize, originCheckerColor)
 %   [...] = preproc.cam_detect_charuco(..., side)   side = false / true: only the image as it is / mirrored
 %   [...] = preproc.cam_detect_charuco(..., side, true)   quick: one detection in the image as given (live
-%       camera view: the image is already reduced and equalised)
+%       camera view: the image is already reduced and contrast-stretched)
+%   [...] = preproc.cam_detect_charuco(..., side, false, marker_px)   marker edge length in px when known (live
+%       camera view): no probe detection for the scale (preproc.cam_charuco_scale)
 % Steps:
 % - grey image, contrast stretch (imadjust)
 % - high resolution images with large markers are downscaled (markers of about 60 px are detected best,
@@ -41,7 +43,10 @@ s = 1;
 sharpen_tries = false;
 if ~quick
     img = imadjust(img);
-    s = preproc.cam_charuco_scale(img);
+    if nargin < 9
+        marker_px = [];
+    end
+    s = preproc.cam_charuco_scale(img, marker_px);
     sharpen_tries = [false true];
 end
 small_img = img;
