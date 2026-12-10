@@ -127,6 +127,8 @@ elseif imaq_error == 1
 elseif imaq_error == 2
 	disp('ERROR: bitflow adaptor not found. Please install the BitFlow MATLAB adaptor.')
 	gui.custom_msgbox('error',getappdata(0,'hgui'),'Error, adaptor missing','ERROR: bitflow adaptor not found. Please install the BitFlow MATLAB IMAQ adaptor.','modal');
+elseif imaq_error == 3 && n_cameras > 1 %stereo: the first camera does not open with the 2-link file
+	gui.custom_msgbox('error',getappdata(0,'hgui'),'Stereo acquisition',{'Camera 1 was not found.' PIVlab_capture_OPTRONIS_bitflow_stereo_hint},'modal');
 elseif imaq_error == 3
 	gui.custom_msgbox('error',getappdata(0,'hgui'),'Error','Error: Camera not found! Is it connected and switched on?','modal');
 elseif imaq_error == 4

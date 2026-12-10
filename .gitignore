@@ -109,3 +109,6 @@
 /unittests/unused_handles_report.txt
 
 /docs/manual/review.html
+
+# registry backup written by PIVlab_capture_resources/OPTRONIS/bitflow/BitFlow_stereo_setup.bat
+BitFlow_registry_backup.reg
