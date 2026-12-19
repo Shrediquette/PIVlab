@@ -1,0 +1,45 @@
+@page { size: A4; margin: 17mm 16mm 18mm 16mm; }
+html, body { background: #fff; }
+body { font-family: Roboto, "Segoe UI", Helvetica, Arial, sans-serif; font-size: 10pt; line-height: 1.5; }
+#doc { max-width: none; }
+#doc h1 { font-size: 22pt; margin: 0 0 .35em; }
+#doc h2 { font-size: 14.5pt; margin: 1.6em 0 .5em; break-after: avoid; }
+#doc h3 { font-size: 11.5pt; margin: 1.3em 0 .4em; break-after: avoid; }
+#doc .lead { font-size: 11.5pt; }
+#doc p { orphans: 3; widows: 3; }
+
+.chapter { break-before: page; }
+.kicker {
+  font-size: 8.5pt; font-weight: 700; text-transform: uppercase; letter-spacing: .08em;
+  color: var(--lime-dark); border-top: 3px solid var(--lime); padding-top: 6px; margin-bottom: 4px;
+}
+
+figure, .note, .tip, .warn, .v3, .eq, pre, table.ref tr, ol.steps > li, .split { break-inside: avoid; }
+figure img { box-shadow: none; max-height: 205mm; object-fit: contain; }
+figure.inline-panel img { max-width: 62mm; }
+.split figure img { max-width: 58mm; }
+.split { gap: 18px; }
+figcaption { font-size: 8.5pt; }
+table.ref { font-size: 9pt; }
+table.ref th { font-size: 7.5pt; }
+table.ref th, table.ref td { padding: 6px 9px; }
+.eq { white-space: normal; overflow: visible; font-size: 9pt; }
+pre { white-space: pre-wrap; overflow: visible; font-size: 8.5pt; }
+code { font-size: .86em; }
+details.more > summary::before { content: none; }
+details.more { break-inside: auto; }
+details.more > summary { break-after: avoid; }
+a[href^="http"] { text-decoration: underline; text-decoration-thickness: .5px; }
+ol.steps > li::before { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+* { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+
+/* contents */
+.toc-page { break-after: page; }
+#doc h1.toc-h { margin-bottom: .3em; }
+.toc-group {
+  font-size: 8pt; font-weight: 700; text-transform: uppercase; letter-spacing: .08em;
+  color: var(--lime-dark); margin: 6px 0 0;
+}
+.toc-row { display: flex; align-items: baseline; color: var(--text); padding: 0 0 0 10px; font-size: 9.5pt; line-height: 1.42; }
+.toc-row .dots { flex: 1; border-bottom: 1px dotted #b9b7a8; margin: 0 6px; transform: translateY(-3px); }
+.toc-row .p { min-width: 1.8em; text-align: right; font-variant-numeric: tabular-nums; }
