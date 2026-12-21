@@ -57,6 +57,19 @@ Supported models: [Cyclone-25-150-M](https://optronis.com/produkte/cyclone-25-15
 3. Power the camera with the supplied power supply (or directly via CoaXPress).
 4. Check the back of the camera: all four lights are solid green when the connection is ready.
 
+## Two cameras for stereo-PIV (BitFlow only)
+
+Two Cyclone-2-2000-M can share one BitFlow frame grabber for [stereo-PIV](/wiki/7-stereo-piv/) (from PIVlab 4.0): tick **Stereo** in the image acquisition panel.
+
+1. Connect each camera with two cables: camera 1 **1-A, 2-B**, camera 2 **1-C, 2-D**. Both trigger cables go to the camera output of the synchronizer (Y-cable).
+2. Set up the frame grabber for two cameras, once per computer: right-click **BitFlow_stereo_setup.bat** and choose **Run as administrator**. The file `Optronis-Cyclone-2-2000-M-2links_OLT.bfml` must be in the same folder.
+    - Standalone app: download [BitFlow_stereo_setup.bat](https://github.com/Shrediquette/PIVlab/blob/main/PIVlab_capture_resources/OPTRONIS/bitflow/BitFlow_stereo_setup.bat) and [Optronis-Cyclone-2-2000-M-2links_OLT.bfml](https://github.com/Shrediquette/PIVlab/blob/main/PIVlab_capture_resources/OPTRONIS/bitflow/Optronis-Cyclone-2-2000-M-2links_OLT.bfml) (download button above the file) into one folder.
+    - MATLAB toolbox: both files are in the PIVlab folder. To open it, type `winopen(fileparts(which('BitFlow_stereo_setup.bat')))` in the MATLAB command window.
+3. If the setup asks to fix an old configuration, press **Y**.
+4. Restart PIVlab.
+
+> The setup saves the previous BitFlow settings to `BitFlow_registry_backup.reg` in the same folder: double-click it to undo the setup. One camera on four cables needs no setup.
+
 ## Set the camera to external triggering (Euresys only)
 
 With a Euresys frame grabber, the camera has to be set to external triggering once, in **eGrabber Studio**. The setting is stored in the camera. Cameras bought from OPTOLUTION are already set up, so you can skip this step.
