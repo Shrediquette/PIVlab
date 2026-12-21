@@ -60,16 +60,36 @@ function test_shortcut_is_ignored_while_busy(testCase)
 hgui = testCase.TestData.hgui;
 gui.switchui('multip01'); drawnow;
 gui.toolsavailable(0, 'test_gui_shortcuts');
-gui.key_press([], key_event('a'));
+gui.key_press([], key_event('u'));
 drawnow;
 still_there = visible_panel(hgui);
 gui.toolsavailable(1);
 drawnow;
 verifyEqual(testCase, still_there, 'multip01', 'a shortcut got past the busy lock');
 % and works again afterwards
-gui.key_press([], key_event('a'));
+gui.key_press([], key_event('u'));
 drawnow;
 verifyNotEqual(testCase, visible_panel(hgui), 'multip01', 'shortcuts dead after the busy lock');
+end
+
+function test_analyze_key_analyzes_the_current_frame(testCase)
+% Ctrl+Shift+A runs "Analyze current frame" from any panel (the panel itself is Ctrl+Shift+U)
+helper_gui_load_images(helper_files('jet', 2), 1);
+gui.switchui('multip01'); drawnow;
+% ignored while PIVlab is busy
+gui.toolsavailable(0, 'test_gui_shortcuts');
+gui.key_press([], key_event('a'));
+drawnow;
+gui.toolsavailable(1);
+drawnow;
+rl = gui.retr('resultslist');
+verifyTrue(testCase, isempty(rl) || isempty(rl{1, 1}), 'Ctrl+Shift+A analyzed while PIVlab was busy');
+% analyzes frame 1 and stays on the current panel
+gui.key_press([], key_event('a'));
+drawnow;
+rl = gui.retr('resultslist');
+verifyFalse(testCase, isempty(rl) || isempty(rl{1, 1}), 'Ctrl+Shift+A did not analyze the current frame');
+verifyEqual(testCase, visible_panel(testCase.TestData.hgui), 'multip01', 'Ctrl+Shift+A switched the panel');
 end
 
 function test_other_modifiers_do_nothing(testCase)
@@ -184,7 +204,7 @@ end
 function test_every_handled_key_is_reachable(testCase)
 % every case of gui.key_press must have a menu entry announcing it or a control it drives
 hgui = testCase.TestData.hgui;
-by_control = {'o', '1', '2'}; % stereo_import, stereo_camera_toggle
+by_control = {'o', 'a', '1', '2'}; % stereo_import, AnalyzeSingle, stereo_camera_toggle
 keys = documented_keys(testCase);
 for i = 1:numel(keys)
     k = keys{i};

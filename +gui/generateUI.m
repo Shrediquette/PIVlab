@@ -1063,7 +1063,7 @@ gui.ui_setting(handles.multip04, 'checkbox', pos(parentitem,item,margin), defaul
 
 item=[0 item(2)+item(4)+margin*1.5 parentitem(3) 2];
 gui.ui_button(handles.multip04, pos(parentitem,item,margin), 'Analyze current frame', @piv.AnalyzeSingle_Callback, ...
-    'Tag','Settings_Apply_current', 'TooltipString','Apply PIV settings to current frame');
+    'Tag','Settings_Apply_current', 'TooltipString','Apply PIV settings to current frame (Ctrl+Shift+A)');
 
 %% Multip05
 handles.multip05 = gui.ui_panel(MainWindow, mainpanel_pos, 'Analyze', ...
@@ -1073,7 +1073,7 @@ item=[0 0 0 0];
 
 item=[0 item(2)+item(4) parentitem(3) 2];
 gui.ui_button(handles.multip05, pos(parentitem,item,margin), 'Analyze current frame', @piv.AnalyzeSingle_Callback, ...
-    'Fontsize',12, 'Tag','AnalyzeSingle', 'TooltipString','Perform PIV analysis for current frame');
+    'Fontsize',12, 'Tag','AnalyzeSingle', 'TooltipString','Perform PIV analysis for current frame (Ctrl+Shift+A)');
 
 item=[0 item(2)+item(4)+margin parentitem(3) 2];
 gui.ui_button(handles.multip05, pos(parentitem,item,margin), 'Analyze all frames', @piv.AnalyzeAll_Callback, ...

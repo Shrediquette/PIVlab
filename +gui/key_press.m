@@ -35,8 +35,10 @@ switch event.Key
 		gui.run_shortcut('menu_pivsettings');
 	case 'w'
 		gui.run_shortcut('menu_stereopiv');
-	case 'a'
+	case 'u'
 		gui.run_shortcut('menu_analyze');
+	case 'a' % analyze the current frame from any panel (the button of the ANALYZE! panel)
+		gui.run_shortcut('AnalyzeSingle');
 	case 'v'
 		gui.run_shortcut('menu_velvalidation');
 	case 'f'
