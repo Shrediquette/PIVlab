@@ -234,7 +234,7 @@ key to a **Tag** and `gui.run_shortcut` clicks that menu entry or control. Conse
 - **A shortcut must never do more than the mouse.** `gui.run_shortcut` refuses when the element is
   missing, disabled (PIVlab busy, see `gui.toolsavailable`) or hidden (Basic mode, 2D mode). Keep
   that guard if the file is rewritten — a raw callback call would bypass the busy lock.
-- **The shortcut text is part of the menu label** (`'ANALYZE!   (Ctrl+Shift+A)'`) because dropping
+- **The shortcut text is part of the menu label** (`'ANALYZE!   (Ctrl+Shift+U)'`) because dropping
   `Accelerator` also dropped Matlab's automatic hint. Label, Tag, `key_press` and the manual page
   must be changed together.
 - `PIVlab_GUI.m` uses **`WindowKeyPressFcn`**, not `KeyPressFcn`, so shortcuts also work while an
@@ -288,6 +288,18 @@ Findings worth never re-deriving:
 ## 7. Changelog
 
 Newest first. **Add an entry whenever you change the manual**, and bump the watermark.
+
+### 2026-12-19 — Ctrl+Shift+A analyzes the current frame, Ctrl+Shift+U opens ANALYZE!
+User request: `Ctrl+Shift+A` no longer opens the Analyze panel but runs **Analyze current frame**
+from any panel; the panel moved to `Ctrl+Shift+U` (user's choice of the two free letters U / Y).
+`key_press.m`: `'a'` → `gui.run_shortcut('AnalyzeSingle')` (the button of `multip05`; its own
+`Visible`/`Enable` keep the busy lock, and it is hidden for the ensemble algorithm, so the key does
+nothing there either), `'u'` → `menu_analyze`. Menu label and the tooltips of both "Analyze current
+frame" buttons (`AnalyzeSingle`, `Settings_Apply_current`) name the keys.
+Manual: `shortcuts.html` (lead sentence + two rows), `analyze.html` (panel key, current-frame row),
+`search-index.js`. The watermark was not bumped: only the shortcut pages were checked.
+`unittests/test_gui_shortcuts.m`: `A` is reached through a control (no menu label announces it);
+new test that the key analyzes frame 1 and is ignored while busy.
 
 ### 2026-11-28 — new section: Stitched field of view (2D2C)
 The `+fov` package (two cameras side by side combined into one larger image) was in the program
@@ -848,7 +860,7 @@ All topics complete. Kept for the per-page verification detail, which feeds the 
   2026-11-05 (see the changelog entry): equipment chain, one section per sub-panel of `multip24`,
   a start-to-finish recording, pulse-distance guidance, stereo and the webcam demo. Hardware
   wiring stays in `docs/_wiki/4_synchronizer_laser.md` and `5_camera_setup.md`.
-- **Keyboard shortcuts** — `shortcuts.html`. The 22 Ctrl+Shift shortcuts, grouped by workflow.
+- **Keyboard shortcuts** — `shortcuts.html`. The 24 Ctrl+Shift shortcuts, grouped by workflow.
   Source of truth is the `switch` in `+gui/key_press.m` (see the shortcut rules in section 5).
 - **Best practices & troubleshooting** — `best-practices.html`. User domain knowledge, not code.
 
