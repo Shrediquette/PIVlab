@@ -6,7 +6,7 @@ summary: USB 3.0 camera from OPTOLUTION, driven via Balluff Impact Acquire.
 description: Set up the OPTOcam 20/9 camera for PIV image acquisition in PIVlab (standalone app and MATLAB toolbox) - driver installation and connection.
 connection: USB 3.0
 software: Balluff Impact Acquire
-config: PIVlab LD-PS + OPTOcam 20/9
+config: PIVlab LD-PS + OPTOcam
 keywords: optocam 20/9 balluff matrix vision impact acquire genicam gentl usb3
 ---
 ## 1. Install the software
@@ -34,5 +34,5 @@ keywords: optocam 20/9 balluff matrix vision impact acquire genicam gentl usb3
 ## 3. Start capturing
 
 1. Start PIVlab and open the image acquisition panel.
-2. Select the configuration **PIVlab LD-PS + OPTOcam 20/9**.
+2. Select the configuration **PIVlab LD-PS + OPTOcam** (PIVlab detects which OPTOcam is connected).
 3. Start your PIV recordings.

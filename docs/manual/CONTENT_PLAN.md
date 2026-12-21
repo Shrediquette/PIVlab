@@ -289,6 +289,13 @@ Findings worth never re-deriving:
 
 Newest first. **Add an entry whenever you change the manual**, and bump the watermark.
 
+### 2026-12-21 — OPTOcam is detected automatically
+User report: the OPTOcam wiki pages still told the reader to select a configuration that names the
+model. There is one entry, **PIVlab LD-PS + OPTOcam**, since the model (2/80, 2/80 v2, 20/9) is
+detected in `+acquisition/select_capture_config_Callback.m` (once per session, again when the entry
+is picked in the menu). Changed: the `config:` front matter and step 2 of `_cameras/optocam-2-80.md`
+and `_cameras/optocam-20-9.md`, and the "Select configuration" example in `capture.html`.
+
 ### 2026-12-19 — Ctrl+Shift+A analyzes the current frame, Ctrl+Shift+U opens ANALYZE!
 User request: `Ctrl+Shift+A` no longer opens the Analyze panel but runs **Analyze current frame**
 from any panel; the panel moved to `Ctrl+Shift+U` (user's choice of the two free letters U / Y).
