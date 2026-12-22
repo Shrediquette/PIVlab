@@ -1396,7 +1396,7 @@ gui.ui_text(handles.multip08, pos(parentitem,item,margin), 'Temporal window (±f
 item=[parentitem(3)/3*2 item(2) parentitem(3)/3 1.5];
 gui.ui_setting(handles.multip08, 'edit', pos(parentitem,item,margin), default.analysis, 'temporal_window', ...
     'Visible','off', 'Callback',@plot.temporal_window_Callback, ...
-    'TooltipString','Number of neighbouring frames used on each side of the current frame. The frames are combined with a triangular (Bartlett) window, so closer frames count more.');
+    'TooltipString','Number of neighbouring frames used on each side of the current frame. The frames are combined with a triangular (Bartlett) window, so closer frames count more. Values below 1 (e.g. 0.1 or 0.5) reduce the weight of the adjacent frames, 0 = no temporal smoothing.');
 
 item=[0 item(2)+item(4)+margin parentitem(3) 1];
 gui.ui_text(handles.multip08, pos(parentitem,item,margin), 'Subtract flow');

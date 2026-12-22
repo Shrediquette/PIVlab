@@ -22,7 +22,9 @@ function [res, map] = derive(res, quantity, opts)
 %                      smooth the velocity field before computing the quantity. The smoothed
 %                      field is also used by pivlab.display and pivlab.temporal.
 %   SmoothingStrength  spatial smoothing parameter (smoothn, default 0.3)
-%   TemporalWindow     temporal smoothing: number of neighbouring frames on each side
+%   TemporalWindow     temporal smoothing: number of neighbouring frames on each side. Values
+%                      below 1 (e.g. 0.1 or 0.5) reduce the weight of the adjacent frames,
+%                      0 = no temporal smoothing
 %   Subtract           [u v] velocity subtracted for magnitude, u, v, direction and LIC
 %                      (e.g. the mean flow, in the units of res)
 %   LICSize            LIC: size of the longer side of the LIC image in pixels (default 1000)
@@ -111,8 +113,8 @@ switch smoothing
             end
         end
     otherwise
-        h = round(g.TemporalWindow);
-        if isnan(h) || h < 1
+        h = g.TemporalWindow;
+        if ~isfinite(h) || h < 0
             h = 2;
         end
         [U, V, Ws] = plot.temporal_smooth_core(U, V, ~res.isMean', h, S, smoothing == "spatiotemporal", interp, W);

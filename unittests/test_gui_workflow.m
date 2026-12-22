@@ -184,6 +184,21 @@ plot.derivative_calc(2, 3, 0);
 rl = gui.retr('resultslist');
 testCase.verifyNotEmpty(rl{10, 2}, 'temporally smoothed u missing');
 testCase.verifyNotEmpty(rl{11, 2}, 'temporally smoothed v missing');
+% temporal window: 0 and fractions are kept (decimal comma too), invalid input gives the default
+set(h.temporal_window, 'String', '0,5'); plot.temporal_window_Callback(h.temporal_window);
+testCase.verifyEqual(get(h.temporal_window, 'String'), '0.5');
+set(h.temporal_window, 'String', '0'); plot.temporal_window_Callback(h.temporal_window);
+testCase.verifyEqual(get(h.temporal_window, 'String'), '0');
+set(h.temporal_window, 'String', '-1'); plot.temporal_window_Callback(h.temporal_window);
+testCase.verifyEqual(get(h.temporal_window, 'String'), '2');
+% single frame and "apply to all frames" give the same result with a fractional window
+set(h.temporal_window, 'String', '0.5');
+plot.derivative_calc(2, 3, 0);
+rl = gui.retr('resultslist');
+single_u = rl{10, 2};
+plot.temporal_smooth_all;
+rl = gui.retr('resultslist');
+testCase.verifyEqual(rl{10, 2}, single_u, 'AbsTol', 1e-6, 'batch and single-frame smoothing differ');
 % the derived parameter is displayed
 gui.put('displaywhat', 2);
 gui.sliderdisp(gui.retr('pivlab_axis'));

@@ -5,7 +5,8 @@ function [Us, Vs, Ws] = temporal_smooth_core(U, V, use, h, S, do_2d, interp_miss
 %
 %   U, V            1 x N cell arrays with the (filtered) velocity field of every frame
 %   use             1 x N logical, frames that take part (false for empty / averaged frames)
-%   h               temporal window: number of neighbouring frames on each side
+%   h               temporal window: number of neighbouring frames on each side, >= 0, does not
+%                   have to be an integer (see plot.temporal_weights)
 %   S               spatial smoothing parameter (only used when do_2d is true)
 %   do_2d           true: every frame is first smoothed spatially (plot.smooth_spatial)
 %   interp_missing  false: the original NaN positions of every frame are restored
@@ -61,12 +62,13 @@ function xbar=window_average(fields,f,h,interp_missing)
 nframes=numel(fields);
 refsize=size(fields{f});
 num=zeros(refsize); den=zeros(refsize);
-for d=-h:h
-    g=f+d;
+[offs,wts]=plot.temporal_weights(h);
+for k=1:numel(offs)
+    g=f+offs(k);
     if g<1 || g>nframes || isempty(fields{g}) || ~isequal(size(fields{g}),refsize)
         continue %outside the dataset, missing, or a different grid size
     end
-    wt=(h+1)-abs(d); %triangular weight, centred on the current frame
+    wt=wts(k); %triangular weight, centred on the current frame
     xg=fields{g}; valid=~isnan(xg); xg(~valid)=0;
     num=num+wt*xg; den=den+wt*valid;
 end

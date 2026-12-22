@@ -22,8 +22,8 @@ if nframes<1
 	return
 end
 
-h=round(str2double(get(handles.temporal_window,'String'))); %neighbours on each side
-if isnan(h) || h<1
+h=str2double(get(handles.temporal_window,'String')); %neighbours on each side (plot.temporal_weights)
+if ~isfinite(h) || h<0
 	h=2; set(handles.temporal_window,'String','2');
 end
 

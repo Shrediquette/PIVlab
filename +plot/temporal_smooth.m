@@ -10,10 +10,10 @@ function [u,v,w]=temporal_smooth(resultslist,frame,u,v,w)
 % (u,v) for the current frame and stores the returned fields into resultslist{10/11,frame}.
 %
 % The "Temporal window" value is the number of neighbouring frames used on EACH side
-% (half-width h): the window spans frame-h ... frame+h (2*h+1 frames). The frames are
-% combined with a TRIANGULAR (Bartlett) weighting centred on the current frame, so the
-% current frame counts most and the influence of a neighbour falls off linearly with its
-% distance in time. For h=1 the weights are [0.25 0.5 0.25].
+% (half-width h). The frames are combined with a TRIANGULAR (Bartlett) weighting centred on
+% the current frame, so the current frame counts most and the influence of a neighbour falls
+% off linearly with its distance in time. For h=1 the weights are [0.25 0.5 0.25]. Values
+% between the integers are possible, 0 = no temporal smoothing (see plot.temporal_weights).
 %
 % Mask/NaN handling is identical to the 2D smoothing (plot.smooth_spatial): masked cells
 % are kept as numeric (smoothed) values rather than being forced to NaN, so derived
@@ -29,11 +29,11 @@ smooth_mode=get(handles.smooth_mode,'Value'); % 3 = time, 4 = 2D + time
 do_2d=(smooth_mode==4); %neighbours get the 2D smoothing too in "2D + time" mode
 
 %temporal window = number of neighbouring frames on each side (half-width)
-h=round(str2double(get(handles.temporal_window,'String')));
-if isnan(h) || h<1
+h=str2double(get(handles.temporal_window,'String'));
+if ~isfinite(h) || h<0
 	h=2; set(handles.temporal_window,'String','2');
 end
-if h<1
+if h==0
 	return %no neighbours --> nothing to average, return (u,v) unchanged
 end
 
@@ -46,15 +46,13 @@ ismean=gui.retr('ismean');
 nframes=size(resultslist,2);
 refsize=size(u);
 
-%triangular (Bartlett) weights for offsets -h..h: w(d) = (h+1) - |d|
-offs=-h:h;
-wts=(h+1)-abs(offs);
+[offs,wts]=plot.temporal_weights(h);
 
 stack_u=nan([refsize numel(offs)]);
 stack_v=stack_u;
 stack_w=stack_u;
 idx=0;
-for f=frame-h:frame+h
+for f=frame+offs
 	idx=idx+1;
 	if f==frame
 		uf=u; vf=v; wf=w; %current frame: use the spatially-processed field passed in

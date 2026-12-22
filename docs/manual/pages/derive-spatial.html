@@ -217,7 +217,7 @@
       <tr><th>Mode</th><th>Effect</th></tr>
       <tr><td>None</td><td>No smoothing (default).</td></tr>
       <tr><td>2D</td><td>Spatial smoothing within each frame. Controlled by <span class="ui">Smoothing parameter</span> (default 0.2; larger = smoother, typical range 0.1–1).</td></tr>
-      <tr><td>time (moving average)</td><td>A moving average across neighbouring frames. <span class="ui">Temporal window (± frames)</span> sets how many frames on each side to include, combined with more weight given to closer frames.</td></tr>
+      <tr><td>time (moving average)</td><td>A moving average across neighbouring frames. <span class="ui">Temporal window (± frames)</span> sets how many frames on each side to include, combined with more weight given to closer frames. Values below 1 (e.g. 0.1 or 0.5) give weaker smoothing: at 1, each adjacent frame contributes 25&nbsp;%, at 0.5 20&nbsp;%, at 0.1 8&nbsp;%, at 0 nothing.</td></tr>
       <tr><td>2D + time</td><td>Both, spatial smoothing first, then temporal.</td></tr>
     </table>
     <div class="tip">

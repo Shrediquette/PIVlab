@@ -201,6 +201,23 @@ testCase.verifyLessThan(std(v1b(:),'omitnan'), std(v1(:),'omitnan'));
 testCase.verifyNotEqual(v2, v0);
 testCase.verifyNotEqual(v2b, v2);
 testCase.verifyNotEqual(v3, v2);
+% TemporalWindow below 1: less weight for the adjacent frames, 0 = no temporal smoothing
+[~, w0] = pivlab.derive(res, "vorticity", Smoothing="temporal", TemporalWindow=0);
+[~, w01] = pivlab.derive(res, "vorticity", Smoothing="temporal", TemporalWindow=0.1);
+[~, w05] = pivlab.derive(res, "vorticity", Smoothing="temporal", TemporalWindow=0.5);
+helper_verify_near(testCase, double(w0), double(v0), 'AbsTol', 1e-6);
+change01 = mean(abs(w01(:) - v0(:)), 'omitnan');
+change05 = mean(abs(w05(:) - v0(:)), 'omitnan');
+change1 = mean(abs(v2b(:) - v0(:)), 'omitnan');
+testCase.verifyGreaterThan(change01, 0);
+testCase.verifyGreaterThan(change05, change01);
+testCase.verifyGreaterThan(change1, change05);
+[offs, wts] = plot.temporal_weights(0.5);
+testCase.verifyEqual(offs, [-1 0 1]);
+testCase.verifyEqual(wts / sum(wts), [0.2 0.6 0.2], 'AbsTol', 1e-12);
+[offs, wts] = plot.temporal_weights(2);
+testCase.verifyEqual(offs, -2:2);
+testCase.verifyEqual(wts, [1 2 3 2 1]);
 % the smoothed field is used by display and temporal; "none" switches it off again
 testCase.verifyNotEmpty(o1.px.u_smoothed);
 [o0, ~] = pivlab.derive(o1, "vorticity", Smoothing="none");
