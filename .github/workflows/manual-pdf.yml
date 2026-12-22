@@ -1,0 +1,81 @@
+# Builds the PIVlab manual (docs/manual on main = what www.pivlab.de/manual shows) as one PDF
+# and attaches it to the latest stable release as PIVlab_Manual.pdf. Fixed download link:
+#   https://github.com/Shrediquette/PIVlab/releases/latest/download/PIVlab_Manual.pdf
+#
+# Runs when the manual on main changes, when a stable release is published (so the new release
+# gets the PDF too), and by hand (Actions tab -> Manual PDF -> Run workflow).
+# Pull requests only build the PDF as a downloadable artifact, nothing is uploaded to a release.
+# Scripts: .github/manual-pdf/
+
+name: Manual PDF
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - "docs/manual/**"
+      - "docs/assets/images/pivlab_logo.png"
+      - ".github/manual-pdf/**"
+      - ".github/workflows/manual-pdf.yml"
+  pull_request:
+    paths:
+      - "docs/manual/**"
+      - ".github/manual-pdf/**"
+      - ".github/workflows/manual-pdf.yml"
+  release:
+    types: [published]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: manual-pdf-${{ github.event_name == 'pull_request' && github.ref || 'main' }}
+  cancel-in-progress: true
+
+jobs:
+  build:
+    # beta releases (pre-releases) are built from the stereo branch, the website manual from main
+    if: github.event_name != 'release' || !github.event.release.prerelease
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          # a pull request builds its own version, everything else the manual that is live on main
+          ref: ${{ github.event_name == 'pull_request' && github.sha || 'main' }}
+
+      - name: Fonts
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq fonts-roboto fonts-dejavu-core
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Python packages and browser
+        run: |
+          pip install --quiet "playwright>=1.45" beautifulsoup4 pypdf
+          if ! command -v google-chrome >/dev/null; then python -m playwright install --with-deps chromium; fi
+
+      - name: Build PDF
+        run: python .github/manual-pdf/render.py docs/manual out/PIVlab_Manual.pdf
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: PIVlab_Manual
+          path: out/PIVlab_Manual.pdf
+          retention-days: 14
+
+      - name: Attach to release
+        if: github.event_name != 'pull_request'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          if [ "${{ github.event_name }}" = "release" ]; then
+            TAG="${{ github.event.release.tag_name }}"
+          else
+            TAG=$(gh api "repos/${{ github.repository }}/releases/latest" -q .tag_name)
+          fi
+          echo "Uploading PIVlab_Manual.pdf to release $TAG"
+          gh release upload "$TAG" out/PIVlab_Manual.pdf --clobber -R "${{ github.repository }}"
