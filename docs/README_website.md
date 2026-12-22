@@ -75,6 +75,12 @@ Only do this when the user asks. Commands for PowerShell, run in the repository 
 8. **Make stereo level with main again** (otherwise GitHub says "stereo is N commits behind main"): `git merge-tree --write-tree HEAD origin/main` must give a tree with **0 file changes** compared to HEAD; then `git merge --no-edit origin/main` (message ends with the Co-Authored-By line) and `git push origin stereo`. If the test merge would change files: stop and ask.
 9. **Clean up:** `git worktree remove ..\PIVlab_website`, `git branch -d <tmp-branch>`. Report what went live, the commit IDs, and that the user's uncommitted files are untouched.
 
+## Manual as PDF
+
+The workflow `.github/workflows/manual-pdf.yml` (on `main`, scripts in `.github/manual-pdf/`) prints `docs/manual` into one PDF and attaches it as `PIVlab_Manual.pdf` to the latest stable release, so this link always works: https://github.com/Shrediquette/PIVlab/releases/latest/download/PIVlab_Manual.pdf
+
+Nothing to edit: it runs by itself whenever `docs/manual` changes on `main` and when a stable release is published (or by hand: Actions -> Manual PDF -> Run workflow). Chapters come in the order of `nav.js`. Anything with the attribute `data-web-only` is left out of the PDF (e.g. the PDF link on the manual home page). Print layout: `.github/manual-pdf/print.css`.
+
 ## Search engines
 
 Every page should have a `description` in its front matter (shown by Google, read by AI assistants); top-level pages (home, downloads, ...) are found in the site search through `description` and `keywords` only. `sitemap.xml`, `robots.txt`, `llms.txt` and the search index (`assets/js/site-search.js`) are generated automatically.
