@@ -54,6 +54,7 @@ uimenu(m8,'Label','Calibrate using current or external image   (Ctrl+Shift+Z)','
 m9 = uimenu(MainWindow,'Label','Plot');
 uimenu(m9,'Label','Spatial: Derive parameters / modify data   (Ctrl+Shift+D)','Callback',@plot.derivs_Callback,'Tag','menu_derivespatial');
 uimenu(m9,'Label','Temporal: Derive parameters   (Ctrl+Shift+R)','Callback',@plot.temporal_derivs_Callback,'Tag','menu_derivetemporal');
+uimenu(m9,'Label','Turbulence statistics (STDEV, TKE, Reynolds stress)','Callback',@plot.turbulence_Callback,'Tag','menu_turbulence');
 uimenu(m9,'Label','Modify plot appearance   (Ctrl+Shift+M)','Callback',@plot.modif_plot_Callback,'Tag','menu_plotappearance');
 uimenu(m9,'Label','Streamlines','Callback',@plot.streamlines_Callback);
 uimenu(m9,'Label','Markers / distance / angle   (Ctrl+Shift+T)','Callback',@extract.dist_angle_Callback,'Tag','menu_markers');

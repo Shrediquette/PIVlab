@@ -34,41 +34,25 @@ end
 interp_missing=get(handles.interpol_missing,'value');
 ismean=gui.retr('ismean');
 
-% base field per frame (filtered or raw, never the possibly-stale {10/11}); averaged frames do not participate
+% velocities per frame (validated or raw, never the possibly-stale {10/11}); averaged frames do not participate
+stereo_mode=isequal(gui.retr('stereomode'),1); %stereo-PIV: w gets the same moving average (row 17, stereo.w_of_frame)
 U=cell(1,nframes);
 V=cell(1,nframes);
+W=cell(1,nframes);
 use=false(1,nframes);
 for f=1:nframes
-	if numel(resultslist{1,f})==0
+	if numel(ismean)>=f && ismean(f)==1
 		continue
 	end
-	if ~isempty(ismean) && numel(ismean)>=f && ismean(f)==1
-		continue %averaged/STDEV/TKE frames do not participate
-	end
-	[U{f},V{f}]=base_field(resultslist,f);
+	[U{f},V{f},W{f}]=plot.velocities_before_smoothing(resultslist,f,interp_missing,stereo_mode);
 	use(f)=~isempty(U{f});
-end
-W={}; %stereo-PIV: w gets the same moving average (row 17, stereo.w_of_frame)
-stereo_mode=isequal(gui.retr('stereomode'),1);
-if stereo_mode
-	W=cell(1,nframes);
-	for f=find(use)
-		W{f}=stereo.w_of_frame(f,false,resultslist);
-	end
 end
 if do_2d
 	%2D smoothing of every frame (the slow part): done here instead of in plot.temporal_smooth_core
 	%to show the progress. Same calculation as in plot.temporal_smooth_core.
 	last_draw=tic;
 	for f=find(use)
-		w=[];
-		if stereo_mode
-			w=W{f};
-		end
-		[U{f},V{f},w]=plot.smooth_spatial(U{f},V{f},S,interp_missing,w);
-		if stereo_mode
-			W{f}=w;
-		end
+		[U{f},V{f},W{f}]=plot.smooth_spatial(U{f},V{f},S,interp_missing,W{f});
 		%progress every 0.25 s (a redraw for every frame would make the smoothing slower), with a full
 		%drawnow: the drawnow limitrate in gui.update_progress can skip updates
 		if toc(last_draw)>0.25
@@ -91,21 +75,4 @@ for f=1:nframes
 end
 gui.put('resultslist',resultslist);
 
-end
-
-% ------------------------------------------------------------------------------------------
-
-function [u,v]=base_field(resultslist,f)
-%Filtered (or raw) velocity field for frame f, never the smoothed {10/11}.
-u=[]; v=[];
-if numel(resultslist{1,f})==0
-	return
-end
-if size(resultslist,1)>6 && numel(resultslist{7,f})>0
-	u=resultslist{7,f};
-	v=resultslist{8,f};
-else
-	u=resultslist{3,f};
-	v=resultslist{4,f};
-end
 end

@@ -134,6 +134,9 @@ for i = 1:n
         p.uncertainty(:,:,i) = rl{15,c};
     end
 end
+if size(rl,1) >= 18 && ~all(cellfun(@isempty, rl(18,cols)))   % turbulence statistics (pivlab.turbulence)
+    p.covariances = rl(18,cols);
+end
 if has_smoothed
     p.u_smoothed = p.u; p.v_smoothed = p.v;
     for i = 1:n

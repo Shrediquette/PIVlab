@@ -46,7 +46,7 @@ maxx_idx = min(W, floor(maxx - 1));
 if extrapolate_border
 	fill = NaN;
 else
-	fill = mean(in(:)); % of all layers, as plot.rescale_map_core
+	fill = mean(in(:),'omitnan'); % of all layers, as plot.rescale_map_core
 end
 if size(in, 3) > 1
 	in(:, :, 2:end) = [];

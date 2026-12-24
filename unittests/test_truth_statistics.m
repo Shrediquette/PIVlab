@@ -1,8 +1,9 @@
 function tests = test_truth_statistics
 %TEST_TRUTH_STATISTICS Temporal statistics (pivlab.temporal, "Plot -> Temporal derivatives") against
 %   values computed by hand from a known time series, for all axis settings and calibrations:
-%   mean, sum, standard deviation and TKE of u, v and w, their units and signs, derived quantities of
-%   statistics frames, the 25 % rule for invalid vectors, phase averages. No PIVlab window.
+%   mean and sum of u, v and w, their units and signs, derived quantities of statistics frames, the
+%   25 % rule for invalid vectors, phase averages. No PIVlab window.
+%   Standard deviation, TKE, Reynolds stresses: test_truth_turbulence.
 %   Run with: run_pivlab_tests('test_truth_statistics')
 tests = functiontests(localfunctions);
 end
@@ -74,51 +75,8 @@ for k = 1:numel(C)
 end
 end
 
-function test_std_and_tke(testCase)
-D = testCase.TestData;
-x = double(D.Res.px.x);
-one = ones(size(x));
-C = helper_truth_cases();
-for k = 1:numel(C)
-    c = C(k);
-    r = helper_truth_calibrate(D.Res, c);
-    fv = c.calxy / c.t;
-    % standard deviation: positive, in velocity units, independent of the axis directions
-    s = pivlab.temporal(r, "std");
-    helper_truth_verify(testCase, s.u, std(D.a) * fv * one, 1e-9, [c.name ': std u']);
-    helper_truth_verify(testCase, s.v, std(D.b) * fv * one, 1e-9, [c.name ': std v']);
-    helper_truth_verify(testCase, s.w, std(D.c) * fv * one, 1e-9, [c.name ': std w']);
-    [~, q] = pivlab.derive(s, "u");
-    helper_truth_verify(testCase, q, std(D.a) * fv * one, 1e-9, [c.name ': derive u of the std frame']);
-    [~, q] = pivlab.derive(s, "w");
-    helper_truth_verify(testCase, q, std(D.c) * fv * one, 1e-9, [c.name ': derive w of the std frame']);
-    % TKE = 0.5 * variance, in velocity units squared, never negative
-    t = pivlab.temporal(r, "tke");
-    helper_truth_verify(testCase, t.u, 0.5 * var(D.a) * fv^2 * one, 1e-9, [c.name ': TKE u']);
-    helper_truth_verify(testCase, t.v, 0.5 * var(D.b) * fv^2 * one, 1e-9, [c.name ': TKE v']);
-    helper_truth_verify(testCase, t.w, 0.5 * var(D.c) * fv^2 * one, 1e-9, [c.name ': TKE w']);
-    [~, q] = pivlab.derive(t, "magnitude");
-    total = 0.5 * (var(D.a) + var(D.b) + var(D.c)) * fv^2;
-    helper_truth_verify(testCase, q, total * one, 1e-9, [c.name ': total TKE (magnitude of the TKE frame)']);
-end
-end
-
-function test_units_of_statistics(testCase)
-% the unit text of a TKE frame is the velocity unit squared, std and mean keep the velocity unit
-D = testCase.TestData;
-C = helper_truth_cases('short');
-for k = 1:numel(C)
-    c = C(k);
-    r = helper_truth_calibrate(D.Res, c);
-    s = pivlab.temporal(r, "std");
-    testCase.verifyEqual(s.units, c.units, [c.name ': units of the std frame']);
-    t = pivlab.temporal(r, "tke");
-    testCase.verifyEqual(t.units, "(" + c.units + ")^2", [c.name ': units of the TKE frame']);
-end
-end
-
 function test_invalid_vectors_25_percent_rule(testCase)
-% a vector with less than 25 % valid measurements is NaN in mean, std and TKE;
+% a vector with less than 25 % valid measurements is NaN in the mean;
 % more than 50 % interpolated: typevector 2 (interpolated) in the statistics frame
 D = testCase.TestData;
 r = D.Res;
@@ -128,14 +86,12 @@ tv(9, 3, 1:5) = 2;     % 3 of 8 valid -> kept, but marked interpolated
 tv(12, 12, 1:3) = 2;   % 5 of 8 valid -> kept, valid
 tv(2, 2, :) = 0;       % masked in all frames
 r.typevector = tv;
-for op = ["mean", "std", "tke"]
-    m = pivlab.temporal(r, op);
-    testCase.verifyTrue(isnan(m.u(5, 7)) && isnan(m.v(5, 7)) && isnan(m.w(5, 7)), op + ": vector with 25 % valid measurements is NaN");
-    testCase.verifyFalse(isnan(m.u(9, 3)), op + ": vector with 37.5 % valid measurements is kept");
-    testCase.verifyEqual(m.typevector(9, 3), 2, op + ": more than 50 % interpolated -> interpolated");
-    testCase.verifyEqual(m.typevector(12, 12), 1, op + ": 62.5 % valid -> valid");
-    testCase.verifyEqual(m.typevector(2, 2), 0, op + ": masked in all frames -> masked");
-end
+m = pivlab.temporal(r, "mean");
+testCase.verifyTrue(isnan(m.u(5, 7)) && isnan(m.v(5, 7)) && isnan(m.w(5, 7)), "mean: vector with 25 % valid measurements is NaN");
+testCase.verifyFalse(isnan(m.u(9, 3)), "mean: vector with 37.5 % valid measurements is kept");
+testCase.verifyEqual(m.typevector(9, 3), 2, "mean: more than 50 % interpolated -> interpolated");
+testCase.verifyEqual(m.typevector(12, 12), 1, "mean: 62.5 % valid -> valid");
+testCase.verifyEqual(m.typevector(2, 2), 0, "mean: masked in all frames -> masked");
 s = pivlab.temporal(r, "sum");
 testCase.verifyFalse(isnan(s.u(5, 7)), 'sum: no 25 % rule');
 end
@@ -156,7 +112,5 @@ for k = 1:numel(C)
         helper_truth_verify(testCase, m.u(:, :, p), E.u + c.sx * mean(D.a(sel{p})) * E.fv, 1e-12, sprintf('%s: phase %d mean u', c.name, p));
         helper_truth_verify(testCase, m.v(:, :, p), E.v - c.sy * mean(D.b(sel{p})) * E.fv, 1e-12, sprintf('%s: phase %d mean v', c.name, p));
     end
-    s = pivlab.temporal(r, "std", Frames=sel);
-    helper_truth_verify(testCase, s.u(:, :, 2), std(D.a(sel{2})) * E.fv * ones(size(x)), 1e-9, [c.name ': phase 2 std u']);
 end
 end

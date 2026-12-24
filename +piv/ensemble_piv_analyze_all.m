@@ -13,6 +13,9 @@ end
 gui.put('cancel',0);
 ok=gui.checksettings;
 if ok==1
+	plot.remove_result_frames %frames with temporal statistics belong to the old results
+	gui.put('ismean',[]);
+	gui.put('derived',[]);
 	filepath=gui.retr('filepath');
 	framenum=gui.retr('framenum');
 	framepart=gui.retr('framepart');
@@ -20,19 +23,6 @@ if ok==1
 	resultslist=cell(0); %clear old results
 	gui.toolsavailable(0,'Ensemble analysis of all frames...');
 	set (handles.cancelbutt, 'enable', 'on');
-	ismean=gui.retr('ismean');
-
-	for i=size(ismean,1):-1:1 %remove averaged results
-		if ismean(i,1)==1
-			filepath(i*2,:)=[];
-			filename(i*2,:)=[];
-			filepath(i*2-1,:)=[];
-			filename(i*2-1,:)=[];
-		end
-	end
-	gui.put('filepath',filepath);
-	gui.put('filename',filename);
-	gui.put('ismean',[]);
 	gui.sliderrange(1)
 	%% get all parameters for preprocessing
 	clahe=get(handles.clahe_enable,'value');

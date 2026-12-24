@@ -1,7 +1,7 @@
 function sync_mean_frames
 %SYNC_MEAN_FRAMES Give the other camera the same mean frames as the camera that is shown (stereo-PIV).
 %   stereo.sync_mean_frames
-% Temporal operations (mean, sum, stdev, TKE, phase mean) append "frames" to the file list of the GUI;
+% Temporal operations (mean, sum, phase mean, turbulence statistics) append "frames" to the file list of the GUI;
 % in stereo mode the file lists are per camera (stereo.camera_data_keys). After a temporal operation, or
 % after a mean frame was removed, this makes the file list of the other camera match: its real image
 % pairs, then one entry pair per mean frame, which shows the image of the same position as the camera

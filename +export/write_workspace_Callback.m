@@ -14,7 +14,7 @@ if isempty(derived)
 elseif size(derived,1)<= 10|| size(derived,2) < nrframes
 	derived{11,nrframes}=[]; %make sure derived has cells for all params
 end
-unit=export.unit_texts(calu, calxy, gui.retr('displacement_only'), []);
+unit=gui.unit_texts;
 stereo_mode=isequal(gui.retr('stereomode'),1);
 
 [data, w_data]=export.result_cells(resultslist, 1:nrframes);
@@ -40,6 +40,13 @@ if size(resultslist,1)>=15
 		data.uncertainty_map{i,1}=resultslist{15,i}*abs(calu);
 	end
 end
+has_turbulence=~isempty(plot.turbulence_frames);
+if has_turbulence %tke, reynolds_uv, ...
+	turbulence=export.turbulence_cells(1:nrframes, unit.velocity);
+	for name=fieldnames(turbulence).'
+		data.(name{1})=turbulence.(name{1});
+	end
+end
 data.calxy=calxy;
 data.calu=calu;
 data.calv=calv;
@@ -59,6 +66,9 @@ disp(' ')
 disp('u_original and v_original are the unmodified velocities from the cross-correlation.')
 disp('u_filtered and v_filtered is the above incl. your data validation selection.')
 disp('u_smoothed and v_smoothed is the above incl. your smoothing selection.')
+if has_turbulence
+	disp(export.turbulence_explanation(unit.velocity))
+end
 if stereo_mode
 	disp(['Stereo-PIV: w_original, w_filtered, w_smoothed and w_component are the out-of-plane component (positive ' stereo.w_direction(gui.retr('stereo_calib'),calibrate.w_factor(calu,calv)) ').'])
 end

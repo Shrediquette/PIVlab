@@ -59,9 +59,12 @@ if file_selection_ok
 		update_interval=max(1,floor(num_frames/20));
 		for i=startfr:endfr
 			if size(resultslist,2)>=i && numel(resultslist{1,i})>0 %frame i has a result
-				[returned_data, returned_header]=extract.plot_data_area(i,refresh_data);
-				valid_count=valid_count+1;
-				data_rows{valid_count}=returned_data;
+				[data, header]=extract.plot_data_area(i,refresh_data);
+				if ~isempty(data) %else: the frame has no such data
+					valid_count=valid_count+1;
+					data_rows{valid_count}=data;
+					returned_header=header;
+				end
 			end
 			cnt=cnt+1;
 			if mod(cnt,update_interval)==0 || cnt==num_frames

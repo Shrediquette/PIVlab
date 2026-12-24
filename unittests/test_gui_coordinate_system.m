@@ -92,58 +92,6 @@ for k = 1:size(cases, 1)
 end
 end
 
-function test_tke_and_stdev_units(testCase)
-% (runs last: loads other images) two image pairs with opposite displacements, u and -u: per vector,
-% TKE = 0.5*var([u -u]) = u^2 and STDEV = sqrt(2)*|u|, in the user's units, for every axis setting
-h = gui.gethand;
-F = testCase.TestData.F;
-helper_gui_load_images({F.files{1}; F.files{2}; F.files{2}; F.files{1}}, 1);
-helper_gui_analyze();
-set(h.selectedFramesMean, 'String', '1:2');
-plot.temporal_operation_Callback([], [], 3);   % TKE: frame 3
-plot.temporal_operation_Callback([], [], 2);   % STDEV: frame 4
-filename = gui.retr('filename');
-testCase.assertTrue(strncmp(filename{5}, 'TKE of frames', 13) && strncmp(filename{7}, 'STDEV of frames', 15), 'statistics frames missing');
-set(h.export_vort, 'Value', 0);
-set(h.add_header, 'Value', 0);
-set(h.addfileinfo, 'Value', 0);
-set(h.delimiter, 'Value', 1);
-cases = [1 2; 2 2; 2 1; 1 1];
-for k = 1:size(cases, 1)
-    gui.put('pointscali', [0 0; 500 0]);
-    set(h.realdist, 'String', '100');
-    set(h.time_inp, 'String', '2');
-    set(h.x_axis_direction, 'Value', cases(k, 1));
-    set(h.y_axis_direction, 'Value', cases(k, 2));
-    calibrate.apply_cali_Callback([], [], []);
-    E = helper_coordinate_expected(F, cases(k, 1), cases(k, 2), 0.002);
-    data = cell(1, 4);
-    for frame = 1:4
-        f = sprintf('stat_%d_%d.txt', k, frame);
-        export.file_save(frame, f, testCase.TestData.Dir, 1);
-        data{frame} = readmatrix(fullfile(testCase.TestData.Dir, f));
-    end
-    % reference: statistics of the exported velocities of frames 1 and 2 (in the user's units)
-    U12 = [data{1}(:, 3) data{2}(:, 3)];
-    V12 = [data{1}(:, 4) data{2}(:, 4)];
-    ok = all(isfinite(U12), 2) & isfinite(data{3}(:, 3)) & isfinite(data{4}(:, 3));
-    scale = max(abs(U12(:)))^2;
-    testCase.verifyEqual(data{3}(ok, 3), 0.5 * var(U12(ok, :), 0, 2), 'AbsTol', 1e-5 * scale, [E.name ': TKE u in (m/s)^2']);
-    testCase.verifyEqual(data{3}(ok, 4), 0.5 * var(V12(ok, :), 0, 2), 'AbsTol', 1e-5 * scale, [E.name ': TKE v in (m/s)^2']);
-    testCase.verifyEqual(data{4}(ok, 3), std(U12(ok, :), 0, 2), 'AbsTol', 1e-5 * sqrt(scale), [E.name ': STDEV u']);
-    testCase.verifyEqual(data{4}(ok, 4), std(V12(ok, :), 0, 2), 'AbsTol', 1e-5 * sqrt(scale), [E.name ': STDEV v']);
-    % total TKE (magnitude of the TKE frame): sum of the components
-    plot.derivative_calc(3, 3, 1);
-    derived = gui.retr('derived');
-    tke = derived{2, 3};
-    rl = gui.retr('resultslist');
-    expected = rl{3, 3} * gui.retr('calu')^2 + rl{4, 3} * gui.retr('calv')^2;
-    valid = isfinite(expected);
-    testCase.verifyEqual(double(tke(valid)), double(expected(valid)), 'AbsTol', 1e-6 * scale, [E.name ': total TKE']);
-    testCase.verifyGreaterThanOrEqual(min(tke(:)), 0, [E.name ': total TKE is never negative']);
-end
-end
-
 %% ------------------------------------------------------------------ local functions
 
 function check_exports(testCase, E, tag)

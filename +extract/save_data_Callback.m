@@ -18,7 +18,12 @@ for i=startfr:endfr
 	if size(resultslist,2)>=currentframe && numel(resultslist{1,currentframe})>0
 		delete(findobj('tag', 'derivplotwindow'));
 		caller.Tag=i;
+		caller.show_message=startfr==endfr; %all frames: frames without such data are skipped
+		gui.put('c',[]);
 		extract.plot_data_Callback(caller) %make sure that data was calculated
+		if isempty(gui.retr('c')) %nothing to extract in this frame
+			continue
+		end
 		%close figure...
 		%delete(findobj('tag', 'derivplotwindow'));
 		extractwhat=get(handles.extraction_choice,'Value');

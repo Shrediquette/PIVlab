@@ -1,7 +1,8 @@
-function c = helper_stereo_synthetic_case(folder, n_pairs, static_pattern, layout)
+function c = helper_stereo_synthetic_case(folder, n_pairs, static_pattern, layout, offsets)
 %HELPER_STEREO_SYNTHETIC_CASE Small synthetic stereo-PIV recording with known displacement (for the unit tests).
 %   c = helper_stereo_synthetic_case(folder, n_pairs, static_pattern)
 %   c = helper_stereo_synthetic_case(folder, n_pairs, static_pattern, layout)
+%   c = helper_stereo_synthetic_case(folder, n_pairs, static_pattern, layout, offsets)
 % Two pinhole cameras at about +-35 deg with lens distortion, 1024 x 1024 px, about 0.1 mm/px; a vortex
 % with an out-of-plane jet; light sheet 1 mm in front of the board and tilted by 1 deg. static_pattern = 1
 % adds bright static structures (reflections). layout: 'side' (default, cameras left and right),
@@ -10,8 +11,13 @@ function c = helper_stereo_synthetic_case(folder, n_pairs, static_pattern, layou
 % (cam1_0001_A.tif, ...) and the board images (board_cam1.tif, board_cam2.tif) to folder.
 % c.files{k} image files of camera k, c.boards{k} board image, c.lens{k} cameraParameters (truth),
 % c.board board definition, c.cams, c.sheet_pose, c.X, c.Y, c.U, c.V, c.W ground truth (sheet coordinates, mm).
+% offsets: n_pairs x 3, uniform displacement [mm] in x, y, z of the sheet that is added to the flow of
+% each pair (velocity fluctuations, default 0). c.U, c.V, c.W are the flow without them.
 if nargin < 4
     layout = 'side';
+end
+if nargin < 5
+    offsets = zeros(n_pairs, 3);
 end
 if ~isfolder(folder)
     mkdir(folder);
@@ -74,7 +80,8 @@ for k = 1:2
         TangentialDistortion=intr.TangentialDistortion, ImageSize=sz);
 end
 for n = 1:n_pairs
-    out = simulate.particle_images(Cameras=cams, Region=box, X=X, Y=Y, U=U, V=V, W=W, Particles=n_particles, ...
+    out = simulate.particle_images(Cameras=cams, Region=box, X=X, Y=Y, U=U + offsets(n, 1), ...
+        V=V + offsets(n, 2), W=W + offsets(n, 3), Particles=n_particles, ...
         SheetThickness=1.5, SheetPose=sheet_pose, Diameter=3, DiameterVariation=0.5, Noise=0.001, Seed=n);
     for k = 1:2
         fa = fullfile(folder, sprintf('cam%d_%04d_A.tif', k, n));

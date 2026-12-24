@@ -301,5 +301,8 @@ default.tools.sim3d_ncalib = 15;
 default.tools.selectedFramesMean = '1:end';
 default.tools.append_replace = 1;
 default.tools.frames_per_period = 0;
+% Turbulence statistics
+default.tools.selectedFramesTurbulence = '1:end';
+default.tools.turbulence_reference = '';   % empty: local mean velocity
 
 end

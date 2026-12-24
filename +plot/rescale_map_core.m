@@ -19,7 +19,7 @@ out=zeros(imsize(1),imsize(2));
 if extrapolate_border
     out(:,:)=NaN; %Rand wird inpainted
 else
-    out(:,:)=mean(in(:)); %Rand wird auf Mittelwert gesetzt
+    out(:,:)=mean(in(:),'omitnan'); %Rand wird auf Mittelwert gesetzt
 end
 step=x(1,2)-x(1,1);
 minx=(min(min(x))-step/2);

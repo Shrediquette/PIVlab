@@ -55,8 +55,8 @@ end
 enable(findobj(handles.uipanel_offsets, 'Type', 'uicontrol'), ~isempty(gui.retr('pointscali')));
 
 %% Derive parameters
-enable(handles.mapscale_min, get(handles.autoscaler, 'Value') == 0);
-enable(handles.mapscale_max, get(handles.autoscaler, 'Value') == 0);
+enable([handles.mapscale_min handles.mapscale_max handles.mapscale_min2 handles.mapscale_max2], get(handles.autoscaler, 'Value') == 0);
+plot.show_colour_limits(handles) % the turbulence statistics panel shows the same settings
 smooth_mode = get(handles.smooth_mode, 'Value');
 show(handles.temporal_window, smooth_mode == 3 || smooth_mode == 4);
 show(handles.text_temporal_window, smooth_mode == 3 || smooth_mode == 4);
@@ -211,8 +211,8 @@ if ~isequal(get(handles.hist_select, 'String'), hist_items)
 end
 % Extraction panels: the w component in the lists only in stereo mode. The lists are filled when a panel
 % is opened (extract.update_choice_lists); here only a filled list that does not fit the mode is refreshed.
-line_items = get(handles.extraction_choice, 'String');
-if iscell(line_items) && startsWith(line_items{end}, 'w component') ~= stereo_mode
+line_ids = getappdata(handles.extraction_choice, 'ids');
+if ~isempty(line_ids) && any(line_ids == 14) ~= stereo_mode
     extract.update_choice_lists(handles);
 end
 % stereo-PIV always undistorts when lens parameters exist (stereo.camera_lens): the switch only changes the display

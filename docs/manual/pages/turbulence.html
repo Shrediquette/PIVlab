@@ -1,0 +1,74 @@
+<!doctype html>
+<html lang="en" data-theme="light">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Turbulence statistics · PIVlab Manual</title>
+  <meta name="description" content="How to calculate standard deviation, turbulent kinetic energy (TKE), Reynolds shear stress and turbulence intensity in PIVlab.">
+  <link rel="stylesheet" href="../assets/css/style.css">
+</head>
+<body>
+  <article id="doc">
+    <h1 id="top">Turbulence statistics</h1>
+    <p class="lead">Standard deviation, turbulent kinetic energy, Reynolds shear stress and turbulence
+    intensity: how much the velocity <strong>fluctuates around its mean</strong> at every point.</p>
+    <p>Open via <span class="ui">Plot → Turbulence statistics (STDEV, TKE, Reynolds stress)</span>
+    (Advanced mode).</p>
+
+    <figure class="inline-panel">
+      <img src="../assets/img/turbulence/panel.png" alt="PIVlab Turbulence statistics panel">
+      <figcaption>The <strong>Turbulence statistics</strong> panel.</figcaption>
+    </figure>
+
+    <h2 id="calculate">Calculating and showing</h2>
+    <ol class="steps">
+      <li>Finish the <a href="validation-velocity.html">validation</a> first.</li>
+      <li>Enter the <span class="ui">Frames to process</span>, e.g. <code>1:end</code>. Mean frames are
+      never included.</li>
+      <li>Click <span class="ui">Calculate</span>. PIVlab appends <strong>one frame</strong> with all
+      statistics.</li>
+      <li>Choose the parameter in <span class="ui">Show</span>. The colors show the parameter, the
+      vectors the mean velocity.</li>
+    </ol>
+    <p>For a periodic flow, enter one row per phase, e.g. <code>[1:10:end;2:10:end]</code>. Each row gives
+    one frame with the statistics of this phase.</p>
+    <p>The parameters are also available in the <a href="export.html">exports</a> (with
+    <span class="ui">Include derivatives</span>) and in the extractions along a
+    <a href="extract-polyline.html">poly-line</a> or from an <a href="extract-area.html">area</a>.</p>
+    <div class="v3">
+      <strong>PIVlab 3.14</strong>
+      Only standard deviation and TKE, as separate buttons in
+      <a href="derive-temporal.html">Temporal: Derive parameters</a>. Reynolds shear stress and turbulence
+      intensity are not available.
+    </div>
+
+    <h2 id="definitions">Definitions</h2>
+    <p><em>u′</em> = <em>u</em> − mean(<em>u</em>) is the fluctuation in one frame, an overbar the mean over
+    all frames.</p>
+    <table class="ref">
+      <tr><th>Parameter</th><th>2D</th><th>Stereo-PIV</th></tr>
+      <tr><td>TKE</td><td>½ (<span style="text-decoration:overline"><em>u′</em>²</span> + <span style="text-decoration:overline"><em>v′</em>²</span>)</td>
+          <td>½ (<span style="text-decoration:overline"><em>u′</em>²</span> + <span style="text-decoration:overline"><em>v′</em>²</span> + <span style="text-decoration:overline"><em>w′</em>²</span>)</td></tr>
+      <tr><td>Turbulence intensity</td><td>√(½ (<span style="text-decoration:overline"><em>u′</em>²</span> + <span style="text-decoration:overline"><em>v′</em>²</span>)) / <em>U</em><sub>ref</sub></td>
+          <td>√(⅓ (<span style="text-decoration:overline"><em>u′</em>²</span> + <span style="text-decoration:overline"><em>v′</em>²</span> + <span style="text-decoration:overline"><em>w′</em>²</span>)) / <em>U</em><sub>ref</sub></td></tr>
+      <tr><td>Reynolds shear stress</td><td><span style="text-decoration:overline"><em>u′v′</em></span></td>
+          <td><span style="text-decoration:overline"><em>u′v′</em></span>, <span style="text-decoration:overline"><em>u′w′</em></span>, <span style="text-decoration:overline"><em>v′w′</em></span></td></tr>
+      <tr><td>STDEV</td><td>√<span style="text-decoration:overline"><em>u′</em>²</span>, √<span style="text-decoration:overline"><em>v′</em>²</span></td>
+          <td>also √<span style="text-decoration:overline"><em>w′</em>²</span></td></tr>
+    </table>
+    <ul>
+      <li>The Reynolds shear stress is shown without the minus sign and without the density. For the stress
+      in Pa, multiply by −<em>ρ</em>.</li>
+      <li>In 2D, TKE contains only the two measured components.</li>
+      <li><em>U</em><sub>ref</sub> is the <span class="ui">Reference velocity</span>, e.g. the free stream
+      velocity. If the field is empty, the local mean velocity is used.</li>
+      <li>Vectors with less than 25 % valid measurements get no value and no color.</li>
+      <li>If <a href="derive-spatial.html#smoothing">data smoothing</a> was applied, the smoothed velocities are used.</li>
+    </ul>
+  </article>
+
+  <script src="../assets/js/nav.js"></script>
+  <script src="../assets/js/search-index.js"></script>
+  <script src="../assets/js/app.js"></script>
+</body>
+</html>

@@ -3,7 +3,7 @@ function w = w_of_frame(frame, smoothed, resultslist)
 %   w = stereo.w_of_frame(frame)            W of the frame [px per image pair, like u and v]
 %   w = stereo.w_of_frame(frame, true)      the smoothed W if data smoothing made one, else W
 %   w = stereo.w_of_frame(frame, smoothed, resultslist)   for a result list that is not in the GUI yet
-% W is row 16 of the result list (stereo.update_result, mean frames: plot.temporal_operation_Callback),
+% W is row 16 of the result list (stereo.update_result, mean frames: plot.temporal_operation),
 % the smoothed W row 17 (plot.derivative_calc), like the smoothed u, v in rows 10 and 11.
 % W is positive away from the cameras. Returns [] outside stereo mode or if the frame has no W.
 w = [];

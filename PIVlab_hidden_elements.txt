@@ -13,6 +13,7 @@ multip29
 multip30
 multip31
 multip32
+multip33
 
 # ── Menu items for hidden panels ────────────────────────────
 menu_partgen
@@ -21,6 +22,7 @@ menu_stereovalidation
 menu_camcalib
 menu_corrmatrices
 menu_stereopiv
+menu_turbulence
 
 # ── multip01  Load images ───────────────────────────────────
 stereo_import
@@ -93,8 +95,6 @@ extrapolate_border
 
 # ── multip22  Derive temporal parameters ────────────────────
 summaker
-stdmaker
-tkemaker
 text_osc
 frames_per_period
 phase_meanmaker

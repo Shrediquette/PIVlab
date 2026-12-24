@@ -12,6 +12,9 @@ function [res, map] = derive(res, quantity, opts)
 %               "correlation" (correlation coefficient)
 %               "uncertainty" (needs pivlab.analyze(..., Uncertainty=true))
 %               "w"           (stereo-PIV, pivlab.stereo: out-of-plane component)
+%               Only for results of pivlab.turbulence (see there):
+%               "tke", "turbulence_intensity", "reynolds_uv", "reynolds_uw", "reynolds_vw",
+%               "stdev_u", "stdev_v", "stdev_w"
 %   Units follow res.units (call pivlab.toMetric first for SI units).
 %   Vorticity is dv/dx - du/dy, w is positive along z (x, y, z right-handed, see pivlab.toMetric).
 %   Stereo-PIV: "magnitude" is the 3D magnitude sqrt(u^2 + v^2 + w^2), and the smoothing smooths w too
@@ -20,7 +23,7 @@ function [res, map] = derive(res, quantity, opts)
 %   Name=value options
 %   Smoothing          "none" (default) | "spatial" | "temporal" | "spatiotemporal"
 %                      smooth the velocity field before computing the quantity. The smoothed
-%                      field is also used by pivlab.display and pivlab.temporal.
+%                      field is also used by pivlab.display, pivlab.temporal and pivlab.turbulence.
 %   SmoothingStrength  spatial smoothing parameter (smoothn, default 0.3)
 %   TemporalWindow     temporal smoothing: number of neighbouring frames on each side. Values
 %                      below 1 (e.g. 0.1 or 0.5) reduce the weight of the adjacent frames,
@@ -28,6 +31,8 @@ function [res, map] = derive(res, quantity, opts)
 %   Subtract           [u v] velocity subtracted for magnitude, u, v, direction and LIC
 %                      (e.g. the mean flow, in the units of res)
 %   LICSize            LIC: size of the longer side of the LIC image in pixels (default 1000)
+%   ReferenceVelocity  "turbulence_intensity": reference velocity in the units of res (default: the
+%                      magnitude of the local mean velocity)
 %   Settings           settings struct (uses s.derive)
 %
 %   Example
@@ -43,18 +48,26 @@ arguments
     opts.TemporalWindow = []
     opts.Subtract (1,:) double = [0 0]
     opts.LICSize (1,1) double = 1000
+    opts.ReferenceVelocity double {mustBeScalarOrEmpty} = []
     opts.Settings struct = struct()
 end
 res = take_user_edits(res);   % values changed by hand in res.u / res.v are used
 names = ["vorticity","magnitude","u","v","divergence","qcriterion","shear","strain","lic","direction","correlation","uncertainty","w"];
+turbulence = plot.turbulence_quantities(true);
 q = lower(quantity);
+k = find(string({turbulence.name}) == q, 1);
+if ~isempty(k)
+    [res, map] = turbulence_maps(res, q, turbulence(k).id, opts.ReferenceVelocity);
+    return
+end
 d = find(names == q, 1) + 1;   % PIVlab's "Display parameter" index (2...13)
 if isempty(d)
-    error('pivlab:derive:quantity','Unknown quantity "%s". Use one of: %s.', quantity, strjoin(names, ', '));
+    error('pivlab:derive:quantity','Unknown quantity "%s". Use one of: %s.', quantity, ...
+        strjoin([names string({turbulence.name})], ', '));
 end
 subtract = opts.Subtract;
 lic_size = opts.LICSize;
-opts = rmfield(opts, {'Subtract','LICSize'});
+opts = rmfield(opts, {'Subtract','LICSize','ReferenceVelocity'});
 [g, s] = resolve_options('derive', opts);
 smoothing = lower(string(g.Smoothing));
 if ~ismember(smoothing, ["none","spatial","temporal","spatiotemporal"])
@@ -83,14 +96,8 @@ for i = 1:n
     if has_w
         w = p.w(:,:,i);
     end
-    if interp && (any(isnan(u(:))) || any(isnan(v(:))))
-        u(isnan(v)) = NaN; v(isnan(u)) = NaN;
-        if has_w
-            w(isnan(u)) = NaN;
-            w = misc.inpaint_nans(w,4);
-        end
-        u = misc.inpaint_nans(u,4);
-        v = misc.inpaint_nans(v,4);
+    if interp
+        [u, v, w] = plot.fill_missing(u, v, w);
     end
     U{i} = u; V{i} = v;
     if has_w
@@ -141,7 +148,6 @@ res.px = p;
 cal = res.calibration;
 copt.subtr_u = subtract(1);
 copt.subtr_v = subtract(2);
-copt.statistic = result_statistic(res); % standard deviation and TKE have their own units
 map = [];
 for i = 1:n
     copt.correlation_map = res.correlation_map(:,:,i);
@@ -167,4 +173,32 @@ end
 res.derived.(q) = map;
 res.settings.derive = g;
 res = refresh_units(res);
+end
+
+function [res, map] = turbulence_maps(res, q, id, reference)
+% quantities of pivlab.turbulence, from the covariances of each frame (NaN for frames without them)
+p = res.px;
+n = size(p.u, 3);
+map = nan([size(p.x) n]);
+found = false;
+for i = 1:n
+    if ~isfield(p, 'covariances') || isempty(p.covariances{i})
+        continue
+    end
+    mean_velocity = struct('u', p.u_raw(:,:,i), 'v', p.v_raw(:,:,i), 'w', []);
+    if isfield(p, 'w')
+        mean_velocity.w = p.w_raw(:,:,i);
+    end
+    m = plot.turbulence_map(p.covariances{i}, mean_velocity, id, res.calibration, reference);
+    if isempty(m)
+        error('pivlab:derive:notAvailable','%s exists only for stereo-PIV results (pivlab.stereo).', q);
+    end
+    map(:,:,i) = m;
+    found = true;
+end
+if ~found
+    error('pivlab:derive:notAvailable', ...
+        '%s is a statistic of several frames: use t = pivlab.turbulence(res), then pivlab.derive(t, "%s").', q, q);
+end
+res.derived.(q) = map;
 end

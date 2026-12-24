@@ -275,7 +275,7 @@ function c = controls()
 h = gui.gethand;
 panels = {'multip02', 'multip25', 'multip03', 'multip04', 'multip06', 'multip07', 'multip08', 'multip09', ...
     'multip12', 'multip13', 'multip14', 'multip16', 'multip17', 'multip18', 'multip22', 'multip23', ...
-    'multip26', 'multip27', 'multip28', 'multip29', 'multip30', 'multip32'};
+    'multip26', 'multip27', 'multip28', 'multip29', 'multip30', 'multip32', 'multip33'};
 c = gobjects(0);
 for p = 1:numel(panels)
     if ~isfield(h, panels{p}) || ~strcmp(get(h.(panels{p}), 'Visible'), 'on')
@@ -305,7 +305,7 @@ function press_button(r)
 h = gui.gethand;
 panels = {'multip01', 'multip02', 'multip25', 'multip03', 'multip04', 'multip05', 'multip06', 'multip07', ...
     'multip08', 'multip12', 'multip13', 'multip14', 'multip17', 'multip18', 'multip22', ...
-    'multip23', 'multip26', 'multip27', 'multip29', 'multip30', 'multip32'};
+    'multip23', 'multip26', 'multip27', 'multip29', 'multip30', 'multip32', 'multip33'};
 b = gobjects(0);
 for p = 1:numel(panels)
     if ~strcmp(get(h.(panels{p}), 'Visible'), 'on')
@@ -469,7 +469,7 @@ switch what
             import.remove_images_from_list([], []);
         end
     case 'temporal_mean'
-        % mean, sum, stdev or TKE button of the temporal panel
+        % mean or sum button of the temporal panel
         plot.temporal_derivs_Callback([], []);
         k = findobj(h.multip22, 'Style', 'pushbutton');
         b = gobjects(0);

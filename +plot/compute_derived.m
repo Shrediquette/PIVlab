@@ -10,9 +10,6 @@ function out = compute_derived(x, y, u, v, deriv, cal, opts)
 %   cal         struct with calxy, calu, calv, x_axis_direction, y_axis_direction
 %   opts        struct with optional fields
 %                 subtr_u, subtr_v  velocity subtracted for magnitude/u/v/LIC/direction (calibrated units)
-%                 statistic         '' (default) or 'mean', 'sum', 'std', 'tke' for frames of temporal
-%                                   statistics (calibrate.statistic_factors; magnitude of a TKE frame is
-%                                   the sum of the components)
 %                 correlation_map   needed for deriv 12
 %                 uncertainty       uncertainty map in px/frame, needed for deriv 13
 %                 lic               function handle @(vx,vy) computing the LIC image (deriv 10)
@@ -21,15 +18,15 @@ function out = compute_derived(x, y, u, v, deriv, cal, opts)
 %
 %   out  the derived map (same size as u), or [] if not available.
 %   Used by plot.derivative_calc (GUI) and pivlab.derive.
+%   Numbers from 15 on are turbulence statistics of several frames: plot.turbulence_map.
 if nargin < 7
     opts = struct();
 end
 subtr_u = get_opt(opts,'subtr_u',0);
 subtr_v = get_opt(opts,'subtr_v',0);
 calxy = cal.calxy;
-%factors to the user's units: velocities (w positive along z = x cross y), or standard deviation / TKE
-f = calibrate.statistic_factors(cal.calu, cal.calv, get_opt(opts,'statistic',''));
-calu = f.u; calv = f.v; calw = f.w;
+calu = cal.calu; calv = cal.calv;
+calw = calibrate.w_factor(calu, calv); %w is positive along z = x cross y
 
 %Derivatives are computed in the user's coordinate system (x, y, z right-handed, z = x cross y).
 if cal.x_axis_direction==1
@@ -55,12 +52,7 @@ switch deriv
         out=curlz;
     case 3 %magnitude
         w = get_opt(opts,'w',[]); %stereo-PIV: 3D magnitude
-        if strcmpi(get_opt(opts,'statistic',''),'tke') % total TKE is to be calculated, just a simple sum of x and y
-            out=(u*calu)+(v*calv);
-            if ~isempty(w)
-                out=out+w*calw;
-            end
-        elseif ~isempty(w)
+        if ~isempty(w)
             out=sqrt((u*calu-subtr_u).^2+(v*calv-subtr_v).^2+(w*calw).^2);
         else
             out=sqrt((u*calu-subtr_u).^2+(v*calv-subtr_v).^2);

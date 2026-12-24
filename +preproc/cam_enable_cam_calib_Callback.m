@@ -54,18 +54,7 @@ if ~stereo_mode && ~isempty (cameraParams) && ~isempty(cam_selected_target_image
     set(handles.maxintens, 'string', 1);
     roi.clear_roi_Callback
     gui.put('masks_in_frame',[]);
-    ismean=gui.retr('ismean');
-    for i=size(ismean,1):-1:1 %remove averaged results
-        if ismean(i,1)==1
-            filepath(i*2,:)=[];
-            filename(i*2,:)=[];
-
-            filepath(i*2-1,:)=[];
-            filename(i*2-1,:)=[];
-        end
-    end
-    gui.put('filepath',filepath);
-    gui.put('filename',filename);
+    plot.remove_result_frames
     gui.put('ismean',[]);
 end
 if handles.calib_usecalibration.Value == 1

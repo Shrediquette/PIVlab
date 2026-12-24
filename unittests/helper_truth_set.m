@@ -42,14 +42,14 @@ res.filtered = false;
 res.derived = struct();
 % user fields in the current units (as pivlab's refresh_units does)
 c = res.calibration;
-f = calibrate.statistic_factors(c.calu, c.calv, '');
-res.u = u * f.u;
-res.v = v * f.v;
-res.u_raw = u * f.u;
-res.v_raw = v * f.v;
+calw = calibrate.w_factor(c.calu, c.calv);
+res.u = u * c.calu;
+res.v = v * c.calv;
+res.u_raw = u * c.calu;
+res.v_raw = v * c.calv;
 if ~isempty(w)
-    res.w = w * f.w;
-    res.w_raw = w * f.w;
+    res.w = w * calw;
+    res.w_raw = w * calw;
 elseif isfield(res, 'w')
     res = rmfield(res, {'w', 'w_raw'});
 end

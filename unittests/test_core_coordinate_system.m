@@ -95,30 +95,6 @@ end
 testCase.verifyEqual(stereo.w_direction([]), 'away from the cameras', 'W of the reconstruction');
 end
 
-function test_statistic_factors(testCase)
-% temporal statistics: mean/sum like velocities, standard deviation |cal|, TKE cal^2 (never negative)
-for calu = [-0.5 0.5]
-    for calv = [-0.25 0.25]
-        f = calibrate.statistic_factors(calu, calv, 'mean');
-        testCase.verifyEqual([f.u f.v f.w], [calu calv calibrate.w_factor(calu, calv)]);
-        f = calibrate.statistic_factors(calu, calv, '');
-        testCase.verifyEqual([f.u f.v f.w], [calu calv calibrate.w_factor(calu, calv)]);
-        f = calibrate.statistic_factors(calu, calv, "std");
-        testCase.verifyEqual([f.u f.v f.w], abs([calu calv calu]));
-        f = calibrate.statistic_factors(calu, calv, "tke");
-        testCase.verifyEqual([f.u f.v f.w], [calu calv calu].^2);
-    end
-end
-% total TKE of a frame (magnitude): sum of the components in velocity units squared
-[x, y] = meshgrid(16:16:496, 16:16:496);
-tu = 2 + zeros(size(x)); tv = 3 + zeros(size(x)); tw = 5 + zeros(size(x));
-cal = calibrate.compute_calibration([0 0; 5000 0], 1000, 2, 2, 2, [], [], [512 512]);   % x left, y up
-opts.statistic = 'tke';
-opts.w = tw;
-total = plot.compute_derived(x, y, tu, tv, 3, cal, opts);
-helper_verify_near(testCase, total, (2 + 3 + 5) * cal.calu^2 + zeros(size(x)), 'RelTol', 1e-12);
-end
-
 %% ------------------------------------------------------------------ local functions
 
 function check_all_axis_settings(testCase, dt, px_per_m)

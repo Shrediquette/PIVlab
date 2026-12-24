@@ -1,7 +1,6 @@
-function units=unit_texts(calu, calxy, displacement_only, statistic)
-%Unit texts of the exported data: units.length (x, y), units.velocity (calibration of u, v),
-%units.value (u, v, w, magnitude: squared for TKE frames), units.time (derivatives).
-%statistic: second output of gui.frame_factors ('tke' squares the velocity unit), may be [].
+function units=unit_texts(calu, calxy, displacement_only)
+%Unit texts of the exported data: units.length (x, y), units.velocity (u, v, w, magnitude),
+%units.time (derivatives).
 if (calu==1 || calu==-1) && calxy==1 %not calibrated
 	units.length='px';
 	units.velocity='px/frame';
@@ -14,8 +13,4 @@ else
 	units.length='m';
 	units.velocity='m/s';
 	units.time='s';
-end
-units.value=units.velocity;
-if strcmp(statistic,'tke')
-	units.value=['(' units.velocity ')^2']; %TKE: velocity squared
 end

@@ -11,41 +11,9 @@ if size(resultslist,2)<currentframe || numel(resultslist{1,currentframe})==0
 	return
 end
 extractwhat=get(handles.extraction_choice_area,'Value');
-if extractwhat==9 || extractwhat==10 || extractwhat==11 || extractwhat==12
-	% option 9 = vector angle  → deriv 11 (extractwhat+2), derived{10}
-	% option 10 = correlation  → deriv 12 (extractwhat+2), derived{11}
-	% option 11 = uncertainty  → deriv 13 (extractwhat+2), derived{12}
-	% option 12 = w component (stereo-PIV) → deriv 14 (extractwhat+2), derived{13}
-	plot.derivative_calc(currentframe,extractwhat+2,0);
-else
-	plot.derivative_calc(currentframe,extractwhat+1,0);
-end
-derived=gui.retr('derived');
-maptoget=[];
-if extractwhat==9 || extractwhat==10 || extractwhat==11 || extractwhat==12
-	if size(derived,1)>=extractwhat+1 && size(derived,2)>=currentframe
-		maptoget=derived{extractwhat+1,currentframe};
-	end
-else
-	maptoget=derived{extractwhat,currentframe};
-end
-
-if extractwhat==12 && isempty(maptoget) %w component, not in stereo mode (any more)
-	gui.custom_msgbox('msg',getappdata(0,'hgui'),'No w component',...
-		'The w component exists only for stereo-PIV results.',...
-		'modal',{'OK'},'OK');
-	returned_data=[];
-	returned_header=[];
-	return
-end
-
-if extractwhat==11 && isempty(maptoget) %uncertainty has not been calculated
-	gui.custom_msgbox('msg',getappdata(0,'hgui'),'No uncertainty data',...
-		['No uncertainty map found for this frame. ' ...
-		'Re-analyze with ''Compute uncertainty'' enabled.'],...
-		'modal',{'OK'},'OK');
-	returned_data=[];
-	returned_header=[];
+id=extract.selected_id(handles.extraction_choice_area);
+maptoget=extract.derived_map(currentframe,id,refreshdisplay);
+if isempty(maptoget)
 	return
 end
 
@@ -81,7 +49,7 @@ else
 		%vector direction is a circular quantity: it must be interpolated via
 		%cos/sin, otherwise bilinear interpolation ramps straight through the
 		%+-180 deg branch cut and invents angles that exist nowhere in the data.
-		is_it_vector_direction = double(extractwhat==9);
+		is_it_vector_direction = double(id==11);
 		maptoget=plot.rescale_maps_nan(maptoget,is_it_vector_direction,currentframe);
 		if strcmp(extract_type,'extract_poly_area') || strcmp(extract_type,'extract_rectangle_area') || strcmp(extract_type,'extract_circle_area')
 			BW=extract.convert_roi_to_binary(xposition,yposition,extract_type,size(maptoget));

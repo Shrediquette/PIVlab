@@ -212,6 +212,9 @@ for i = 1:n
             rl{17,i} = p.w_smoothed(:,:,i);
         end
     end
+    if isfield(p, 'covariances') && ~isempty(p.covariances{i})   % turbulence statistics (pivlab.turbulence)
+        rl{18,i} = p.covariances{i};
+    end
 end
 end
 

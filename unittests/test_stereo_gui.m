@@ -1112,20 +1112,28 @@ verifyEqual(testCase, derived{13, 1}, W * calu, 'RelTol', 1e-12, 'w component');
 U = rl{7, 1} * gui.retr('calu');
 V = rl{8, 1} * gui.retr('calv');
 verifyEqual(testCase, derived{2, 1}, sqrt(U .^ 2 + V .^ 2 + (W * calu) .^ 2), 'RelTol', 1e-12, '3D magnitude');
-% temporal mean and TKE of W, mean frames for both cameras
+% temporal mean and turbulence statistics of W, mean frames for both cameras
 set(h.selectedFramesMean, 'String', '1:3');
 set(h.append_replace, 'Value', 1);
 plot.temporal_operation_Callback([], [], 1);
-plot.temporal_operation_Callback([], [], 3);
+set(h.selectedFramesTurbulence, 'String', '1:end');   % not the mean frame
+plot.turbulence_calculate_Callback([], [], []);
 rl = gui.retr('resultslist');
-verifyEqual(testCase, size(rl, 2), 5, 'mean and TKE frame not appended');
+verifyEqual(testCase, size(rl, 2), 5, 'mean and turbulence frame not appended');
 stack = cat(3, rl{16, 1:3});
 mean_w = mean(stack, 3, 'omitnan');
-tke_w = 0.5 * var(stack, 0, 3, 'omitnan');
+std_w = std(stack, 0, 3, 'omitnan');
 ok = isfinite(rl{16, 4});
 verifyTrue(testCase, any(ok(:)));
 verifyEqual(testCase, rl{16, 4}(ok), mean_w(ok), 'AbsTol', 1e-12, 'mean of W');
-verifyEqual(testCase, rl{16, 5}(ok), tke_w(ok), 'AbsTol', 1e-12, 'TKE part of W');
+verifyEqual(testCase, rl{16, 5}(ok), mean_w(ok), 'AbsTol', 1e-12, 'mean of W of the turbulence frame');
+items = get(h.turbulence_show, 'String');
+verifyEqual(testCase, numel(items), 9, 'stereo-PIV: also the quantities with w');
+set(h.turbulence_show, 'Value', 9); plot.turbulence_show_Callback([], [], []);
+verifyTrue(testCase, startsWith(items{9}, 'STDEV of w'));
+derived = gui.retr('derived');
+ok = ok & isfinite(derived{21, 5});
+verifyEqual(testCase, derived{21, 5}(ok), std_w(ok) * abs(gui.retr('calu')), 'RelTol', 1e-9, 'STDEV of w');
 state = gui.retr('stereo_cam_state');
 other = 3 - gui.retr('stereo_active_camera');
 verifyEqual(testCase, numel(gui.retr('filepath')), 10);

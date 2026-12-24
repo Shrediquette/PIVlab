@@ -2247,16 +2247,6 @@ item=[0 item(2)+item(4)+margin/4 parentitem(3) 2];
 gui.ui_button(handles.multip22, pos(parentitem,item,margin), 'Calculate sum', {@plot.temporal_operation_Callback, 0}, ...
     'Tag','summaker', 'TooltipString','Calculate sum of displacements and append an extra frame with the results');
 
-item=[0 item(2)+item(4)+margin/4 parentitem(3) 2];
-gui.ui_button(handles.multip22, pos(parentitem,item,margin), 'Calculate stdev', {@plot.temporal_operation_Callback, 2}, ...
-    'Tag','stdmaker', ...
-    'TooltipString','Calculate standard deviation of displacements and append an extra frame with the results');
-
-item=[0 item(2)+item(4)+margin/4 parentitem(3) 2];
-gui.ui_button(handles.multip22, pos(parentitem,item,margin), 'Calculate TKE', {@plot.temporal_operation_Callback, 3}, ...
-    'Tag','tkemaker', ...
-    'TooltipString','Calculate turbulent kinetic energy and append an extra frame with the results');
-
 item=[0 item(2)+item(4)+margin parentitem(3) 2];
 gui.ui_button(handles.multip22, pos(parentitem,item,margin), 'Remove current', @plot.remove_temporal_frame_Callback, ...
     'TooltipString','Remove the currently displayed frame');
@@ -2272,6 +2262,73 @@ gui.ui_button(handles.multip22, [item(1)+item(3) parentitem(4)-item(4)-margin-it
     'Tag','phase_meanmaker', ...
     'TooltipString','Calculate mean velocities for each oscillation phase and append extra frames with the results for one period');
 % <--
+
+%% multip33
+handles.multip33 = gui.ui_panel(MainWindow, mainpanel_pos, 'Turbulence statistics', ...
+    'Tag','multip33');
+parentitem=get(handles.multip33, 'Position');
+item=[0 0 0 0];
+
+item=[0 item(2)+item(4) parentitem(3) 1.5];
+gui.ui_text(handles.multip33, pos(parentitem,item,margin), 'Frames to process:');
+
+item=[0 item(2)+item(4) parentitem(3) 2];
+gui.ui_setting(handles.multip33, 'edit', pos(parentitem,item,margin), default.tools, 'selectedFramesTurbulence', ...
+    'TooltipString','Select which frames to include, e.g. "1,3,4,8:10". For periodic flows enter one row per phase: "[1:10:end;2:10:end;3:10:end]" -> one frame per row. Mean frames are never included.');
+
+item=[0 item(2)+item(4)+margin/2 parentitem(3) 2];
+gui.ui_button(handles.multip33, pos(parentitem,item,margin), 'Calculate', @plot.turbulence_calculate_Callback, ...
+    'Tag','turbulence_calculate', ...
+    'TooltipString','Calculate all turbulence statistics and append one extra frame with the results. Smoothed velocities are used if data smoothing was applied.');
+
+item=[0 item(2)+item(4)+margin/4 parentitem(3) 2];
+gui.ui_button(handles.multip33, pos(parentitem,item,margin), 'Remove current', @plot.remove_temporal_frame_Callback, ...
+    'TooltipString','Remove the currently displayed frame');
+
+item=[0 item(2)+item(4)+margin parentitem(3) 1];
+gui.ui_text(handles.multip33, pos(parentitem,item,margin), 'Show');
+
+item=[0 item(2)+item(4) parentitem(3) 2];
+gui.ui(handles.multip33, 'popupmenu', pos(parentitem,item,margin), ...
+    'String',{'Vectors only'}, 'Value',1, 'Tag','turbulence_show', ...
+    'Callback',@plot.turbulence_show_Callback, 'UserData','not_a_setting', ...
+    'TooltipString','Parameter shown as colour map. The vectors are the mean velocity.');
+
+item=[0 item(2)+item(4)+margin/2 parentitem(3)/3*2 1.5];
+gui.ui_text(handles.multip33, pos(parentitem,item,margin), 'Reference velocity', 'Tag','turbulence_reference_text');
+
+item=[parentitem(3)/3*2 item(2) parentitem(3)/3 1.5];
+gui.ui_setting(handles.multip33, 'edit', pos(parentitem,item,margin), default.tools, 'turbulence_reference', ...
+    'Callback',@plot.turbulence_reference_Callback, ...
+    'TooltipString','Velocity that the turbulence intensity refers to, e.g. the free stream velocity. Leave empty to use the local mean velocity.');
+
+item=[0 item(2)+item(4)+margin parentitem(3)/2 1];
+gui.ui_text(handles.multip33, pos(parentitem,item,margin), 'Colormap limits');
+
+%these three show the same settings as autoscaler, mapscale_min and mapscale_max in multip08
+item=[parentitem(3)/2 item(2) parentitem(3)/2 1.1];
+gui.ui(handles.multip33, 'checkbox', pos(parentitem,item,margin), ...
+    'String','autoscale', 'Value',default.display.autoscaler, 'Tag','autoscaler2', ...
+    'Callback',@plot.turbulence_limits_Callback, 'UserData','not_a_setting', ...
+    'TooltipString','Autoscale the color map, so that it is stretched to the min and max of each frame.');
+
+item=[0 item(2)+item(4) parentitem(3)/2 1];
+gui.ui_text(handles.multip33, pos(parentitem,item,margin), 'min:');
+
+item=[parentitem(3)/2 item(2) parentitem(3)/2 1];
+gui.ui_text(handles.multip33, pos(parentitem,item,margin), 'max:');
+
+item=[0 item(2)+item(4) parentitem(3)/2 1.5];
+gui.ui(handles.multip33, 'edit', pos(parentitem,item,margin), ...
+    'String',gui.setting_text(default.display.mapscale_min), 'Tag','mapscale_min2', 'Enable','off', ...
+    'Callback',@plot.turbulence_limits_Callback, 'UserData','not_a_setting', ...
+    'TooltipString','Minimum of the color map');
+
+item=[parentitem(3)/2 item(2) parentitem(3)/2 1.5];
+gui.ui(handles.multip33, 'edit', pos(parentitem,item,margin), ...
+    'String',gui.setting_text(default.display.mapscale_max), 'Tag','mapscale_max2', 'Enable','off', ...
+    'Callback',@plot.turbulence_limits_Callback, 'UserData','not_a_setting', ...
+    'TooltipString','Maximum of the color map');
 
 %% multip23
 handles.multip23 = gui.ui_panel(MainWindow, mainpanel_pos, 'Image based validation', ...

@@ -107,9 +107,9 @@ for k = 1:numel(C)
     % temporal statistics of w: the mean is the true w, the scatter is the PIV noise
     tm = pivlab.temporal(r, "mean");
     verify_rms(testCase, tm.w, E.w, ok, 0.03 * vmax, [name ': temporal mean of w']);
-    ts = pivlab.temporal(r, "std");
-    testCase.verifyLessThan(median(ts.w(ok), 'omitnan'), 0.03 * vmax, [name ': std of w (PIV noise only)']);
-    testCase.verifyGreaterThanOrEqual(min(ts.w(:)), 0, [name ': std of w is not negative']);
+    [~, sw] = pivlab.derive(pivlab.turbulence(r), "stdev_w");
+    testCase.verifyLessThan(median(sw(ok), 'omitnan'), 0.03 * vmax, [name ': std of w (PIV noise only)']);
+    testCase.verifyGreaterThanOrEqual(min(sw(:)), 0, [name ': std of w is not negative']);
 end
 end
 

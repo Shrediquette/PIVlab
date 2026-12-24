@@ -1,7 +1,6 @@
 function [S, W] = result_cells(resultslist, frames)
 %The vector data of the MAT file and workspace exports, one cell per frame of frames (column):
 %S: x, y, u/v/typevector original, filtered and smoothed (in this order), calibrated
-%   (velocity, or standard deviation / TKE of temporal statistics, gui.frame_factors).
 %W: stereo-PIV: w_original, w_filtered, w_smoothed (units like u); empty struct in 2D.
 %   w is computed from the validated results of both cameras: original = filtered.
 if size(resultslist,1)< 11
@@ -16,23 +15,24 @@ if stereo_mode
 else
 	W=struct();
 end
+calu=gui.retr('calu');calv=gui.retr('calv');
+calw=calibrate.w_factor(calu,calv);
 for i=1:numel(frames)
 	f=frames(i);
-	fac=gui.frame_factors(f);
 	[S.x{i},S.y{i}]=calibrate.xy (resultslist{1,f},resultslist{2,f});
-	S.u_original{i}=resultslist{3,f}*fac.u;
-	S.v_original{i}=resultslist{4,f}*fac.v;
+	S.u_original{i}=resultslist{3,f}*calu;
+	S.v_original{i}=resultslist{4,f}*calv;
 	S.typevector_original{i}=resultslist{5,f};
-	S.u_filtered{i}=resultslist{7,f}*fac.u;
-	S.v_filtered{i}=resultslist{8,f}*fac.v;
+	S.u_filtered{i}=resultslist{7,f}*calu;
+	S.v_filtered{i}=resultslist{8,f}*calv;
 	S.typevector_filtered{i}=resultslist{9,f};
-	S.u_smoothed{i}=resultslist{10,f}*fac.u;
-	S.v_smoothed{i}=resultslist{11,f}*fac.v;
+	S.u_smoothed{i}=resultslist{10,f}*calu;
+	S.v_smoothed{i}=resultslist{11,f}*calv;
 	if stereo_mode
-		W.w_original{i}=stereo.w_of_frame(f,false,resultslist)*fac.w;
+		W.w_original{i}=stereo.w_of_frame(f,false,resultslist)*calw;
 		W.w_filtered{i}=W.w_original{i};
 		if size(resultslist,1)>=17
-			W.w_smoothed{i}=resultslist{17,f}*fac.w;
+			W.w_smoothed{i}=resultslist{17,f}*calw;
 		end
 	end
 end

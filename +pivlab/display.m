@@ -9,7 +9,8 @@ function [fig, ax] = display(res, opts)
 %   Frame              frame (image pair) to show, default 1
 %   Overlay            "none" or a quantity of pivlab.derive ("vorticity", "magnitude", "u", "v",
 %                      "divergence", "qcriterion", "shear", "strain", "direction", "lic",
-%                      "correlation", "uncertainty"); stereo-PIV (pivlab.stereo): also "w" (out-of-plane
+%                      "correlation", "uncertainty"); results of pivlab.turbulence: also "tke",
+%                      "reynolds_uv", ...; stereo-PIV (pivlab.stereo): also "w" (out-of-plane
 %                      component) and "residual" (reconstruction residual in px: how well the 2D results of
 %                      both cameras fit one 3D velocity)
 %   Background         "image" (particle image, as in PIVlab), "preprocessed" (as used for the
@@ -323,17 +324,16 @@ rgb = presets{k,2};
 end
 
 function label = quantity_label(q, res)
-u = erase(erase(res.units, "("), ")^2"); % velocity unit (res.units of a TKE frame is squared)
-if u == "px/frame"
-    t = "frame"; v = "px/frame";
-elseif u == "m/frame"
-    t = "frame"; v = "m/frame";
-else
-    t = "s"; v = "m/s";
+turbulence = plot.turbulence_quantities(true, char(res.units));
+k = find(string({turbulence.name}) == q, 1);
+if ~isempty(k)
+    label = turbulence(k).label;
+    return
 end
-if isfield(res,'statistic') && res.statistic == "tke"
-    v = "(" + v + ")^2"; % TKE: velocity squared
-end
+cal = res.calibration;
+units = export.unit_texts(cal.calu, cal.calxy, cal.displacement_only);
+v = string(units.velocity);
+t = string(units.time);
 switch q
     case "vorticity",   label = "Vorticity in 1/" + t;
     case "magnitude",   label = "Magnitude in " + v;

@@ -118,11 +118,15 @@ set(h.smooth_mode,'Value',4); set(h.temporal_window,'String','3'); plot.smooth_m
 derive_all(3);
 S.derived_smooth2dt = gui.retr('derived'); S.rl_smooth2dt = gui.retr('resultslist');
 set(h.smooth_mode,'Value',1); plot.smooth_mode_Callback(h.smooth_mode);
-% temporal operations: mean, sum, stdev, tke (append)
-ops = [1 0 2 3];
+% temporal operations: mean, sum (append)
+ops = [1 0];
 for o = ops
     set(h.selectedFramesMean,'String','1:3'); set(h.append_replace,'Value',1);
     plot.temporal_operation_Callback([],[],o); drawnow;
+end
+if isfield(h,'selectedFramesTurbulence') % PIVlab versions before 2026-12-23 have no turbulence statistics panel
+    set(h.selectedFramesTurbulence,'String','1:3');
+    plot.turbulence_calculate_Callback([],[],[]); drawnow;
 end
 set(h.selectedFramesMean,'String','[1;2:3]'); set(h.append_replace,'Value',1);
 plot.temporal_operation_Callback([],[],1); drawnow;

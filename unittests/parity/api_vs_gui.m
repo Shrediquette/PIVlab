@@ -53,10 +53,15 @@ end
 for k = 1:3
     ok = check(sprintf('magnitude smoothed 2D+t pair %d',k), map(:,:,k), B.derived_smooth2dt{2,k}) && ok;
 end
-% temporal statistics (GUI: mean, sum, stdev, tke of frames 1:3 -> columns 4..7)
-ops = ["mean","sum","std","tke"];
-for o = 1:4
-    t = pivlab.temporal(res, ops(o));
+% temporal statistics (GUI: mean, sum, turbulence statistics of frames 1:3 -> columns 4..6)
+ops = ["mean","sum","turbulence"];
+for o = 1:3
+    if o < 3
+        t = pivlab.temporal(res, ops(o));
+    else
+        t = pivlab.turbulence(res);
+        ok = check('turbulence covariances', t.px.covariances{1}, B.temporal_rl{18,3+o}) && ok;
+    end
     ok = check(sprintf('temporal %s u', ops(o)), t.px.u, B.temporal_rl{3,3+o}) && ok;
     ok = check(sprintf('temporal %s v', ops(o)), t.px.v, B.temporal_rl{4,3+o}) && ok;
     ok = check(sprintf('temporal %s typevector', ops(o)), t.typevector, B.temporal_rl{5,3+o}) && ok;

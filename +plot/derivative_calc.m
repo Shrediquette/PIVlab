@@ -7,6 +7,15 @@ function derivative_calc (frame,deriv,update,use_smoothed)
 if nargin<4 || isempty(use_smoothed)
 	use_smoothed=false;
 end
+if plot.is_turbulence(deriv) %the covariances of the frame are enough
+	derived=gui.retr('derived');
+	derived{deriv-1,frame}=plot.turbulence_map_of_frame(frame,deriv);
+	gui.put('derived',derived);
+	if update==1
+		gui.put('displaywhat',deriv);
+	end
+	return
+end
 handles=gui.gethand;
 resultslist=gui.retr('resultslist');
 if size(resultslist,2)>=frame && numel(resultslist{1,frame})>0 %analysis exists
@@ -40,11 +49,9 @@ if size(resultslist,2)>=frame && numel(resultslist{1,frame})>0 %analysis exists
 	if size(resultslist,1)>6 && numel(resultslist{7,frame})>0 %filtered exists
 		u=resultslist{7,frame};
 		v=resultslist{8,frame};
-		typevector=resultslist{9,frame};
 	else
 		u=resultslist{3,frame};
 		v=resultslist{4,frame};
-		typevector=resultslist{5,frame};
 	end
 	if get(handles.interpol_missing,'value')==1
         if any(any(isnan(u))) || any(any(isnan(v)))
@@ -56,18 +63,7 @@ if size(resultslist,2)>=frame && numel(resultslist{1,frame})>0 %analysis exists
                 end
                 gui.put('alreadydisplayed',1);
             end
-            typevector_original=typevector;
-            u(isnan(v))=NaN;
-            v(isnan(u))=NaN;
-            if ~isempty(w)
-                w(isnan(u))=NaN;
-                w=misc.inpaint_nans(w,4); %only for the derived parameters, like u and v
-            end
-            typevector(isnan(u))=2;
-			typevector(typevector_original==0)=0;
-			u=misc.inpaint_nans(u,4); %only for the derived parameters: the vector data (resultslist rows 7-9) is not changed
-			v=misc.inpaint_nans(v,4);
-
+            [u,v,w]=plot.fill_missing(u,v,w); %only for the derived parameters: the vector data (resultslist rows 7-9) is not changed
 		end
 	else
 		if isempty(strfind(get(handles.apply_deriv_all,'string'), 'Please'))==1 && isempty(strfind(get(handles.ascii_all,'string'), 'Please'))==1 && isempty(strfind(get(handles.tecplot_all,'string'), 'Please'))==1 && isempty(strfind(get(handles.save_mat_all,'string'), 'Please'))==1%not in batch
@@ -116,7 +112,6 @@ if size(resultslist,2)>=frame && numel(resultslist{1,frame})>0 %analysis exists
 	cal.y_axis_direction=get(handles.y_axis_direction,'value'); %1= increase to bottom, 2= increase to top
 	copt.subtr_u=subtr_u;
 	copt.subtr_v=subtr_v;
-	[~, copt.statistic]=gui.frame_factors(frame); %temporal statistics: standard deviation and TKE have their own units
 	if deriv==10
 		copt.lic=@(vx,vy) plot.LIC(vx,vy,frame);
 	end

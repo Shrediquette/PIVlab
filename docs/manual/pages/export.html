@@ -82,7 +82,8 @@
     default it exports <strong>x, y, velocities, calibration, and vector type</strong>. Enable
     <span class="ui">Include derivatives</span> to also calculate and export
     <strong>vorticity, magnitude, divergence, Q criterion, shear, strain, vector angle, and
-    correlation coefficient</strong>. Then click <span class="ui">Export current frame</span> or
+    correlation coefficient</strong>. Frames with <a href="turbulence.html">turbulence statistics</a> also
+    export these. Then click <span class="ui">Export current frame</span> or
     <span class="ui">Export all frames</span>.</p>
     <figure class="inline-panel">
       <img src="../assets/img/export/panel-mat.png" alt="PIVlab Save as MATLAB file export panel">
@@ -115,7 +116,9 @@
     <code>u_smoothed</code>/<code>v_smoothed</code>, plus <code>vorticity</code>,
     <code>velocity_magnitude</code>, <code>divergence</code>, <code>q_criterion</code>,
     <code>shear_rate</code>, <code>strain_rate</code>, <code>vectorangle</code>,
-    <code>correlation_map</code>, <code>uncertainty_map</code> and the calibration factors. Each
+    <code>correlation_map</code>, <code>uncertainty_map</code>, the
+    <a href="turbulence.html">turbulence statistics</a> if they were calculated (<code>tke</code>,
+    <code>reynolds_uv</code>, …), and the calibration factors. Each
     variable is a cell array with one entry per frame. After running it, check the Command
     Window — PIVlab prints an explanation of every variable it just created.</p>
 

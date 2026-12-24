@@ -50,7 +50,9 @@ mean_u = mean(res.u, 3, 'omitnan');
 std_u  = std(res.u, 0, 3, 'omitnan');
 % pivlab.temporal gives a result that can be displayed, derived and saved like PIVlab does it:
 m = pivlab.temporal(res, "mean");
-s = pivlab.temporal(res, "std");
+% Turbulence statistics: standard deviation, TKE, Reynolds shear stress, turbulence intensity
+t = pivlab.turbulence(res);
+[t, uv] = pivlab.derive(t, "reynolds_uv");            % mean of u'v' in (m/s)^2
 
 %% 7) Derived quantities (for every image pair, or for the temporal statistics)
 [res, vorticity] = pivlab.derive(res, "vorticity");   % 1/s, H x W x pairs
@@ -60,7 +62,7 @@ s = pivlab.temporal(res, "std");
 %% 8) Figures like in the PIVlab GUI
 pivlab.display(res, Frame=1, Overlay="vorticity");
 pivlab.display(m, Overlay="magnitude", Colormap="jet", VectorColor="white", ReferenceVector="top right", ReferenceLength=0.5);
-pivlab.display(s, Overlay="magnitude", Vectors=false);
+pivlab.display(t, Overlay="tke");       % mean velocity vectors on the turbulent kinetic energy
 % save a figure:
 % exportgraphics(gca, 'mean_velocity.png', Resolution=300)
 

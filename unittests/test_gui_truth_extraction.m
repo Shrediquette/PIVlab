@@ -20,24 +20,7 @@ end
 function setupOnce(testCase)
 helper_setup_once(testCase);
 addpath(fullfile(testCase.TestData.Root, 'unittests', 'parity', 'mocks'), '-begin');   % uiputfile
-sz = [320 320];
-files = cell(4, 1);   % two image pairs (frames 1 and 2)
-rng(7);
-for k = 1:4
-    files{k} = fullfile(testCase.TestData.Dir, sprintf('noise_%d.tif', k));
-    imwrite(uint8(255 * rand(sz)), files{k});
-end
-helper_close_pivlab();
-helper_start_pivlab();
-h = gui.gethand;
-set(h.pass1_size, 'String', '32');   % 16 px vector grid, one pass
-piv.intarea_Callback(h.pass1_size, [], []);
-set(h.pass1_step, 'String', '16');
-piv.step_Callback(h.pass1_step, [], []);
-set(h.pass2_enable, 'Value', 0);
-piv.pass2_checkbox_Callback(h.pass2_enable, [], []);
-helper_gui_load_images(files, 1);
-helper_gui_analyze();
+sz = helper_gui_noise_session(testCase.TestData.Dir, 2);   % frames 1 and 2
 testCase.TestData.size = sz;
 end
 
@@ -72,7 +55,7 @@ C = helper_truth_cases();
 for k = 1:numel(C)
     c = C(k);
     label = c.name;
-    set_calibration(c, F.size);
+    helper_gui_calibration(c, F.size);
     set_polyline(P);
     for item = 1:13
         [val, distance, cx, cy] = extract_line(item);
@@ -135,7 +118,7 @@ F = branch_cut_flow(testCase.TestData.size);
 put_field(F);
 P = [60 160.5; 260 160.5];
 for c = helper_truth_cases('short')
-    set_calibration(c, F.size);
+    helper_gui_calibration(c, F.size);
     set_polyline(P);
     [val, distance] = extract_line(9);
     s = distance / c.calxy;
@@ -156,7 +139,7 @@ put_mask(mask_rect, x, y);
 P = [40 160.5; 280 160.5];
 margin = 40;
 for c = helper_truth_cases('short')
-    set_calibration(c, F.size);
+    helper_gui_calibration(c, F.size);
     set_polyline(P);
     for item = [1 3 9 10 12]
         [val, distance] = extract_line(item);
@@ -201,7 +184,7 @@ BW = poly2mask(rect(1) + [0 rect(3) rect(3) 0], rect(2) + [0 0 rect(4) rect(4)],
 C = helper_truth_cases();
 for k = 1:numel(C)
     c = C(k);
-    set_calibration(c, F.size);
+    helper_gui_calibration(c, F.size);
     gui.put('extract_type', 'extract_rectangle_area');
     gui.put('xposition', rect([1 3]));
     gui.put('yposition', rect([2 4]));
@@ -245,7 +228,7 @@ F = branch_cut_flow(testCase.TestData.size);
 put_field(F);
 rect = [110 110 100 100];
 for c = helper_truth_cases('short')
-    set_calibration(c, F.size);
+    helper_gui_calibration(c, F.size);
     gui.put('extract_type', 'extract_rectangle_area');
     gui.put('xposition', rect([1 3]));
     gui.put('yposition', rect([2 4]));
@@ -266,7 +249,7 @@ area_px = 0.5 * abs((P(2, 1) - P(1, 1)) * (P(3, 2) - P(1, 2)) - (P(3, 1) - P(1, 
 BW = poly2mask(P(:, 1), P(:, 2), F.size(1), F.size(2));
 [py, px] = find(BW);
 for c = helper_truth_cases('short')
-    set_calibration(c, F.size);
+    helper_gui_calibration(c, F.size);
     gui.put('extract_type', 'extract_poly_area');
     gui.put('xposition', P(:, 1));
     gui.put('yposition', P(:, 2));
@@ -285,7 +268,7 @@ F = helper_truth_flow('uniform', testCase.TestData.size);
 put_field(F);
 centre = [F.xc F.yc];
 for c = helper_truth_cases('short')
-    set_calibration(c, F.size);
+    helper_gui_calibration(c, F.size);
     for R = [16 40 80]
         gui.put('extract_type', 'extract_circle_area');
         gui.put('xposition', centre);
@@ -306,7 +289,7 @@ R = 80;
 step = ceil(double(x(1, 2) - x(1, 1)));
 radii = [linspace(step, R - step, round((R - step) / step)) R];
 for c = helper_truth_cases('short')
-    set_calibration(c, F.size);
+    helper_gui_calibration(c, F.size);
     gui.put('extract_type', 'extract_circle_series_area');
     gui.put('xposition', [F.xc F.yc]);
     gui.put('yposition', R);
@@ -333,7 +316,7 @@ rect = [100 90 120 100];
 mask_rect = [180 60 80 80];     % overlap: x 180..220, y 90..140 = 40 x 50 px
 put_mask(mask_rect, x, y);
 for c = helper_truth_cases('short')
-    set_calibration(c, F.size);
+    helper_gui_calibration(c, F.size);
     E = helper_truth_expected(T, c, x, y, F.size);
     gui.put('extract_type', 'extract_rectangle_area');
     gui.put('xposition', rect([1 3]));
@@ -356,7 +339,7 @@ put_field(F, offsets);
 h = gui.gethand;
 P = [70 250; 200 90; 260 150];
 for c = helper_truth_cases('short')
-    set_calibration(c, F.size);
+    helper_gui_calibration(c, F.size);
     set_polyline(P);
     set(h.extraction_choice, 'Value', 3);      % u
     set(h.extractLineAll, 'Value', 1);
@@ -397,7 +380,7 @@ offsets = [0 0; 0.5 -0.3];
 h = gui.gethand;
 rect = [100 90 120 100];
 for c = helper_truth_cases('short')
-    set_calibration(c, F.size);
+    helper_gui_calibration(c, F.size);
     gui.put('extract_type', 'extract_rectangle_area');
     gui.put('xposition', rect([1 3]));
     gui.put('yposition', rect([2 4]));
@@ -505,34 +488,6 @@ function m = uncertainty_truth(yq, y)
 % uncertainty in px per frame: 0.01 + 0.001 * row number of the vector grid (linear in y)
 step = y(2, 1) - y(1, 1);
 m = 0.01 + 0.001 * ((yq - y(1, 1)) / step + 1);
-end
-
-function set_calibration(c, sz)
-% the calibration controls of the PIVlab window, applied without dialogs
-h = gui.gethand;
-set(h.x_axis_direction, 'Value', c.xdir);
-set(h.y_axis_direction, 'Value', c.ydir);
-data = struct('pointscali', [], 'points_offsetx', [], 'points_offsety', [], 'size_of_the_image', sz);
-switch c.kind
-    case 'px'
-        set(h.realdist, 'String', '1');
-        set(h.time_inp, 'String', '1');
-    case 'ref'
-        data.pointscali = [0 0; c.ref(1) 0];
-        set(h.realdist, 'String', num2str(c.ref(2) * 1000, 12));
-        set(h.time_inp, 'String', num2str(c.dt * 1000, 12));
-    otherwise
-        data.pointscali = [0 0; c.px_per_m * 0.1 0];   % 100 mm
-        set(h.realdist, 'String', '100');
-        set(h.time_inp, 'String', num2str(c.dt * 1000, 12));
-end
-if ~isempty(c.origin)
-    data.points_offsetx = [c.origin 0];   % this pixel has x = 0 mm
-    data.points_offsety = [c.origin 0];   % and y = 0 mm
-end
-calibrate.apply_calibration_data(data);
-extract.update_choice_lists(h);   % extraction lists with the units (filled when the panel opens)
-gui.put('derived', []);
 end
 
 function set_polyline(P)

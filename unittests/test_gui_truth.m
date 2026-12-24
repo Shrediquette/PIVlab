@@ -13,24 +13,7 @@ end
 function setupOnce(testCase)
 helper_setup_once(testCase);
 addpath(fullfile(testCase.TestData.Root, 'unittests', 'parity', 'mocks'), '-begin');   % uiputfile
-sz = [320 320];
-files = cell(4, 1);   % two image pairs (frames 1 and 2)
-rng(7);
-for k = 1:4
-    files{k} = fullfile(testCase.TestData.Dir, sprintf('noise_%d.tif', k));
-    imwrite(uint8(255 * rand(sz)), files{k});
-end
-helper_close_pivlab();
-helper_start_pivlab();
-h = gui.gethand;
-set(h.pass1_size, 'String', '32');   % 16 px vector grid, one pass
-piv.intarea_Callback(h.pass1_size, [], []);
-set(h.pass1_step, 'String', '16');
-piv.step_Callback(h.pass1_step, [], []);
-set(h.pass2_enable, 'Value', 0);
-piv.pass2_checkbox_Callback(h.pass2_enable, [], []);
-helper_gui_load_images(files, 1);
-helper_gui_analyze();
+sz = helper_gui_noise_session(testCase.TestData.Dir, 2);   % frames 1 and 2
 testCase.TestData.size = sz;
 end
 
@@ -59,7 +42,7 @@ for name = {'linear', 'quadratic'}
     for k = 1:numel(C)
         c = C(k);
         label = [F.name ', ' c.name];
-        set_calibration(c, F.size);
+        helper_gui_calibration(c, F.size);
         helper_verify_near(testCase, gui.retr('calxy'), c.calxy, 'RelTol', 1e-12, [label ': calxy']);
         helper_verify_near(testCase, gui.retr('calu'), c.sx * c.calxy / c.t, 'RelTol', 1e-12, [label ': calu']);
         helper_verify_near(testCase, gui.retr('calv'), -c.sy * c.calxy / c.t, 'RelTol', 1e-12, [label ': calv']);
@@ -94,7 +77,7 @@ C = helper_truth_cases();
 for k = 1:numel(C)
     c = C(k);
     label = c.name;
-    set_calibration(c, F.size);
+    helper_gui_calibration(c, F.size);
     E = helper_truth_expected(T, c, x, y, F.size);
     g = max([abs(E.vorticity(:)); abs(E.divergence(:)); abs(E.strain(:)); abs(E.shear(:))]);
     % ASCII with all derivatives: x y u v type vorticity magnitude divergence Q shear strain direction corr unc
@@ -182,7 +165,7 @@ p2 = [250 70];      % diagonal line: up and to the right on the screen
 for k = 1:numel(C)
     c = C(k);
     label = c.name;
-    set_calibration(c, F.size);
+    helper_gui_calibration(c, F.size);
     E = helper_truth_expected(T, c, x, y, F.size);
     gui.put('extract_type', 'extract_poly');
     gui.put('xposition', [p1(1); p2(1)]);
@@ -222,7 +205,7 @@ vtheta = F.gamma / (2 * pi * R) * (1 - exp(-R^2 / F.rc^2));     % px per frame, 
 for k = 1:numel(C)
     c = C(k);
     label = c.name;
-    set_calibration(c, F.size);
+    helper_gui_calibration(c, F.size);
     fv = c.calxy / c.t;
     % tangent velocity on a circle: the dot product of velocity and direction of the circle does not
     % depend on the axis settings; the circle of PIVlab runs counter-clockwise on the screen
@@ -259,7 +242,7 @@ C = helper_truth_cases();
 for k = 1:numel(C)
     c = C(k);
     label = c.name;
-    set_calibration(c, F.size);
+    helper_gui_calibration(c, F.size);
     E = helper_truth_expected(T, c, x, y, F.size);
     gui.put('extract_type', 'extract_rectangle_area');
     gui.put('xposition', [50 120]);   % x, width (px)
@@ -277,7 +260,7 @@ R = 80;
 for k = 1:numel(C)
     c = C(k);
     label = c.name;
-    set_calibration(c, F.size);
+    helper_gui_calibration(c, F.size);
     gui.put('extract_type', 'extract_circle_area');
     gui.put('xposition', [F.xc F.yc]);
     gui.put('yposition', R);
@@ -300,7 +283,7 @@ C = helper_truth_cases();
 picks = [5 7; 12 4; 9 15];   % vectors (row, column), not at the border
 for k = 1:numel(C)
     c = C(k);
-    set_calibration(c, F.size);
+    helper_gui_calibration(c, F.size);
     E = helper_truth_expected(T, c, x, y, F.size);
     set(h.fileselector, 'Value', 1);
     gui.put('displaywhat', 2);   % vorticity
@@ -343,20 +326,17 @@ end
 end
 
 function test_statistics_readout(testCase)
-% statistics panel: mean, min, max and std of u and v of the displayed frame; TKE frames in velocity^2
+% statistics panel: mean, min, max and std of u and v of the displayed frame
 h = gui.gethand;
 F = helper_truth_flow('linear', testCase.TestData.size);
-du = 0.4;
-dv = -0.3;
-[x, y, T] = put_field(F, [0 0; du dv]);
+[x, y, T] = put_field(F);
 C = helper_truth_cases();
 for k = 1:numel(C)
     c = C(k);
-    put_field(F, [0 0; du dv]);
-    set_calibration(c, F.size);
+    helper_gui_calibration(c, F.size);
     E = helper_truth_expected(T, c, x, y, F.size);
     set(h.fileselector, 'Value', 1);
-    show_statistics(1);
+    show_statistics();
     label = c.name;
     verify_readout(testCase, readout_number(h.meanu), mean(E.u(:)), [label ': mean u'], false);
     verify_readout(testCase, readout_number(h.minu), min(E.u(:)), [label ': min u'], false);
@@ -365,26 +345,6 @@ for k = 1:numel(C)
     verify_readout(testCase, readout_number(h.meanv), mean(E.v(:)), [label ': mean v'], false);
     verify_readout(testCase, readout_number(h.stdv), std(E.v(:)), [label ': std v'], false);
     testCase.verifyTrue(endsWith(strtrim(get(h.meanu, 'String')), c.units), [label ': unit of the statistics']);
-    % TKE of frames 1 and 2: 0.5*var([u, u+du]) = du^2/4 per vector, in (velocity unit)^2
-    set(h.selectedFramesMean, 'String', '1:2');
-    set(h.append_replace, 'Value', 2);
-    plot.temporal_operation_Callback([], [], 3);
-    set(h.fileselector, 'Value', 3);
-    show_statistics(3);
-    fv = c.calxy / c.t;
-    verify_readout(testCase, readout_number(h.meanu), du^2 / 4 * fv^2, [label ': TKE frame, mean u'], false);
-    verify_readout(testCase, readout_number(h.meanv), dv^2 / 4 * fv^2, [label ': TKE frame, mean v'], false);
-    testCase.verifyTrue(endsWith(strtrim(get(h.meanu, 'String')), "(" + c.units + ")^2"), ...
-        sprintf('%s: unit of the TKE frame: "%s"', label, get(h.meanu, 'String')));
-    % ASCII export of the TKE frame: values and column unit in (velocity unit)^2
-    set(h.export_vort, 'Value', 0); set(h.add_header, 'Value', 1); set(h.addfileinfo, 'Value', 0);
-    set(h.delimiter, 'Value', 1);
-    file = sprintf('tke_%d.txt', k);
-    export.file_save(3, file, testCase.TestData.Dir, 1);
-    lines = readlines(fullfile(testCase.TestData.Dir, file));
-    testCase.verifyTrue(contains(lines(1), "u [(" + c.units + ")^2]"), sprintf('%s: ASCII header of the TKE frame "%s"', label, lines(1)));
-    A = readmatrix(fullfile(testCase.TestData.Dir, file), 'NumHeaderLines', 1);
-    helper_truth_verify(testCase, A(:, 3), du^2 / 4 * fv^2 + zeros(size(A, 1), 1), 1e-5, [label ': ASCII TKE u']);
 end
 end
 
@@ -401,13 +361,8 @@ testCase.verifyLessThanOrEqual(abs(shown - truth), tol, ...
     sprintf('%s: shown %.6g, truth %.6g', label, shown, truth));
 end
 
-function [x, y, T] = put_field(F, offsets)
+function [x, y, T] = put_field(F)
 % replace the PIV results of frames 1 and 2 by the analytic field (px per frame, v downward).
-% offsets [du1 dv1; du2 dv2] (px per frame, v downward) are added to frame 1 and 2 (default 0).
-% Statistics frames (temporal operations) after frame 2 are removed.
-if nargin < 2
-    offsets = zeros(2, 2);
-end
 rl = gui.retr('resultslist');
 rl = rl(:, 1:2);
 x = double(rl{1, 1});
@@ -416,8 +371,8 @@ T = helper_truth_field(F, x, y);
 for f = 1:2
     rl{1, f} = rl{1, 1};
     rl{2, f} = rl{2, 1};
-    rl{3, f} = T.u + offsets(f, 1);
-    rl{4, f} = T.v + offsets(f, 2);
+    rl{3, f} = T.u;
+    rl{4, f} = T.v;
     rl{5, f} = ones(size(x));
     for r = [6 7 8 9 10 11 13 14]
         rl{r, f} = [];
@@ -426,29 +381,16 @@ for f = 1:2
     rl{15, f} = uncertainty_truth(x);
 end
 gui.put('resultslist', rl);
-remove_statistics_frames();
 gui.put('derived', []);
 gui.put('subtr_u', 0);
 gui.put('subtr_v', 0);
 end
 
-function show_statistics(frame)
-% the statistics panel of a frame, as gui.sliderdisp fills it when the panel is visible
+function show_statistics()
+% the statistics panel of frame 1, as gui.sliderdisp fills it when the panel is visible
 rl = gui.retr('resultslist');
-[x, y, u, v, ~, w] = plot.get_desired_u_and_v(rl, 2 * frame - 1);
+[x, y, u, v, ~, w] = plot.get_desired_u_and_v(rl, 1);
 plot.update_Stats(x, y, u, v, w);
-end
-
-function remove_statistics_frames()
-% keep only the two analyzed image pairs (removes frames of earlier temporal statistics)
-for name = {'filepath', 'filename', 'framenum', 'framepart'}
-    value = gui.retr(name{1});
-    if size(value, 1) > 4
-        gui.put(name{1}, value(1:4, :));
-    end
-end
-gui.put('ismean', []);
-gui.sliderrange(1);
 end
 
 function value = readout_number(control)
@@ -468,34 +410,6 @@ end
 function m = uncertainty_truth(x)
 [rows, ~] = ndgrid(1:size(x, 1), 1:size(x, 2));
 m = 0.01 + 0.001 * rows;
-end
-
-function set_calibration(c, sz)
-% the calibration controls of the PIVlab window, applied without dialogs
-h = gui.gethand;
-set(h.x_axis_direction, 'Value', c.xdir);
-set(h.y_axis_direction, 'Value', c.ydir);
-data = struct('pointscali', [], 'points_offsetx', [], 'points_offsety', [], 'size_of_the_image', sz);
-switch c.kind
-    case 'px'
-        set(h.realdist, 'String', '1');
-        set(h.time_inp, 'String', '1');
-    case 'ref'
-        data.pointscali = [0 0; c.ref(1) 0];
-        set(h.realdist, 'String', num2str(c.ref(2) * 1000, 12));
-        set(h.time_inp, 'String', num2str(c.dt * 1000, 12));
-    otherwise
-        data.pointscali = [0 0; c.px_per_m * 0.1 0];   % 100 mm
-        set(h.realdist, 'String', '100');
-        set(h.time_inp, 'String', num2str(c.dt * 1000, 12));
-end
-if ~isempty(c.origin)
-    data.points_offsetx = [c.origin 0];   % this pixel has x = 0 mm
-    data.points_offsety = [c.origin 0];   % and y = 0 mm
-end
-calibrate.apply_calibration_data(data);
-extract.update_choice_lists(h);   % extraction lists with the units (filled when the panel opens)
-gui.put('derived', []);
 end
 
 function m = derived_map(d)

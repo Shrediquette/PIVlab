@@ -24,6 +24,8 @@ if ok==1
 	catch
 		gui.put('update_display',1)
 	end
+	plot.remove_result_frames %frames with temporal statistics belong to the old results
+	gui.put('ismean',[]);
 	filepath=gui.retr('filepath');
 	framenum=gui.retr('framenum');
 	filename=gui.retr('filename');
@@ -36,19 +38,6 @@ if ok==1
 	gui.toolsavailable(0,'Analyzing all frames...');
 	set (handles.cancelbutt, 'enable', 'on');
 
-	ismean=gui.retr('ismean');
-	for i=size(ismean,1):-1:1 %remove averaged results
-		if ismean(i,1)==1
-			filepath(i*2,:)=[];
-			filename(i*2,:)=[];
-
-			filepath(i*2-1,:)=[];
-			filename(i*2-1,:)=[];
-		end
-	end
-	gui.put('filepath',filepath);
-	gui.put('filename',filename);
-	gui.put('ismean',[]);
 	masks_in_frame=gui.retr('masks_in_frame');
 	if isempty(masks_in_frame)
 		%masks_in_frame=cell(floor(size(filepath,1)/2),1);

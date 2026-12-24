@@ -4,7 +4,7 @@
 durable source of truth — more reliable than session memory, which may be summarized or
 unavailable in a new session.
 
-The manual is **content-complete**: all 29 topics are written and live. The job now is
+The manual is **content-complete**: all 30 topics are written and live. The job now is
 **keeping it in step with the code**, so this file is organised around that.
 
 ---
@@ -13,7 +13,7 @@ The manual is **content-complete**: all 29 topics are written and live. The job 
 
 | | |
 |---|---|
-| Content state | **Complete** — 29/29 topics live, no `status: "soon"` entries remain in `nav.js` |
+| Content state | **Complete** — 30/30 topics live, no `status: "soon"` entries remain in `nav.js` |
 | **Verified against source as of** | **commit `3505f82` (2026-11-05, branch `stereo`)** |
 | Last full review | 2026-11-05 |
 
@@ -90,6 +90,7 @@ grep -oE '<kbd>[A-Z]</kbd>' docs/manual/pages/shortcuts.html | sort -u # what we
 | `generateUI.m:1820-1868` | `extract-area.html` |
 | `generateUI.m:1872-1920` | `streamlines.html` |
 | `generateUI.m:2008-2038` | `derive-temporal.html` |
+| `generateUI.m` multip33, `+plot/turbulence_*.m`, `+pivlab/turbulence.m` | `turbulence.html` |
 | `generateUI.m:2042-2123` | `validation-image.html` |
 | `generateUI.m` multip32, `+stereo/limit_test.m` | `validation-stereo.html` |
 | `generateUI.m:2125-2223+`, `+acquisition/` | `capture.html` |
@@ -288,6 +289,15 @@ Findings worth never re-deriving:
 ## 7. Changelog
 
 Newest first. **Add an entry whenever you change the manual**, and bump the watermark.
+
+### 2026-12-23 — new page: Turbulence statistics
+STDEV and TKE moved out of the temporal panel (`multip22`) into the new panel `multip33`, menu entry
+`menu_turbulence` (Advanced mode), together with Reynolds shear stress and turbulence intensity.
+New page `turbulence.html` (panel, definitions). No accuracy statements (user, 2026-12-23: the manual does not
+discuss accuracy anywhere else); the study is in `dev_notes/turbulence_statistics_plan.md`, section 9. Changed:
+`derive-temporal.html` (+ `.v3` box, new panel image), `derive-spatial.html`, `export.html`,
+`command-line.html` (`pivlab.turbulence`), `stereo-piv.html`, `analyze.html`,
+`nav.js`, `search-index.js`. Watermark not bumped: only these pages were checked.
 
 ### 2026-12-21 — OPTOcam is detected automatically
 User report: the OPTOcam wiki pages still told the reader to select a configuration that names the
@@ -837,7 +847,9 @@ All topics complete. Kept for the per-page verification detail, which feeds the 
 - **Deriving spatial parameters** — `derive-spatial.html`. 13-item parameter list + units, and the
   full `#equations` section (section 6).
 - **Deriving temporal parameters** — `derive-temporal.html`. The **live** version of the mean/sum
-  feature that is commented out in multip08; gained stdev/TKE.
+  feature that is commented out in multip08.
+- **Turbulence statistics** — `turbulence.html`. STDEV, TKE, Reynolds shear stress, turbulence intensity
+  (`multip33`, `+plot/turbulence_*.m`).
 - **Modifying plot appearance** — `plot-appearance.html`. The hub that both validation pages and
   masking reference for colours/transparency.
 - **Streamlines** — `streamlines.html`. Leads with the non-obvious "streamlines are global (all

@@ -22,4 +22,5 @@ if ~isempty(gui.retr('velrect')) || ~isempty(gui.retr('velrect_freehand'))
 	end
 end
 plot.update_derivchoice_list(handles)
+plot.update_turbulence_list(handles)
 end

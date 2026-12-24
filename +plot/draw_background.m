@@ -147,6 +147,7 @@ if ~isempty(map)
         currentimage = currentimage(grid.ri, grid.ci); % the full resolution map at the display pixel centres
     end
 
+    missing=isnan(currentimage); %no value: transparent (it would get the colour of the lowest value)
     %% Normalize the Imagerange to the desired range:
     currentimage(currentimage<minscale_adjusted)=minscale_adjusted;
     currentimage(currentimage>maxscale_adjusted)=maxscale_adjusted;
@@ -175,6 +176,9 @@ if ~isempty(map)
         end
     end
     alphamap=derivative_alpha.*alpha_pixel_map.*alpha_ROI_map;
+    if any(missing(:))
+        alphamap(missing)=0;
+    end
     alphamap(alphamap>1)=1;
     alphamap(alphamap<0)=0;
     %temporary workaround for bug in R2025 causing slow performance when not using alphadatamapping=scaled

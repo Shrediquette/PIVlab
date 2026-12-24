@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Deriving temporal parameters · PIVlab Manual</title>
-  <meta name="description" content="How to calculate mean, sum, standard deviation or turbulent kinetic energy across frames in PIVlab.">
+  <meta name="description" content="How to calculate the mean, sum or phase average across frames in PIVlab.">
   <link rel="stylesheet" href="../assets/css/style.css">
 </head>
 <body>
@@ -12,7 +12,8 @@
     <h1 id="top">Deriving temporal parameters</h1>
     <p class="lead">Where <a href="derive-spatial.html">spatial</a> derivation works within one
     frame, this combines data <strong>across frames</strong> — averaging a whole time-resolved
-    sequence into one representative result, or computing turbulence statistics.</p>
+    sequence into one representative result. Standard deviation, TKE and Reynolds stress:
+    <a href="turbulence.html">Turbulence statistics</a>.</p>
     <p>Open via <span class="ui">Plot → Temporal: Derive parameters</span>
     (<kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>R</kbd>).</p>
 
@@ -30,11 +31,16 @@
     results first.</p>
 
     <h2 id="operations">Available operations</h2>
-    <p><span class="ui">Calculate mean</span>, <span class="ui">sum</span>,
-    <span class="ui">stdev</span> and <span class="ui">TKE</span> each work across the frames you
-    selected.</p>
+    <p><span class="ui">Calculate mean</span> and <span class="ui">Calculate sum</span> work across the
+    frames you selected.</p>
     <p>Each button appends one new result frame. Click <span class="ui">Remove current</span>
     to delete the currently displayed (appended) frame if you don't want to keep it.</p>
+
+    <div class="v3">
+      <strong>PIVlab 3.14</strong>
+      Also has <span class="ui">Calculate stdev</span> and <span class="ui">Calculate TKE</span>: the u and v
+      parts of the new frame hold the standard deviation or the TKE of u and v, so its vectors have no meaning.
+    </div>
 
     <div class="note">
       <strong>Stereo-PIV</strong>

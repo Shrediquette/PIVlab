@@ -132,12 +132,7 @@ end
 map = [];
 if map_available
 	if ~strcmpi(o.colorbar_position,'None')
-		name=get(handles.derivchoice,'string');
-		if ~iscell(name) || numel(name)<displaywhat %user hasn't visited the derived panel before (or a stereo session added the w component)
-			plot.update_derivchoice_list(handles)
-			name=get(handles.derivchoice,'String');
-		end
-		o.colorbar_label = name{gui.retr('displaywhat')};
+		o.colorbar_label = plot.display_name(displaywhat);
 	end
 	if isempty(grid)
 		map = plot.rescale_maps(derived{displaywhat-1,(currentframe+1)/2},displaywhat==11,image_size); % 11 is vector direction; full resolution
@@ -157,6 +152,7 @@ end
 if map_available && o.autoscale
 	set (handles.mapscale_min, 'string', num2str(minscale_adjusted))
 	set (handles.mapscale_max, 'string', num2str(maxscale_adjusted))
+	plot.show_colour_limits(handles)
 end
 % what plot.redraw_display_resolution needs to draw the same content for new axes limits
 if ~isempty(grid)

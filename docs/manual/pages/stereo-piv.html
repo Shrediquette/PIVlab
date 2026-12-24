@@ -204,9 +204,9 @@
       <tr><th>Where</th><th>In stereo mode</th></tr>
       <tr><td><a href="derive-spatial.html">Derive parameters</a></td><td>Extra item
       <span class="ui">w component</span>; <span class="ui">Magnitude</span> is 3D. Smoothing includes w.</td></tr>
-      <tr><td><a href="derive-temporal.html">Temporal operations</a></td><td>Mean, sum, standard
-      deviation, TKE (with 0.5·var(w)) and phase averages include w. Make them after the validation:
-      ANALYZE and the validation remove mean frames.</td></tr>
+      <tr><td><a href="derive-temporal.html">Temporal operations</a></td><td>Mean, sum, phase
+      averages and <a href="turbulence.html">turbulence statistics</a> include w. Make them after the validation:
+      ANALYZE and the validation remove these frames.</td></tr>
       <tr><td><a href="export.html">Export</a></td><td>ASCII / Tecplot: columns
       <code>x y u v w type …</code>. VTK: vectors with w, points in z = 0. MAT / workspace:
       <code>w_original</code>, <code>w_filtered</code>, <code>w_smoothed</code> and a struct

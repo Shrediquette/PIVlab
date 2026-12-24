@@ -7,26 +7,14 @@ if nargin<5
 	w=[];
 end
 calu=gui.retr('calu');calv=gui.retr('calv');
-[fac, statistic]=gui.frame_factors(floor(get(handles.fileselector,'value'))); %velocity, or standard deviation / TKE of temporal statistics
-if (calu==1 || calu==-1) && gui.retr('calxy')==1
-	unit=' px/frame';
-else %calibrated
-	displacement_only=gui.retr('displacement_only');
-	if ~isempty(displacement_only) && displacement_only == 1
-		unit=' m/frame';
-	else
-		unit=' m/s';
-	end
-end
-if strcmp(statistic,'tke')
-	unit=[' (' strtrim(unit) ')^2']; %TKE: velocity squared
-end
-show_component(handles,'u',u*fac.u,unit);
-show_component(handles,'v',v*fac.v,unit);
+units=gui.unit_texts;
+unit=[' ' units.velocity];
+show_component(handles,'u',u*calu,unit);
+show_component(handles,'v',v*calv,unit);
 if isempty(w)
 	show_component(handles,'w',[],unit);
 else
-	show_component(handles,'w',w*fac.w,unit); %w is positive along z = x cross y
+	show_component(handles,'w',w*calibrate.w_factor(calu,calv),unit); %w is positive along z = x cross y
 end
 end
 

@@ -26,6 +26,9 @@ if capturing==0
     currentframe=2*floor(get(handles.fileselector, 'value'))-1;
     %display derivatives if available and desired...
     displaywhat=gui.retr('displaywhat');
+    if plot.is_turbulence(displaywhat) && ismember((currentframe+1)/2,plot.turbulence_frames)
+        plot.derivative_calc((currentframe+1)/2,displaywhat,0) %always with the current calibration and reference velocity
+    end
     derived=gui.retr('derived');
     if ~isempty(derived) && size(derived,2)>=(currentframe+1)/2 && displaywhat > 1 && size(derived,1)>=displaywhat-1 && numel(derived{displaywhat-1,(currentframe+1)/2})>0 %derived parameters requested and existant
         colors_cell = gui.vec_preset_colors();

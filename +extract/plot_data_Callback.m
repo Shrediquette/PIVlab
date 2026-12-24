@@ -1,10 +1,14 @@
 function plot_data_Callback(A, ~, ~)
 handles=gui.gethand;
 
+show_message=true; %if the frame has no such data
 if strcmp (A.Tag,'plot_data') %function called from button press
 	currentframe=floor(get(handles.fileselector, 'value'));
 else %function called from other skript
 	currentframe=A.Tag;
+	if isfield(A,'show_message')
+		show_message=A.show_message;
+	end
 end
 resultslist=gui.retr('resultslist');
 if size(resultslist,2)>=currentframe && numel(resultslist{1,currentframe})>0
@@ -19,6 +23,7 @@ if size(resultslist,2)>=currentframe && numel(resultslist{1,currentframe})>0
 		set(handles.extraction_choice,'Value',12); %set to tangent
 	end
 	extractwhat=get(handles.extraction_choice,'Value');
+	id=extract.selected_id(handles.extraction_choice);
 	if ~isempty(xposition)
 		if strcmp(extract_type,'extract_poly')
 			for i=1:size(xposition,1)-1
@@ -49,59 +54,8 @@ if size(resultslist,2)>=currentframe && numel(resultslist{1,currentframe})>0
 		stepsize=ceil((x(1,2)-x(1,1))/1);
 		nrpoints = double(round(length/stepsize*3));
 
-		switch extractwhat
-			case {1,2,3,4,5,6,7,8}
-				plot.derivative_calc(currentframe,extractwhat+1,0);
-				derived=gui.retr('derived');
-				maptoget=derived{extractwhat,currentframe};
-				maptoget=plot.rescale_maps_nan(maptoget,0,currentframe);
-				[cx, cy, c] = improfile(maptoget,extraction_coordinates_x,extraction_coordinates_y,round(nrpoints),'bicubic');
-				distance=linspace(0,length,size(c,1))';
-			case {9,10,11}
-				% option 9 = vector angle  → deriv 11 (extractwhat+2), derived{10}
-				% option 10 = correlation  → deriv 12 (extractwhat+2), derived{11}
-				% option 11 = uncertainty  → deriv 13 (extractwhat+2), derived{12}
-				plot.derivative_calc(currentframe,extractwhat+2,0);
-				derived=gui.retr('derived');
-				if extractwhat==11 && isempty(derived{extractwhat+1,currentframe}) %uncertainty has not been calculated
-					gui.custom_msgbox('msg',getappdata(0,'hgui'),'No uncertainty data',...
-						['No uncertainty map found for this frame. ' ...
-						'Re-analyze with ''Compute uncertainty'' enabled.'],...
-						'modal',{'OK'},'OK');
-					return
-				end
-				maptoget=derived{extractwhat+1,currentframe};
-				if extractwhat==9 %vector direction is a circular quantity
-					%both the upsampling and the sampling along the polyline
-					%have to happen in cos/sin space, otherwise the
-					%interpolation ramps straight through the +-180 deg branch
-					%cut and invents angles that exist nowhere in the data.
-					maptoget=plot.rescale_maps_nan(maptoget,1,currentframe);
-					[cx, cy, c_cos] = improfile(cosd(maptoget),extraction_coordinates_x,extraction_coordinates_y,round(nrpoints),'bicubic');
-					c_sin = improfile(sind(maptoget),extraction_coordinates_x,extraction_coordinates_y,round(nrpoints),'bicubic');
-					c = atan2d(c_sin,c_cos);
-				else
-					maptoget=plot.rescale_maps_nan(maptoget,0,currentframe);
-					[cx, cy, c] = improfile(maptoget,extraction_coordinates_x,extraction_coordinates_y,round(nrpoints),'bicubic');
-				end
-				distance=linspace(0,length,size(c,1))';
-			case 14 %stereo-PIV: w component → deriv 14, derived{13}
-				plot.derivative_calc(currentframe,14,0);
-				derived=gui.retr('derived');
-				maptoget=[];
-				if size(derived,1)>=13 && size(derived,2)>=currentframe
-					maptoget=derived{13,currentframe};
-				end
-				if isempty(maptoget) %not in stereo mode (any more)
-					gui.custom_msgbox('msg',getappdata(0,'hgui'),'No w component',...
-						'The w component exists only for stereo-PIV results.',...
-						'modal',{'OK'},'OK');
-					return
-				end
-				maptoget=plot.rescale_maps_nan(maptoget,0,currentframe);
-				[cx, cy, c] = improfile(maptoget,extraction_coordinates_x,extraction_coordinates_y,round(nrpoints),'bicubic');
-				distance=linspace(0,length,size(c,1))';
-			case {12,13} %tangent, normal
+		switch id
+			case {101,102} %tangent, normal
 				if ~strcmp(extract_type,'extract_circle_series')
 					if size(resultslist,1)>6 %filtered exists
 						if size(resultslist,1)>10 && numel(resultslist{10,currentframe}) > 0 %smoothed exists
@@ -127,10 +81,9 @@ if size(resultslist,2)>=currentframe && numel(resultslist{1,currentframe})>0
 						v=resultslist{4,currentframe};
 						typevector=resultslist{5,currentframe};
 					end
-					fac=gui.frame_factors(currentframe); %velocity, or standard deviation / TKE of temporal statistics
 					calu=gui.retr('calu');calv=gui.retr('calv'); %signs of the axes (tangent / normal direction)
-					u=u*fac.u-gui.retr('subtr_u');
-					v=v*fac.v-gui.retr('subtr_v');
+					u=u*calu-gui.retr('subtr_u');
+					v=v*calv-gui.retr('subtr_v');
 
 					u=plot.rescale_maps_nan(u,0,currentframe);
 					v=plot.rescale_maps_nan(v,0,currentframe);
@@ -144,7 +97,7 @@ if size(resultslist,2)>=currentframe && numel(resultslist{1,currentframe})>0
 					laenge=zeros(1,size(cx,2)-1);
 					alpha=zeros(1,size(cx,2)-1);
                     % choice bifurcation (Kozlov N.) -->
-                    if extractwhat==12 % tangent
+                    if id==101 % tangent
 					    sinalpha=zeros(1,size(cx,2)-1);
 					    cosalpha=zeros(1,size(cx,2)-1);
 					    for i=2:size(cx,2)
@@ -167,7 +120,7 @@ if size(resultslist,2)>=currentframe && numel(resultslist{1,currentframe})>0
 					    cu=cu.*cosalpha';
 					    cv=cv.*sinalpha';
 					    c=cu-cv;
-                    elseif extractwhat==13 % normal
+                    elseif id==102 % normal
                         % second choice (Kozlov N.) -->
                         beta=zeros(1,size(cx,2)-1);
                         sinbeta=zeros(1,size(cx,2)-1);
@@ -248,10 +201,9 @@ if size(resultslist,2)>=currentframe && numel(resultslist{1,currentframe})>0
 						v=resultslist{4,currentframe};
 						typevector=resultslist{5,currentframe};
 					end
-					fac=gui.frame_factors(currentframe); %velocity, or standard deviation / TKE of temporal statistics
 					calu=gui.retr('calu');calv=gui.retr('calv'); %signs of the axes (tangent / normal direction)
-					u=u*fac.u-gui.retr('subtr_u');
-					v=v*fac.v-gui.retr('subtr_v');
+					u=u*calu-gui.retr('subtr_u');
+					v=v*calv-gui.retr('subtr_v');
 					u=plot.rescale_maps_nan(u,0,currentframe);
 					v=plot.rescale_maps_nan(v,0,currentframe);
 
@@ -311,6 +263,25 @@ if size(resultslist,2)>=currentframe && numel(resultslist{1,currentframe})>0
 						distance(m,:)=linspace(0,length(m),size(cu,2))'; % %in pixeln...
 					end
 				end
+			otherwise %maps of plot.derivative_calc
+				maptoget=extract.derived_map(currentframe,id,show_message);
+				if isempty(maptoget)
+					return
+				end
+				is_angle=double(id==11);
+				maptoget=plot.rescale_maps_nan(maptoget,is_angle,currentframe);
+				if is_angle %vector direction is a circular quantity
+					%both the upsampling and the sampling along the polyline
+					%have to happen in cos/sin space, otherwise the
+					%interpolation ramps straight through the +-180 deg branch
+					%cut and invents angles that exist nowhere in the data.
+					[cx, cy, c_cos] = improfile(cosd(maptoget),extraction_coordinates_x,extraction_coordinates_y,round(nrpoints),'bicubic');
+					c_sin = improfile(sind(maptoget),extraction_coordinates_x,extraction_coordinates_y,round(nrpoints),'bicubic');
+					c = atan2d(c_sin,c_cos);
+				else
+					[cx, cy, c] = improfile(maptoget,extraction_coordinates_x,extraction_coordinates_y,round(nrpoints),'bicubic');
+				end
+				distance=linspace(0,length,size(c,1))';
 		end
 		%% Plotting
 		if ~strcmp(extract_type,'extract_circle_series') %user did not choose circle series

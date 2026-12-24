@@ -534,7 +534,13 @@ window.MANUAL_SEARCH = [
     title: "Phase averaging and frame selection for temporal derivation",
     href: "pages/derive-temporal.html", hash: "selecting",
     section: "Plot & post-processing",
-    text: "frames to process phase average append replace mean sum stdev tke turbulent kinetic energy"
+    text: "frames to process phase average append replace mean sum"
+  },
+  {
+    title: "Turbulence statistics: standard deviation, TKE, Reynolds stress",
+    href: "pages/turbulence.html",
+    section: "Plot & post-processing",
+    text: "turbulence statistics standard deviation stdev rms fluctuations tke turbulent kinetic energy reynolds shear stress u'v' turbulence intensity reference velocity variance covariance"
   },
   {
     title: "Phase average of periodic (harmonic) flow",

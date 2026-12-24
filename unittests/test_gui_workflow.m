@@ -198,7 +198,40 @@ rl = gui.retr('resultslist');
 single_u = rl{10, 2};
 plot.temporal_smooth_all;
 rl = gui.retr('resultslist');
-testCase.verifyEqual(rl{10, 2}, single_u, 'AbsTol', 1e-6, 'batch and single-frame smoothing differ');
+testCase.verifyEqual(rl{10, 2}, single_u, 'batch and single-frame smoothing differ');
+% the same with missing vectors (hole in frames 1 and 2), with and without interpolation of missing data
+rl_before = rl;
+for f = 1:2
+    for r = 7:8
+        rl{r, f}(10 + 3 * f:16 + 3 * f, 20:27) = NaN;
+    end
+end
+modes = ["temporal", "spatiotemporal"];   % popup 3 and 4
+for interpolate = [1 0]
+    set(h.interpol_missing, 'Value', interpolate);
+    for k = 1:2
+        set(h.smooth_mode, 'Value', k + 2);
+        gui.put('resultslist', rl);
+        plot.derivative_calc(2, 3, 0);
+        one = gui.retr('resultslist');
+        gui.put('resultslist', rl);
+        plot.temporal_smooth_all;
+        all_frames = gui.retr('resultslist');
+        label = sprintf('%s, interpolation of missing data %d: ', modes(k), interpolate);
+        testCase.verifyEqual(all_frames(10:11, 2), one(10:11, 2), [label 'all frames and one frame differ']);
+        testCase.verifyEqual(any(isnan(one{10, 2}(:))), interpolate == 0, [label 'missing vectors']);
+        % the calculation of the command line (pivlab.derive)
+        U = cell(1, size(rl, 2)); V = U;
+        for f = 1:size(rl, 2)
+            [U{f}, V{f}] = plot.velocities_before_smoothing(rl, f, interpolate == 1, false);
+        end
+        U = plot.temporal_smooth_core(U, V, true(1, size(rl, 2)), 0.5, 0.3, k == 2, interpolate == 1);
+        testCase.verifyEqual(one{10, 2}, U{2}, [label 'window and command line differ']);
+    end
+end
+set(h.interpol_missing, 'Value', 1);
+set(h.smooth_mode, 'Value', 4);
+gui.put('resultslist', rl_before);
 % the derived parameter is displayed
 gui.put('displaywhat', 2);
 gui.sliderdisp(gui.retr('pivlab_axis'));

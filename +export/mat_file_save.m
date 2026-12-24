@@ -9,7 +9,7 @@ if isempty(resultslist)
 end
 calxy=gui.retr('calxy');
 calu=gui.retr('calu');calv=gui.retr('calv');
-unit=export.unit_texts(calu, calxy, gui.retr('displacement_only'), []);
+unit=gui.unit_texts;
 units=['[' unit.length '] respectively [' unit.velocity ']'];
 if type==1
 	frames=currentframe;
@@ -57,6 +57,16 @@ data.calxy=calxy;
 data.calu=calu;
 data.calv=calv;
 data.units=units;
+if include_deriv && ~isempty(plot.turbulence_frames) %turbulence statistics: tke, reynolds_uv, ...
+	turbulence=export.turbulence_cells(frames, unit.velocity);
+	if type==1
+		turbulence=first_cells(turbulence);
+	end
+	for name=fieldnames(turbulence).'
+		data.(name{1})=turbulence.(name{1});
+	end
+	information{end+1,1}=export.turbulence_explanation(unit.velocity);
+end
 data.information=information;
 if include_deriv
 	for name={'vectorangle','correlation_map','uncertainty_map'}

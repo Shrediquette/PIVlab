@@ -232,8 +232,7 @@ testCase.verifyEqual(helper_error_id('pivlab.derive', res, "vorticity", 'Smoothi
 end
 
 function test_temporal_units(testCase)
-% calibrated statistics: mean and sum like velocities, standard deviation never negative,
-% TKE in velocity units squared - for every axis setting
+% calibrated mean: like velocities, for every axis setting (turbulence statistics: test_truth_turbulence)
 res = pivlab.filter(testCase.TestData.Res, Verbose=false);
 xnames = ["right", "left"];
 ynames = ["down", "up"];
@@ -242,24 +241,10 @@ for xd = 1:2
         m = pivlab.toMetric(res, DeltaT=0.002, PxPerMeter=5000, XAxis=xnames(xd), YAxis=ynames(yd), Verbose=false);
         c = m.calibration;
         name = xnames(xd) + "/" + ynames(yd);
-        for op = ["mean", "std", "tke"]
-            t = pivlab.temporal(m, op);
-            switch op
-                case "mean", fu = c.calu; fv = c.calv;
-                case "std",  fu = abs(c.calu); fv = abs(c.calv);
-                case "tke",  fu = c.calu^2; fv = c.calv^2;
-            end
-            ok = isfinite(t.px.u) & isfinite(t.px.v);
-            helper_verify_near(testCase, double(t.u(ok)), double(t.px.u(ok))*fu, 'RelTol', 1e-6, name + " " + op + " u");
-            helper_verify_near(testCase, double(t.v(ok)), double(t.px.v(ok))*fv, 'RelTol', 1e-6, name + " " + op + " v");
-            if op ~= "mean"
-                testCase.verifyGreaterThanOrEqual(min(t.u(ok)), 0, name + " " + op);
-            end
-            if op == "tke"
-                [~, total] = pivlab.derive(t, "magnitude");
-                helper_verify_near(testCase, double(total(ok)), double(t.u(ok) + t.v(ok)), 'RelTol', 1e-6, name + " total TKE");
-            end
-        end
+        t = pivlab.temporal(m, "mean");
+        ok = isfinite(t.px.u) & isfinite(t.px.v);
+        helper_verify_near(testCase, double(t.u(ok)), double(t.px.u(ok))*c.calu, 'RelTol', 1e-6, name + " mean u");
+        helper_verify_near(testCase, double(t.v(ok)), double(t.px.v(ok))*c.calv, 'RelTol', 1e-6, name + " mean v");
     end
 end
 end
@@ -267,7 +252,7 @@ end
 function test_temporal_options(testCase)
 res = pivlab.filter(testCase.TestData.Res, Verbose=false);
 u = double(res.px.u);
-ops = ["mean","std","sum","tke"];
+ops = ["mean","sum"];
 for op = ops
     t = pivlab.temporal(res, op);
     testCase.verifyEqual(size(t.u,3), 1, op);
@@ -276,9 +261,7 @@ for op = ops
     ok = isfinite(t.px.u);
     switch op
         case "mean", expected = mean(u,3,'omitnan');
-        case "std",  expected = std(u,0,3,'omitnan');
         case "sum",  expected = sum(u,3,'omitnan');
-        case "tke",  expected = 0.5*var(u,0,3,'omitnan');
     end
     helper_verify_near(testCase, double(t.px.u(ok)), expected(ok), 'AbsTol', 1e-4, op);
     testCase.verifyGreaterThan(nnz(ok), 0.9*numel(ok), op);
@@ -314,7 +297,7 @@ testCase.verifyNotEqual(ts.px.u, pivlab.temporal(res, "mean").px.u);
 % wrong input
 testCase.verifyEqual(helper_error_id('pivlab.temporal', res, "mean", 'Frames', 4), 'pivlab:temporal:frames');
 testCase.verifyEqual(helper_error_id('pivlab.temporal', res, "mean", 'Frames', 0), 'pivlab:temporal:frames');
-testCase.verifyEqual(helper_error_id('pivlab.temporal', pivlab.temporal(res, "mean"), "std"), 'pivlab:temporal:frames');
+testCase.verifyEqual(helper_error_id('pivlab.temporal', pivlab.temporal(res, "mean"), "mean"), 'pivlab:temporal:frames');
 testCase.verifyNotEmpty(helper_error_id('pivlab.temporal', res, "median"));
 end
 
