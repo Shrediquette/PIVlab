@@ -74,6 +74,34 @@ testCase.verifyEqual(double(median(v(:))), testCase.TestData.v_true, 'AbsTol', 0
 end
 
 % -------------------------------------------------------------------------
+% Fractions of a pixel: splines in the last pass (see test_core_piv_fftmulti)
+% -------------------------------------------------------------------------
+
+function test_sub_pixel_displacement(testCase)
+[X, Y] = meshgrid(1:4:388, 1:4:388);
+displacements = [0.2 0.8];
+for k = 1:2
+    d = zeros(size(X)) + displacements(k);
+    files = cell(12, 1);
+    for i = 1:6
+        [A, B] = simulate.gui_images(X, Y, d, d, ImageSize=[384 384], Particles=6000, Diameter=3, ...
+            DiameterVariation=0.5, Noise=0, Seed=10*k + i);
+        files{2*i-1} = fullfile(testCase.TestData.folder, sprintf('sub_%d_%02d_A.tif', k, i));
+        files{2*i} = fullfile(testCase.TestData.folder, sprintf('sub_%d_%02d_B.tif', k, i));
+        imwrite(A, files{2*i-1});
+        imwrite(B, files{2*i});
+    end
+    [~,~,u,v] = piv.piv_FFTensemble(filepath=files, interrogationarea=64, step=32, passes=3, int2=32, int3=32, ...
+        clahe=0, use_gui=false, verbose=false);
+    testCase.verifyEqual(mean_inside(u), displacements(k), 'AbsTol', 0.015, 'u');
+    testCase.verifyEqual(mean_inside(v), displacements(k), 'AbsTol', 0.015, 'v');
+    [~,~,~,v] = piv.piv_FFTensemble(filepath=files, interrogationarea=64, step=32, passes=3, int2=32, int3=32, ...
+        clahe=0, use_gui=false, verbose=false, imdeform_last_pass='*linear');
+    testCase.verifyGreaterThan(abs(mean_inside(v) - displacements(k)), 0.02, 'linear interpolation in the last pass');
+end
+end
+
+% -------------------------------------------------------------------------
 % Correlation map output (6th return value)
 % -------------------------------------------------------------------------
 
@@ -199,4 +227,9 @@ for k = 1:n_pairs
         S.bgB = min(S.bgB, B);
     end
 end
+end
+
+function m = mean_inside(map)
+% mean without the two outer rows and columns
+m = mean(double(map(3:end-2, 3:end-2)), 'all', 'omitnan');
 end

@@ -28,7 +28,8 @@ arguments
     opts.int3               = []         % default: int2/2
     opts.int4               = []         % default: int3/2
     opts.mask_auto          = 0
-    opts.imdeform           = '*linear'
+    opts.imdeform           = '*linear'  % interpolation of image 2 in the window deformation, passes before the last one
+    opts.imdeform_last_pass = '*spline'  % the same in the last pass (more accurate, see piv_FFTmulti)
     opts.repeat             = 0
     opts.do_pad             = 0
     opts.use_gui            = []         % [] = use the PIVlab GUI if it is open, false = never touch the GUI
@@ -519,6 +520,9 @@ if cancel == 0
     %% Correlation matrix of pass 1 is done.
     [xtable,ytable,utable, vtable] = peakfinding (result_conv_ensemble, mask, interrogationarea,minix,step,maxix,miniy,maxiy,SubPixOffset,ss1,subpixfinder);
     for multipass=1:passes-1
+        if multipass==passes-1
+            imdeform = opts.imdeform_last_pass;
+        end
         % unfortunately, preprocessing has to be done again for every pass, otherwise i would have to save the modified data somehow.
         % the positions in xtable / ytable are counted in the image padded by half the window of the previous pass:
         pad_old=ceil(interrogationarea/2);

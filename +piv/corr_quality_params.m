@@ -1,7 +1,8 @@
 function [imdeform, repeat, do_pad] = corr_quality_params(quali)
 %CORR_QUALITY_PARAMS Correlation robustness setting -> PIV parameters.
 %   quali: 1 = standard, 2 = high, 3 = extreme (the "Correlation robustness" popup in PIVlab)
-%   imdeform: image deformation interpolator, repeat: repeated correlation in the last pass,
+%   imdeform: image deformation interpolator of the passes before the last one (the last pass always uses
+%   '*spline', see piv.piv_FFTmulti), repeat: repeated correlation in the last pass,
 %   do_pad: linear correlation (zero padding).
 switch quali
     case 2 % high quality

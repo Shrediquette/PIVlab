@@ -67,6 +67,28 @@ verify_shift(testCase, u, v, 0.5, 'multi pass');
 end
 
 % -------------------------------------------------------------------------
+% Fractions of a pixel: the last pass deforms the image with splines, also when the passes before it use
+% linear interpolation (correlation robustness "Standard"). Linear interpolation in the last pass pulls
+% the displacement toward x.5 px (dev_notes/subpixel_bias.md).
+% -------------------------------------------------------------------------
+
+function test_sub_pixel_displacement(testCase)
+[X, Y] = meshgrid(1:4:388, 1:4:388);
+displacements = [0.2 0.8];
+for k = 1:2
+	d = zeros(size(X)) + displacements(k);
+	[A, B] = simulate.gui_images(X, Y, d, d, ImageSize=[384 384], Particles=34000, Diameter=3, ...
+		DiameterVariation=0.5, Noise=0, Seed=k);
+	[~,~,u,v] = piv.piv_FFTmulti(image1=A, image2=B, interrogationarea=64, step=32, passes=3, int2=32, int3=32);
+	testCase.verifyEqual(mean_inside(u), displacements(k), 'AbsTol', 0.015, 'u');
+	testCase.verifyEqual(mean_inside(v), displacements(k), 'AbsTol', 0.015, 'v');
+	[~,~,~,v] = piv.piv_FFTmulti(image1=A, image2=B, interrogationarea=64, step=32, passes=3, int2=32, int3=32, ...
+		imdeform_last_pass='*linear');
+	testCase.verifyGreaterThan(abs(mean_inside(v) - displacements(k)), 0.02, 'linear interpolation in the last pass');
+end
+end
+
+% -------------------------------------------------------------------------
 % Correlation map output (6th return value) - exercises calculate_correlation_map.
 % On a 1-pass analysis the interrogation windows are not pre-deformed, so the
 % Pearson correlation between windows of a circshift image pair is near zero.
@@ -169,4 +191,9 @@ for passes = [1 4]
     testCase.assertTrue(any(inside(:)) && any(~inside(:)), 'test setup: the mask must cover a part of the vectors');
     testCase.verifyEqual(tv == 0, inside, sprintf('%s, %d passes: masked vectors (typevector 0) are not the vectors in the mask', what, passes));
 end
+end
+
+function m = mean_inside(map)
+% mean without the two outer rows and columns
+m = mean(double(map(3:end-2, 3:end-2)), 'all', 'omitnan');
 end

@@ -11,7 +11,8 @@ arguments
     opts.int2 = []
     opts.int3 = []
     opts.int4 = []
-    opts.imdeform = '*linear'
+    opts.imdeform = '*linear' % interpolation of image 2 in the window deformation, passes before the last one
+    opts.imdeform_last_pass = '*spline' % the same in the last pass: linear interpolation shifts the result by up to 0.03 px
     opts.repeat = 0
     opts.mask_auto = 0
     opts.do_linear_correlation = 0
@@ -134,6 +135,9 @@ utable2 = [];
 vtable2 = [];
 symmetric_deformation = 0; % 0 = asymmetric (deform B only), 1 = symmetric (deform A by -0.5*disp, B by +0.5*disp)
 for multipass = 1:passes
+    if multipass == passes
+        imdeform = opts.imdeform_last_pass; %also used for the uncertainty
+    end
     delta_diff=inf; %every pass runs at least once, also with a threshold (delta_diff_min) >= 1
     %this while loop will run at least once. when repeat_last_pass is 0, then the while loop will break after the first execution.
     while  delta_diff > delta_diff_min && repetition < max_repetitions

@@ -46,8 +46,8 @@ Notes
 
 | File | Tests |
 |---|---|
-| `test_core_piv_fftmulti.m` | `piv.piv_FFTmulti`: known shift with double / uint8 / uint16 images, single and multi pass, correlation map, second peak, missing inputs |
-| `test_core_piv_ensemble.m` | `piv.piv_FFTensemble`: known shift, single and multi pass, correlation map, number of pairs |
+| `test_core_piv_fftmulti.m` | `piv.piv_FFTmulti`: known shift with double / uint8 / uint16 images, single and multi pass, fractions of a pixel, correlation map, second peak, missing inputs |
+| `test_core_piv_ensemble.m` | `piv.piv_FFTensemble`: known shift, single and multi pass, fractions of a pixel, correlation map, number of pairs |
 | `test_core_second_peak.m` | second-peak substitution in `validate.filtervectors_all_parallel` |
 | `test_core_rescale_map.m` | `plot.rescale_map_core`: derived maps on the image grid, border (mean / extrapolated), masked vectors, ROI, angles |
 | `test_core_camcal.m` | camera calibration and undistortion without OpenCV (`+camcal`): same results as the former OpenCV MEX files (`camcal_reference.mat`), image classes, no rescaling of the grey values, model functions |
