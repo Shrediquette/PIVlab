@@ -116,3 +116,5 @@ BitFlow_registry_backup.reg
 /unittests/TEST_AUDIT.md
 
 /unittests/mutation/README.md
+
+/algorithm_benchmark/

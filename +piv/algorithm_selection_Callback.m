@@ -5,7 +5,7 @@ batchModeActive=gui.retr('batchModeActive');
 if isempty (batchModeActive)
 	batchModeActive = 0;
 end
-if selection ==2 % ensemble: no repeated last pass
+if selection ==2 || selection ==5 % ensemble, least squares matching: no repeated last pass
 	set(handles.repeat_last_enable,'Value',0)
 end
 gui.update_dependent_controls(handles)

@@ -6,6 +6,7 @@ function res = analyze(imgs, opts)
 %
 %   Name=value options (empty = value from Settings, or the PIVlab default)
 %   Algorithm               "fft"      multipass FFT window deformation (default)
+%                           "lsm"      FFT + adaptive least squares matching
 %                           "ensemble" ensemble correlation (one result for all pairs)
 %                           "dcc"      single pass direct cross-correlation
 %                           "ofv"      wavelet-based optical flow
@@ -19,8 +20,11 @@ function res = analyze(imgs, opts)
 %   RepeatLastPass          true/false, repeat the last pass until the result converges
 %   RepeatLastPassThreshold stop criterion for RepeatLastPass (default 0.025)
 %   Uncertainty             true/false, compute the uncertainty map (fft only)
+%   GPU                     true/false, calculate on the graphics card (fft and lsm; without a supported
+%                           graphics card or Parallel Computing Toolbox, the processor is used).
+%                           Fastest with Parallel=true: the workers prepare the images for the graphics card
 %   OFVSmoothness, OFVPyramidLevels, OFVMedianFilter   optical flow parameters
-%   Parallel                true/false, use a parallel pool (Parallel Computing Toolbox, fft and dcc)
+%   Parallel                true/false, use a parallel pool (Parallel Computing Toolbox; fft, lsm, dcc)
 %   Pairs                   indices of the image pairs to analyze (default: all)
 %   Verbose                 true (default) / false: print progress messages
 %   Settings                settings struct from pivlab.defaults or pivlab.loadSettings
@@ -55,6 +59,7 @@ arguments
     opts.RepeatLastPass = []
     opts.RepeatLastPassThreshold = []
     opts.Uncertainty = []
+    opts.GPU = []
     opts.OFVSmoothness = []
     opts.OFVPyramidLevels = []
     opts.OFVMedianFilter = []
@@ -73,8 +78,8 @@ end
 s.preprocess = imgs.preprocess;
 s.preprocess.Mask = [];
 ana.Algorithm = lower(string(ana.Algorithm));
-if ~ismember(ana.Algorithm, ["fft","ensemble","dcc","ofv"])
-    error('pivlab:analyze:algorithm','Algorithm must be "fft", "ensemble", "dcc" or "ofv".');
+if ~ismember(ana.Algorithm, ["fft","ensemble","dcc","ofv","lsm"])
+    error('pivlab:analyze:algorithm','Algorithm must be "fft", "lsm", "ensemble", "dcc" or "ofv".');
 end
 warn_options_without_effect(opts, ana.Algorithm);
 ana.PassSizes = [ana.PassSizes(:)' repmat(ana.PassSizes(end), 1, 3-numel(ana.PassSizes))];
@@ -89,7 +94,7 @@ end
 
 t0 = tic;
 switch ana.Algorithm
-    case {"fft","dcc"}
+    case {"fft","dcc","lsm"}
         R = run_pairs(imgs, pairs, k, logical(ana.Parallel), verbose);
     case "ensemble"
         R = run_ensemble(imgs, pairs, k, verbose);
@@ -115,20 +120,21 @@ function warn_options_without_effect(opts, algorithm)
 % Column 2: the algorithms that use the option. Column 3: a value that does nothing anyway
 % (no warning for it, e.g. Parallel=false).
 rules = {
-    'InterrogationArea',       ["fft","ensemble","dcc"], []
-    'Step',                    ["fft","ensemble","dcc"], []
-    'Passes',                  ["fft","ensemble"],       1
-    'PassSizes',               ["fft","ensemble"],       []
+    'InterrogationArea',       ["fft","ensemble","dcc","lsm"], []
+    'Step',                    ["fft","ensemble","dcc","lsm"], []
+    'Passes',                  ["fft","ensemble","lsm"], 1
+    'PassSizes',               ["fft","ensemble","lsm"], []
     'SubpixelFinder',          ["fft","ensemble","dcc"], []
-    'DisableAutocorrelation',  ["fft","ensemble"],       false
+    'DisableAutocorrelation',  ["fft","ensemble","lsm"], false
     'Robustness',              ["fft","ensemble"],       "standard"
     'RepeatLastPass',          "fft",                    false
     'RepeatLastPassThreshold', "fft",                    []
     'Uncertainty',             "fft",                    false
+    'GPU',                     ["fft","lsm"],            false
     'OFVSmoothness',           "ofv",                    []
     'OFVPyramidLevels',        "ofv",                    []
     'OFVMedianFilter',         "ofv",                    []
-    'Parallel',                ["fft","dcc"],            false
+    'Parallel',                ["fft","dcc","lsm"],      false
     };
 for k = 1:size(rules,1)
     name = rules{k,1};
@@ -167,6 +173,10 @@ if parallel
         fprintf('Analyzing %d image pairs in parallel...\n', n);
     end
     src = struct('filepath',{imgs.filepath},'framenum',imgs.framenum,'framepart',imgs.framepart);
+    if ismember(k.algorithm, {'fft','lsm'}) && k.use_gpu == 1 && piv.gpu_available
+        R = piv.analyze_pairs_gpu(src, pairs, cam, bg, masks, k, []); % the workers prepare the images for the graphics card
+        return
+    end
     parfor i = 1:n
         p = pairs(i);
         image1 = import.read_frame(src, 2*p-1, cam, bg); %#ok<PFBNS>

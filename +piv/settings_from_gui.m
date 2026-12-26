@@ -4,7 +4,7 @@ function s = settings_from_gui(handles)
 if nargin < 1
     handles=gui.gethand;
 end
-algorithms = {'fft','ensemble','dcc','ofv'};
+algorithms = {'fft','ensemble','dcc','ofv','lsm'};
 s.algorithm = algorithms{get(handles.algorithm_selection,'Value')};
 % pre-processing
 s.clahe=get(handles.clahe_enable,'value');
@@ -41,5 +41,6 @@ s.corr_quality = get(handles.correlation_robustness,'Value');
 s.repeat_last_pass = get(handles.repeat_last_enable,'Value');
 s.delta_diff_min = str2double(get(handles.repeat_last_threshold,'String'));
 s.compute_uncertainty = get(handles.uncertainty_enable,'Value');
+s.use_gpu = get(handles.use_gpu,'Value');
 s.do_correlation_matrices = 0;
 end

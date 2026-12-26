@@ -3,7 +3,7 @@ if stereo.redirect('analyze_all') % stereo-PIV: both cameras, then U, V, W (ster
 	return
 end
 handles=gui.gethand;
-if get(handles.algorithm_selection,'value')==1 || get(handles.algorithm_selection,'value')==3
+if get(handles.algorithm_selection,'value')==1 || get(handles.algorithm_selection,'value')==3 || get(handles.algorithm_selection,'value')==5
 	piv.DCC_and_DFT_analyze_all
 end
 if get(handles.algorithm_selection,'value')==2

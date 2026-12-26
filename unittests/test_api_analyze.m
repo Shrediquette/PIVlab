@@ -177,6 +177,27 @@ testCase.verifyEqual(par.typevector_raw, serial.typevector_raw);
 % a second call uses the open pool and gives exactly the same result
 par2 = pivlab.analyze(imgs, Parallel=true, Verbose=false);
 testCase.verifyEqual(par2.px.u_raw, par.px.u_raw);
+% least squares matching: the workers prepare the images, the graphics card (if there is one) does the PIV
+masked = false(imgs.imageSize);
+masked(200:400, 300:500) = true;
+with_mask = pivlab.preprocess(imgs, Mask=masked, Background="mean", Roi=[101 101 900 700], Verbose=false);
+g1 = pivlab.analyze(with_mask, Algorithm="lsm", GPU=true, Verbose=false);
+g2 = pivlab.analyze(with_mask, Algorithm="lsm", GPU=true, Parallel=true, Verbose=false);
+d = abs(double(g2.px.u_raw(:)) - double(g1.px.u_raw(:)));
+testCase.verifyLessThan(median(d, 'omitnan'), 1e-3);
+testCase.verifyLessThan(mean(d > 0.01), 0.001);
+testCase.verifyEqual(g2.typevector_raw, g1.typevector_raw);
+testCase.verifyTrue(any(g1.typevector_raw(:) == 0));
+g3 = pivlab.analyze(with_mask, Algorithm="lsm", GPU=true, Parallel=true, Pairs=[3 1], Verbose=false); % order of the pairs
+testCase.verifyEqual(g3.px.u_raw(:,:,1), g2.px.u_raw(:,:,3));
+testCase.verifyEqual(g3.px.u_raw(:,:,2), g2.px.u_raw(:,:,1));
+% FFT: the same with the graphics card
+g4 = pivlab.analyze(with_mask, Algorithm="fft", Verbose=false);
+g5 = pivlab.analyze(with_mask, Algorithm="fft", GPU=true, Parallel=true, Verbose=false);
+d = abs(double(g5.px.u_raw(:)) - double(g4.px.u_raw(:)));
+testCase.verifyLessThan(median(d, 'omitnan'), 1e-3);
+testCase.verifyLessThan(mean(d > 0.01), 0.001);
+testCase.verifyEqual(g5.typevector_raw, g4.typevector_raw);
 % DCC in parallel
 d1 = pivlab.analyze(imgs, Algorithm="dcc", Pairs=1:2, Verbose=false);
 d2 = pivlab.analyze(imgs, Algorithm="dcc", Pairs=1:2, Parallel=true, Verbose=false);
@@ -227,6 +248,34 @@ pivlab.saveSession(r, f, Verbose=false);
 q = pivlab.loadSession(f);
 testCase.verifyEqual(q.px.u, r.px.u);
 close(pivlab.display(r, Overlay="vorticity"));
+end
+
+function test_analyze_lsm(testCase)
+% FFT + adaptive least squares matching
+imgs = testCase.TestData.Imgs;
+fft = testCase.TestData.Res;
+r = pivlab.analyze(imgs, Algorithm="lsm", Verbose=false);
+testCase.verifyEqual(r.settings.analysis.Algorithm, "lsm");
+testCase.verifyEqual(double(r.px.x), double(fft.px.x));
+testCase.verifyEqual(double(r.px.y), double(fft.px.y));
+d = abs(double(r.px.u_raw) - double(fft.px.u_raw));
+testCase.verifyLessThan(median(d(:), 'omitnan'), 0.2);
+testCase.verifyGreaterThan(max(d(:)), 0);
+testCase.verifyEqual(size(r.px.u2), size(r.px.u));
+r3 = pivlab.analyze(imgs, Algorithm="lsm", Passes=3, PassSizes=[32 16 16], Pairs=1, Verbose=false);
+testCase.verifyEqual(spacing(r3), 8);
+% graphics card (without one, the processor is used)
+g = pivlab.analyze(imgs, Algorithm="lsm", GPU=true, Pairs=1, Verbose=false);
+d = abs(double(g.px.u_raw) - double(r.px.u_raw(:,:,1)));
+testCase.verifyLessThan(median(d(:), 'omitnan'), 1e-3);
+% options of other algorithms: warning
+W = {'SubpixelFinder', "gauss2d"; 'Robustness', "high"; 'RepeatLastPass', true; 'Uncertainty', true};
+for k = 1:size(W,1)
+    out = helper_warning_message('pivlab:analyze:noEffect', 'pivlab.analyze', imgs, 'Algorithm', "lsm", W{k,1}, W{k,2}, 'Pairs', 1, 'Verbose', false);
+    testCase.verifySubstring(out, [W{k,1} ' has no effect'], W{k,1});
+end
+out = helper_warning_message('pivlab:analyze:noEffect', 'pivlab.analyze', imgs, 'Algorithm', "dcc", 'GPU', true, 'Pairs', 1, 'Verbose', false);
+testCase.verifySubstring(out, 'GPU has no effect');
 end
 
 function test_analyze_dcc(testCase)

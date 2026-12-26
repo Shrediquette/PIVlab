@@ -1,6 +1,6 @@
 function tests = test_truth_piv_e2e
 %TEST_TRUTH_PIV_E2E The whole chain with PIV error: synthetic particle images (300 x 300 px) of a known
-%   linear flow -> pivlab.analyze (fft multipass, ensemble, dcc, wavelet optical flow) -> pivlab.filter
+%   linear flow -> pivlab.analyze (fft multipass, least squares matching, ensemble, dcc, wavelet optical flow) -> pivlab.filter
 %   -> pivlab.toMetric -> pivlab.derive, for all axis settings and calibrations: velocities,
 %   coordinates and gradients match the truth within the PIV error. The optical flow test needs the
 %   wOFV filter matrices (+wOFV/Filter matrices, downloaded at the first use of the optical flow in
@@ -28,6 +28,8 @@ imgs = pivlab.readImages(files, "pairwise");
 testCase.TestData.F = F;
 testCase.TestData.Res.fft = pivlab.analyze(imgs, Algorithm="fft", InterrogationArea=48, Step=16, ...
     Passes=2, PassSizes=24, Verbose=false);
+testCase.TestData.Res.lsm = pivlab.analyze(imgs, Algorithm="lsm", InterrogationArea=48, Step=16, ...
+    Passes=2, PassSizes=24, Verbose=false);
 testCase.TestData.Res.ensemble = pivlab.analyze(imgs, Algorithm="ensemble", InterrogationArea=48, Step=16, ...
     Passes=2, PassSizes=24, Verbose=false);
 testCase.TestData.Res.dcc = pivlab.analyze(imgs, Algorithm="dcc", InterrogationArea=32, Step=16, Verbose=false);
@@ -48,6 +50,10 @@ end
 
 function test_fft_multipass(testCase)
 check_algorithm(testCase, "fft", 4);
+end
+
+function test_least_squares_matching(testCase)
+check_algorithm(testCase, "lsm", 4);
 end
 
 function test_ensemble(testCase)

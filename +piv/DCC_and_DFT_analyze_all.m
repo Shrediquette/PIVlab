@@ -98,29 +98,53 @@ if ok==1
 		end
 		cam = import.cam_settings(FromGUI=true);
 		src = struct('filepath',{filepath},'framenum',framenum,'framepart',framepart);
-		parfor i=1:size(slicedfilepath1,2)
-			if exist(fullfile(userpath,'cancel_piv'),'file')
-				close(hbar);
-				continue
+		use_card = ismember(s.algorithm,{'fft','lsm'}) && s.use_gpu==1 && piv.gpu_available;
+		if use_card %the workers prepare the images, the graphics card does the PIV
+			n = size(slicedfilepath1,2);
+			masks = cell(1,n);
+			masks(1:min(n,numel(masks_in_frame))) = masks_in_frame(1:min(n,numel(masks_in_frame)));
+			R = piv.analyze_pairs_gpu(src, 1:n, cam, bg, masks, s, hbar);
+			for i=1:n
+				r = R{i};
+				if isempty(r) %cancelled
+					break
+				end
+				xlist{i}=r.x;
+				ylist{i}=r.y;
+				ulist{i}=r.u;
+				vlist{i}=r.v;
+				typelist{i}=r.typevector;
+				corrlist{i}=r.correlation_map;
+				u2list{i}=r.u2;
+				v2list{i}=r.v2;
+				umaplist{i}=r.umap;
 			end
-			image1 = import.read_frame(src, 2*i-1, cam, bg);
-			image2 = import.read_frame(src, 2*i, cam, bg);
-			if numel(masks_in_frame)< i
-				mask_positions=cell(0);
-			else
-				mask_positions=masks_in_frame{i};
+			clear R r
+		else
+			parfor i=1:size(slicedfilepath1,2)
+				if exist(fullfile(userpath,'cancel_piv'),'file')
+					close(hbar);
+					continue
+				end
+				image1 = import.read_frame(src, 2*i-1, cam, bg);
+				image2 = import.read_frame(src, 2*i, cam, bg);
+				if numel(masks_in_frame)< i
+					mask_positions=cell(0);
+				else
+					mask_positions=masks_in_frame{i};
+				end
+				r = piv.analyze_pair(image1, image2, mask_positions, s);
+				xlist{i}=r.x;
+				ylist{i}=r.y;
+				ulist{i}=r.u;
+				vlist{i}=r.v;
+				typelist{i}=r.typevector;
+				corrlist{i}=r.correlation_map;
+				u2list{i}=r.u2;
+				v2list{i}=r.v2;
+				umaplist{i}=r.umap;
+				hbar.iterate(1);
 			end
-			r = piv.analyze_pair(image1, image2, mask_positions, s);
-			xlist{i}=r.x;
-			ylist{i}=r.y;
-			ulist{i}=r.u;
-			vlist{i}=r.v;
-			typelist{i}=r.typevector;
-			corrlist{i}=r.correlation_map;
-			u2list{i}=r.u2;
-			v2list{i}=r.v2;
-			umaplist{i}=r.umap;
-			hbar.iterate(1);
 		end
 		close(hbar);
 		zeit=toc(calc_time_start);

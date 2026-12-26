@@ -44,5 +44,6 @@ end
 k.repeat_last_pass = double(ana.RepeatLastPass);
 k.delta_diff_min = ana.RepeatLastPassThreshold;
 k.compute_uncertainty = double(ana.Uncertainty);
+k.use_gpu = double(ana.GPU);
 k.do_correlation_matrices = 0;
 end

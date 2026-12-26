@@ -15,15 +15,17 @@ algorithm = get(handles.algorithm_selection, 'Value');
 is_fft = algorithm == 1;
 is_ensemble = algorithm == 2;
 is_ofv = algorithm == 4;
-show(handles.uipanel42, is_fft || is_ensemble);          % passes 2-4
+is_lsm = algorithm == 5;                                 % FFT + adaptive least squares matching
+show(handles.uipanel42, is_fft || is_ensemble || is_lsm); % passes 2-4
 show(handles.uipanel41, ~is_ofv);                        % pass 1
 show(handles.correlation_robustness, is_fft || is_ensemble);
 show(handles.text914, is_fft || is_ensemble);
-show(handles.disable_autocorrelation, is_fft || is_ensemble);
+show(handles.disable_autocorrelation, is_fft || is_ensemble || is_lsm);
 show(handles.AnalyzeSingle, ~is_ensemble);
 show(handles.Settings_Apply_current, ~is_ensemble);
-show(handles.text14, ~is_ofv);
-show(handles.subpixel_estimator, ~is_ofv);
+show(handles.text14, ~is_ofv && ~is_lsm);
+show(handles.subpixel_estimator, ~is_ofv && ~is_lsm);
+show(handles.use_gpu, is_fft || is_lsm);
 show(handles.uipanel_ofv1, is_ofv);
 show(handles.uipanel_ofv2, is_ofv);
 show(handles.textSuggest, ~is_ofv);
@@ -35,7 +37,7 @@ pass2 = get(handles.pass2_enable, 'Value') == 1;
 enable(handles.pass2_size, pass2);
 enable(handles.pass3_size, get(handles.pass3_enable, 'Value') == 1);
 enable(handles.pass4_size, get(handles.pass4_enable, 'Value') == 1);
-repeat_possible = pass2 && ~is_ensemble;
+repeat_possible = pass2 && ~is_ensemble && ~is_lsm;
 enable(handles.repeat_last_enable, repeat_possible);
 enable(handles.repeat_last_threshold, repeat_possible && get(handles.repeat_last_enable, 'Value') == 1);
 set(handles.pass2_step, 'String', half_of(handles.pass2_size));

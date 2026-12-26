@@ -35,7 +35,7 @@
     selection, giving you a reasonable starting point instead of guessing.</p>
 
     <h2 id="algorithm">Choosing an algorithm</h2>
-    <p>The <span class="ui">PIV algorithm</span> dropdown offers four options — this is
+    <p>The <span class="ui">PIV algorithm</span> dropdown offers five options — this is
     PIVlab's own guidance, shown in the dropdown's tool tip:</p>
     <table class="ref">
       <tr><th>Algorithm</th><th>When to use it</th></tr>
@@ -58,6 +58,11 @@
         <td>Optical flow (wavelet-based, wOFV)</td>
         <td>Can reach higher spatial resolution with suitable image data, at the cost of speed.
         Implemented by Schmidt et al.</td>
+      </tr>
+      <tr>
+        <td>FFT + adaptive least squares matching</td>
+        <td>More accurate than multipass FFT, especially with velocity gradients. Takes two to three
+        times as long on the processor, but runs much faster on a suitable graphics card.</td>
       </tr>
     </table>
 
@@ -127,6 +132,39 @@
     Parameter Adjustment for Fluid Velocimetry," <em>Journal of Open Research Software</em>,
     13(1) (2025), p. 22.</p>
 
+    <h2 id="lsm">FFT + adaptive least squares matching</h2>
+    <p>The analysis starts with the multipass FFT passes. Then the second image is deformed with this
+    result, and the remaining small displacement is found by comparing the grey values of both images
+    directly. For every vector, PIVlab tries windows of 0.75, 1 and 1.5 times the size of the last pass
+    (at least 16 px) and uses the one with the smallest expected error. A window of 16 px is only used
+    when it is clearly better than the larger ones. Set the passes as for <a href="#fft-ensemble">Multipass FFT window
+    deformation</a>. The size of the last pass sets the vector spacing. A smaller
+    last pass shows more detail, a larger one gives less noise.</p>
+    <details class="more">
+      <summary>Where this method comes from <span class="more-kind">source</span></summary>
+      <p>The algorithm was developed for PIVlab. It combines these published methods:</p>
+      <ul>
+      <li>Image deformation in several passes: Scarano, F. (2002), <em>Iterative image deformation methods in
+      PIV</em>, Meas. Sci. Technol. <strong>13</strong>, R1–R19,
+      <a href="https://doi.org/10.1088/0957-0233/13/1/201" target="_blank" rel="noopener">doi:10.1088/0957-0233/13/1/201</a></li>
+      <li>Least squares matching: Gruen, A. (1985), <em>Adaptive least squares correlation: a powerful image
+      matching technique</em>, South African Journal of Photogrammetry, Remote Sensing and Cartography
+      <strong>14</strong>(3), 175–187</li>
+      <li>Displacement from the grey value gradients: Lucas, B. D. and Kanade, T. (1981), <em>An iterative image
+      registration technique with an application to stereo vision</em>, Proc. 7th Int. Joint Conf. on Artificial
+      Intelligence (IJCAI),
+      <a href="https://ijcai.org/proceedings/1981/127" target="_blank" rel="noopener">ijcai.org/proceedings/1981/127</a></li>
+      <li>The Lucas-Kanade method for PIV on graphics cards: Champagnat, F. et al. (2011), <em>Fast and accurate PIV
+      computation using highly parallel iterative correlation maximization</em>, Experiments in Fluids
+      <strong>50</strong>, 1169–1182,
+      <a href="https://doi.org/10.1007/s00348-011-1054-x" target="_blank" rel="noopener">doi:10.1007/s00348-011-1054-x</a></li>
+      <li>A window size for every vector (PIVlab uses its own selection rule): Becker, F. et al. (2012),
+      <em>Variational adaptive correlation method for flow estimation</em>, IEEE Transactions on Image Processing
+      <strong>21</strong>, 3053–3065,
+      <a href="https://doi.org/10.1109/TIP.2011.2181524" target="_blank" rel="noopener">doi:10.1109/TIP.2011.2181524</a></li>
+      </ul>
+    </details>
+
     <h2 id="shared">Sub-pixel estimation, robustness and uncertainty</h2>
     <p>These extra controls sit below the algorithm-specific panels — which ones are shown
     depends on the algorithm you picked:</p>
@@ -140,7 +178,7 @@
       </tr>
       <tr>
         <td>Disable auto-correlation</td>
-        <td>FFT, Ensemble</td>
+        <td>FFT, Ensemble, Least squares matching</td>
         <td>Rejects displacements very close to zero — useful when a strong background signal
         would otherwise bias results toward "no motion".</td>
       </tr>
@@ -153,7 +191,14 @@
         <td>Estimate uncertainty (slow)</td>
         <td>FFT only</td>
         <td>Computes a velocity-measurement uncertainty estimate (Sciacchitano 2013).
-        Roughly doubles analysis time.</td>
+        Roughly doubles analysis time. It is always calculated on the processor.</td>
+      </tr>
+      <tr>
+        <td>Use graphics card</td>
+        <td>FFT, Least squares matching</td>
+        <td>Calculates on an NVIDIA graphics card (needs the Parallel Computing Toolbox). The vectors are
+        the same as with the processor. It is fastest with parallel processing switched on: the processor
+        then prepares the next images while the graphics card is calculating.</td>
       </tr>
     </table>
 

@@ -42,6 +42,7 @@ default.analysis.subpixel_estimator = 1;
 default.analysis.disable_autocorrelation = 0;
 default.analysis.correlation_robustness = 1;
 default.analysis.uncertainty_enable = 0;
+default.analysis.use_gpu = 0;           % graphics card (multipass FFT and least squares matching)
 % Vector validation
 default.analysis.stdev_enable = 1;
 default.analysis.stdev_thresh = 8;

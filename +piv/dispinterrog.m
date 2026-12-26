@@ -25,7 +25,7 @@ if numel(filepath)>1 && get(handles.algorithm_selection,'Value') ~= 4 %display o
 	y1=[centre(1)-intarea1 centre(1)-intarea1 centre(1)+intarea1 centre(1)+intarea1 centre(1)-intarea1];
 	hold(target_axis,'on')
 	plot(target_axis,x1,y1,'c-', 'linewidth', 1, 'linestyle', ':','tag','intareadispl');
-	if get(handles.algorithm_selection ,'value')==1 || get(handles.algorithm_selection ,'value')==2
+	if get(handles.algorithm_selection ,'value')==1 || get(handles.algorithm_selection ,'value')==2 || get(handles.algorithm_selection ,'value')==5
 		text(target_axis,x1(1),y1(1), ['pass 1'],'color','c','fontsize',8,'tag','intareadispl','HorizontalAlignment','right','verticalalignment','bottom')
 		if get(handles.pass2_enable,'value')==1
 			intarea2=str2double(get(handles.pass2_size,'string'))/2;

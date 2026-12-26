@@ -45,7 +45,7 @@ else
 		area_size=[image_size(2) image_size(1)];
 	end
 end
-algorithm=get(handles.algorithm_selection,'Value'); %1 fft, 2 ensemble, 3 dcc, 4 optical flow
+algorithm=get(handles.algorithm_selection,'Value'); %1 fft, 2 ensemble, 3 dcc, 4 optical flow, 5 fft + least squares matching
 if ~isnan(ia) && ~isnan(step) && ~isempty(area_size) && algorithm~=4
 	min_size=ia;
 	if algorithm~=3 && get(handles.pass2_enable,'value')==1

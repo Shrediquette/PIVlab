@@ -159,6 +159,12 @@ window.MANUAL_SEARCH = [
     text: "optical flow wofv wavelet parallel patches median filter pyramid levels smoothness eta vector density one vector per pixel"
   },
   {
+    title: "FFT + adaptive least squares matching",
+    href: "pages/piv-settings.html", hash: "lsm",
+    section: "Analysis",
+    text: "least squares matching lsm adaptive window size graphics card gpu nvidia cuda accurate gradients references literature"
+  },
+  {
     title: "Sub-pixel estimation, robustness, uncertainty",
     href: "pages/piv-settings.html", hash: "shared",
     section: "Analysis",

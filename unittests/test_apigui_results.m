@@ -80,6 +80,45 @@ for k = 1:2
 end
 end
 
+function test_least_squares_matching_gui_equals_api(testCase)
+% FFT + adaptive least squares matching: controls of the PIV settings panel, analysis with the processor
+J = helper_files('jet', 2);
+helper_start_pivlab();
+helper_gui_load_images(J);
+h = gui.gethand;
+gui.quick4_Callback([],[]);
+set(h.algorithm_selection,'Value',5); piv.algorithm_selection_Callback(h.algorithm_selection,[],[]);
+testCase.verifyEqual(char(get(h.use_gpu,'Visible')), 'on');
+testCase.verifyEqual(char(get(h.uipanel42,'Visible')), 'on');
+testCase.verifyEqual(char(get(h.subpixel_estimator,'Visible')), 'off');
+testCase.verifyEqual(char(get(h.uncertainty_enable,'Visible')), 'off');
+testCase.verifyEqual(get(h.use_gpu,'Value'), 0);
+helper_gui_analyze();
+rl = gui.retr('resultslist');
+% graphics card: the box can only be ticked when there is one
+set(h.use_gpu,'Value',1); piv.use_gpu_Callback(h.use_gpu,[],[]);
+testCase.verifyEqual(get(h.use_gpu,'Value'), double(piv.gpu_available));
+set(h.algorithm_selection,'Value',1); piv.algorithm_selection_Callback(h.algorithm_selection,[],[]);
+testCase.verifyEqual(char(get(h.use_gpu,'Visible')), 'on'); % multipass FFT: graphics card and sub-pixel estimator
+testCase.verifyEqual(char(get(h.subpixel_estimator,'Visible')), 'on');
+helper_gui_analyze();
+rl_fft = gui.retr('resultslist');
+set(h.algorithm_selection,'Value',2); piv.algorithm_selection_Callback(h.algorithm_selection,[],[]);
+testCase.verifyEqual(char(get(h.use_gpu,'Visible')), 'off');
+helper_close_pivlab();
+imgs = pivlab.preprocess(pivlab.readImages(J, "pairwise"), Verbose=false);
+res = pivlab.analyze(imgs, Algorithm="lsm", Verbose=false);
+for k = 1:2
+    testCase.verifyEqual(res.px.u_raw(:,:,k), rl{3,k}, sprintf('least squares matching u, pair %d: API vs GUI', k));
+    testCase.verifyEqual(res.px.v_raw(:,:,k), rl{4,k}, sprintf('least squares matching v, pair %d: API vs GUI', k));
+end
+res = pivlab.analyze(imgs, Algorithm="fft", GPU=true, Verbose=false); % without a graphics card, both use the processor
+for k = 1:2
+    testCase.verifyEqual(res.px.u_raw(:,:,k), rl_fft{3,k}, sprintf('FFT with graphics card u, pair %d: API vs GUI', k));
+    testCase.verifyEqual(res.px.v_raw(:,:,k), rl_fft{4,k}, sprintf('FFT with graphics card v, pair %d: API vs GUI', k));
+end
+end
+
 function test_tilted_camera_model_in_every_analysis(testCase)
 % the tilted camera model (Scheimpflug) is used by every path: GUI parallel analysis, background
 % images, ensemble, image size after switching the calibration on. (Serial and parallel results differ
