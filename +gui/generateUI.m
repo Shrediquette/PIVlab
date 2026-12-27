@@ -861,7 +861,7 @@ item=[parentitem(3)/4 item(2)+margin/2 parentitem(3)/1.85 1.5];
 gui.ui_button(handles.multip04, pos(parentitem,item,margin), 'Suggest settings', @piv.SuggestPIVsettings, ...
     'Tag','SuggestSettings', 'TooltipString','Suggest PIV settings based on image data in current frame');
 
-item=[0 item(2)+item(4)+margin/3 parentitem(3) 4];
+item=[0 item(2)+item(4)+margin/3 parentitem(3) 5.5];
 handles.uipanel35 = gui.ui_panel(handles.multip04, pos(parentitem,item,margin), 'PIV algorithm');
 
 parentitem=get(handles.uipanel35, 'Position');
@@ -872,11 +872,16 @@ gui.ui_setting(handles.uipanel35, 'popupmenu', pos(parentitem,item,margin), defa
     'TooltipString',sprintf('* Multipass FFT window deformation is the standard algorithm, suitable for most cases.\n* Ensemble correlation is for sparsely seeded flows (e.g. micro-piv). \n* DCC is the first algorithm that was implemented in PIVlab. \n* Optical flow can yield higher resolution with appropriate image data (but is slower), implemented by Schmidt et al. from case.edu\n* FFT + adaptive least squares matching starts with the multipass FFT analysis. Then it compares the grey values of both images directly, with the best window size for every vector. More accurate, can use the graphics card.'), ...
     'Callback',@piv.algorithm_selection_Callback);
 
+item=[0 item(2)+item(4)+margin/4 parentitem(3) 1.5];
+gui.ui_setting(handles.uipanel35, 'checkbox', pos(parentitem,item,margin), default.analysis, 'use_gpu', ...
+    'String','Use graphics card', 'Visible','off', 'Callback',@piv.use_gpu_Callback, ...
+    'TooltipString','Calculate on the graphics card (much faster). Needs an NVIDIA graphics card and the Parallel Computing Toolbox. Otherwise, the processor is used.');
+
 parentitem=get(handles.multip04, 'Position');
 item=[0 0 0 0];
 
 %OFV UI items
-item=[0 7 parentitem(3) 8];
+item=[0 8.5 parentitem(3) 8];
 handles.uipanel_ofv1 = gui.ui_panel(handles.multip04, pos(parentitem,item,margin), 'Optical flow settings', ...
     'Tag','uipanel_ofv1', 'Visible','off');
 parentitem=get(handles.uipanel_ofv1, 'Position');
@@ -917,7 +922,7 @@ gui.ui_setting(handles.uipanel_ofv1, 'edit', pos(parentitem,item,margin), defaul
 parentitem=get(handles.multip04, 'Position');
 item=[0 0 0 0];
 
-item=[0 7+8.5 parentitem(3) 12];
+item=[0 8.5+8.5 parentitem(3) 12];
 
 handles.uipanel_ofv2 = gui.ui_panel(handles.multip04, pos(parentitem,item,margin), 'References', ...
     'Tag','uipanel_ofv2', 'Visible','off');
@@ -933,7 +938,7 @@ handles.text_source = gui.ui_text(handles.uipanel_ofv2, pos(parentitem,item,marg
 
 
 parentitem=get(handles.multip04, 'Position');
-item=[0 7 parentitem(3) 6];
+item=[0 8.5 parentitem(3) 6];
 handles.uipanel41 = gui.ui_panel(handles.multip04, pos(parentitem,item,margin), 'Pass 1', 'Tag','uipanel41');
 
 parentitem=get(handles.uipanel41, 'Position');
@@ -961,7 +966,7 @@ gui.ui_text(handles.uipanel41, pos(parentitem,item,margin), 'N/A', 'Tag','steppe
 parentitem=get(handles.multip04, 'Position');
 item=[0 0 0 0];
 
-item=[0 13.5 parentitem(3) 7.5];
+item=[0 15 parentitem(3) 7.5];
 handles.uipanel42 = gui.ui_panel(handles.multip04, pos(parentitem,item,margin), 'Pass 2...4', 'Tag','uipanel42');
 
 parentitem=get(handles.uipanel42, 'Position');
@@ -1031,7 +1036,7 @@ gui.ui_setting(handles.uipanel42, 'edit', pos(parentitem,item,margin), default.a
 parentitem=get(handles.multip04, 'Position');
 item=[0 0 0 0];
 
-item=[0 5+5+11.5+margin/3 parentitem(3) 1];
+item=[0 23+margin/3 parentitem(3) 1];
 gui.ui_text(handles.multip04, pos(parentitem,item,margin), 'Sub-pixel estimator', 'Tag','text14');
 
 item=[0 item(2)+item(4) parentitem(3) 2];
@@ -1059,11 +1064,6 @@ item=[0 item(2)+item(4)+margin/6 parentitem(3) 1.5];
 gui.ui_setting(handles.multip04, 'checkbox', pos(parentitem,item,margin), default.analysis, 'uncertainty_enable', ...
     'String','Estimate uncertainty (slow)', 'Visible','on', ...
     'TooltipString','Estimate velocity measurement uncertainty (Sciacchitano 2013). Doubles the analysis time!');
-
-item=[0 item(2)+item(4) parentitem(3) 1.5];
-gui.ui_setting(handles.multip04, 'checkbox', pos(parentitem,item,margin), default.analysis, 'use_gpu', ...
-    'String','Use graphics card', 'Visible','off', 'Callback',@piv.use_gpu_Callback, ...
-    'TooltipString','Calculate on the graphics card (much faster). Needs an NVIDIA graphics card and the Parallel Computing Toolbox. Otherwise, the processor is used.');
 
 item=[0 item(2)+item(4)+margin*1.5 parentitem(3) 2];
 gui.ui_button(handles.multip04, pos(parentitem,item,margin), 'Analyze current frame', @piv.AnalyzeSingle_Callback, ...
