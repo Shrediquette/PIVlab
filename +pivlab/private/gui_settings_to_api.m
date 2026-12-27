@@ -29,7 +29,7 @@ end
 
 %% PIV
 if isfield(A,'algorithm_selection')
-    algos = ["fft","ensemble","dcc","ofv","lsm"];
+    algos = piv.algorithm_names;
     s.analysis.Algorithm = algos(A.algorithm_selection);
 end
 s.analysis.InterrogationArea = get_num(A,'pass1_size',s.analysis.InterrogationArea);

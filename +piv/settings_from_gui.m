@@ -4,8 +4,8 @@ function s = settings_from_gui(handles)
 if nargin < 1
     handles=gui.gethand;
 end
-algorithms = {'fft','ensemble','dcc','ofv','lsm'};
-s.algorithm = algorithms{get(handles.algorithm_selection,'Value')};
+algorithms = piv.algorithm_names;
+s.algorithm = char(algorithms(get(handles.algorithm_selection,'Value')));
 % pre-processing
 s.clahe=get(handles.clahe_enable,'value');
 s.clahesize=str2double(get(handles.clahe_size, 'string'));

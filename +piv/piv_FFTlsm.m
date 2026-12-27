@@ -79,7 +79,9 @@ if opts.use_gpu
 end
 
 %% FFT passes
+big = piv.enlarge_image(B); % for the last FFT pass and the matching
 for p = 1:opts.passes
+    last = p == opts.passes;
     [first_x, nx] = window_starts(w, ia(1), ia(p), step(p));
     [first_y, ny] = window_starts(h, ia(1), ia(p), step(p));
     xv_new = first_x + (0:nx-1) * step(p) + ia(p)/2 - 0.5; % centre of the windows
@@ -99,8 +101,7 @@ for p = 1:opts.passes
         [U, V] = dense_field(xv, yv, u, v, px, py, opts.use_gpu);
         u = to_new_grid(xv, yv, u, xv_new, yv_new);
         v = to_new_grid(xv, yv, v, xv_new, yv_new);
-        if p == opts.passes
-            big = piv.enlarge_image(B); % also used by the matching
+        if last
             b = piv.sample_enlarged(big, size(B), px + U, py + V);
         else
             b = interp2(B, px + U, py + V, 'linear', 0);
@@ -108,7 +109,6 @@ for p = 1:opts.passes
     end
     xv = xv_new;
     yv = yv_new;
-    last = p == opts.passes;
     [du, dv, du2, dv2] = correlate(A(py, px), b, ia(p), step(p), ny, nx, p, last, opts.mask_auto);
     if last
         u2 = u + du2;
@@ -131,12 +131,16 @@ sizes = unique(max(2 * round([0.75 1 1.5] * ia(end) / 2), 16));
 [u, v] = clean_vectors(u, v);
 u = to_new_grid(xv, yv, u, xr, yr);
 v = to_new_grid(xv, yv, v, xr, yr);
-if opts.passes == 1, big = piv.enlarge_image(B); end
+n_light = max(ia(end), 32); % window for the correction of uneven light
+A = local_norm(A, n_light);
+valid = []; % masked pixels do not count
+if any(masked(:)), valid = cast(~masked, 'like', A); end
 for p = 1:opts.matching_passes
     if p > 1, [u, v] = clean_vectors(u, v); end
     [U, V] = dense_field(xr, yr, u, v, 1:w, (1:h)', opts.use_gpu);
     b = piv.sample_enlarged(big, size(B), (1:w) + U, (1:h)' + V);
-    [u, v, error_map, window_map, correlation_map] = matching_pass(A, b, masked, u, v, xr, yr, sizes, step(end), max(ia(end), 32), p == opts.matching_passes);
+    b = local_norm(b, n_light);
+    [u, v, error_map, window_map, correlation_map] = matching_pass(A, b, valid, u, v, xr, yr, sizes, step(end), p == opts.matching_passes);
 end
 % images do not fit to each other (no particles, only noise): keep the result of the FFT passes, so that the
 % vector validation can find these vectors. A smooth interpolated vector would hide the problem.
@@ -158,13 +162,14 @@ warning(warning_state);
 end
 
 %% ------------------------------------------------------------------------------------------------
-function [u, v, error_map, window_map, r] = matching_pass(A, B, masked, u0, v0, xr, yr, sizes, step, n_light, want_r)
-% One pass of least squares matching. u0, v0: displacement with which B was deformed
+function [u, v, error_map, window_map, r] = matching_pass(A, B, valid, u0, v0, xr, yr, sizes, step, want_r)
+% One pass of least squares matching. A, B: images after local_norm. u0, v0: displacement with which B was deformed
+% valid: 1 = pixel counts, 0 = masked ([]: no mask). want_r: also calculate the correlation coefficient r
 nw = numel(sizes);
 ny = numel(yr); nx = numel(xr);
 U = zeros(ny, nx, nw, 'single');
 V = U; E = U; R = U;
-Q = products(A, B, masked, n_light);
+Q = products(A, B, valid, want_r);
 halved = false;
 for k = 1:nw
     if sizes(k) >= 48 && ~halved % large windows: sums of 2 x 2 pixels are exact enough and much faster
@@ -239,21 +244,18 @@ error_map = single(sqrt(best));
 error_map(pick == 0) = NaN;
 end
 
-function Q = products(A, B, masked, N)
+function Q = products(A, B, valid, want_r)
 % Images that must be summed in every window for the least squares matching (3rd dimension):
-% 1-3 products of the gradients, 4-5 gradient * difference, 6 difference^2, 7-9 for the correlation, 10 valid pixels
-A = local_norm(A, N);
-B = local_norm(B, N);
+% 1-3 products of the gradients, 4-5 gradient * difference, 6 difference^2,
+% 7-9 for the correlation (only with want_r), the last one: valid pixels (only with a mask)
 k = cast([1 -9 45 0 -45 9 -1] / 60, 'like', A); % derivative
 M = (A + B) / 2;
 Ix = conv2(M, k, 'same');
 Iy = conv2(M, k', 'same');
 D = A - B;
-Q = cat(3, Ix.*Ix, Ix.*Iy, Iy.*Iy, Ix.*D, Iy.*D, D.*D, A.*B, A.*A, B.*B);
-if any(masked(:)) % masked pixels do not count
-    good = cast(~masked, 'like', A);
-    Q = cat(3, Q .* good, good);
-end
+Q = cat(3, Ix.*Ix, Ix.*Iy, Iy.*Iy, Ix.*D, Iy.*D, D.*D);
+if want_r, Q = cat(3, Q, A.*B, A.*A, B.*B); end
+if ~isempty(valid), Q = cat(3, Q .* valid, valid); end
 end
 
 function Q = halve(Q)
@@ -273,8 +275,8 @@ function [du, dv, var_uv, r] = match(P, xr, yr, N, bin, want_r)
 [Y0, Y1, Y2] = weights(yr, N, H, bin, P);
 [X0, X1, X2] = weights(xr, N, W, bin, P);
 X0 = X0'; X1 = X1'; X2 = X2';
-if np > 9
-    area = max(Y0 * P(:, :, 10) * X0, 1);
+if np > 6 + 3 * want_r % with a mask
+    area = max(Y0 * P(:, :, np) * X0, 1);
 else
     area = sum(Y0, 2) * sum(X0, 1) * bin^2;
 end
@@ -357,29 +359,12 @@ wrap = [0:ceil(ia/2)-1, -floor(ia/2):-1];
 [DX, DY] = meshgrid(wrap, wrap); % displacement that belongs to every point of the correlation plane
 DX = DX(:); DY = DY(:);
 edge = DX == min(wrap) | DX == max(wrap) | DY == min(wrap) | DY == max(wrap);
-% later passes: the peak must be near the centre
-s = floor(ia / 3);
-limit = [];
-if p > 1 && s >= 3
-    if mask_auto == 1, s = 4; end
-    m = zeros(ia, 'single');
-    c = floor(ia / 2) + 1;
-    disk = fspecial('disk', s);
-    m(c + (-s:s), c + (-s:s)) = disk / max(disk(:));
-    limit = reshape(ifftshift(m), [], 1);
-end
-suppress = [];
-if p == 1 && mask_auto == 1 % autocorrelation: weaken the 3 x 3 points in the centre
-    g = fspecial('gaussian', 3, 1.5);
-    m = ones(ia, 'single');
-    c = floor(ia / 2) + 1;
-    m(c + (-1:1), c + (-1:1)) = 1 - g / g(2, 2);
-    suppress = reshape(ifftshift(m), [], 1);
-end
+weight = piv.correlation_weight(ia, p == 1, mask_auto);
+weight = reshape(ifftshift(single(weight)), [], 1);
 if gpu
     inside = gpuArray(int32(inside)); first = gpuArray(int32(first));
     DX = gpuArray(single(DX)); DY = gpuArray(single(DY)); edge = gpuArray(edge);
-    limit = gpuArray(limit); suppress = gpuArray(suppress);
+    weight = gpuArray(weight);
 end
 du = zeros(N, 1, 'like', A); dv = du; du2 = nan(N, 1, 'like', A); dv2 = du2;
 for o = 0:batch:N-1
@@ -390,12 +375,12 @@ for o = 0:batch:N-1
     b = reshape(B(idx), ia, ia, n);
     C = reshape(real(ifft2(conj(fft2(a)) .* fft2(b))), ia^2, n);
     lowest = min(C, [], 1);
-    if ~isempty(suppress)
-        C = lowest + (C - lowest) .* suppress;
+    if p == 1 && ~isempty(weight)
+        C = lowest + (C - lowest) .* weight;
     end
     S = C;
-    if ~isempty(limit)
-        S = C .* limit + mean(C, 1) .* (1 - limit);
+    if p > 1 && ~isempty(weight)
+        S = C .* weight + mean(C, 1) .* (1 - weight);
     end
     S = S - min(S, [], 1);
     [dx, dy, i, width2] = peak(S, DX, DY, ia);

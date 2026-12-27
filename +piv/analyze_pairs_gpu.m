@@ -20,7 +20,6 @@ jobs = cell(1, ahead);                % used again and again, so that old images
 for i = 1:ahead
     jobs{i} = parfeval(pool, @piv.prepare_pair, 2, common, pairs(i));
 end
-s.images_prepared = 1;
 try
     for i = 1:n
         if ~isempty(hbar)
@@ -34,7 +33,7 @@ try
         if i + ahead <= n
             jobs{k} = parfeval(pool, @piv.prepare_pair, 2, common, pairs(i + ahead));
         end
-        R{i} = piv.analyze_pair(image1, image2, masks{i}, s);
+        R{i} = piv.analyze_prepared_pair(image1, image2, masks{i}, s);
         if ~isempty(hbar)
             hbar.iterate(1);
         end

@@ -78,7 +78,7 @@ end
 s.preprocess = imgs.preprocess;
 s.preprocess.Mask = [];
 ana.Algorithm = lower(string(ana.Algorithm));
-if ~ismember(ana.Algorithm, ["fft","ensemble","dcc","ofv","lsm"])
+if ~ismember(ana.Algorithm, piv.algorithm_names)
     error('pivlab:analyze:algorithm','Algorithm must be "fft", "lsm", "ensemble", "dcc" or "ofv".');
 end
 warn_options_without_effect(opts, ana.Algorithm);
@@ -173,7 +173,7 @@ if parallel
         fprintf('Analyzing %d image pairs in parallel...\n', n);
     end
     src = struct('filepath',{imgs.filepath},'framenum',imgs.framenum,'framepart',imgs.framepart);
-    if ismember(k.algorithm, {'fft','lsm'}) && k.use_gpu == 1 && piv.gpu_available
+    if piv.runs_on_gpu(k)
         R = piv.analyze_pairs_gpu(src, pairs, cam, bg, masks, k, []); % the workers prepare the images for the graphics card
         return
     end

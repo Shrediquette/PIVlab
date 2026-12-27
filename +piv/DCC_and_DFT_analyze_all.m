@@ -64,15 +64,6 @@ if ok==1
 		drawnow; %#ok<*NBRAK>
 
 		slicedfilepath1=cell(0);
-		xlist=cell(0);
-		ylist=cell(0);
-		ulist=cell(0);
-		vlist=cell(0);
-		typelist=cell(0);
-		corrlist=cell(0);
-		u2list=cell(0);
-		v2list=cell(0);
-		umaplist=cell(0);
 		%correlation_matrices_list=cell(0);
 		for i=1:2:num_frames_to_process
 			k=(i+1)/2;
@@ -98,51 +89,21 @@ if ok==1
 		end
 		cam = import.cam_settings(FromGUI=true);
 		src = struct('filepath',{filepath},'framenum',framenum,'framepart',framepart);
-		use_card = ismember(s.algorithm,{'fft','lsm'}) && s.use_gpu==1 && piv.gpu_available;
-		if use_card %the workers prepare the images, the graphics card does the PIV
-			n = size(slicedfilepath1,2);
-			masks = cell(1,n);
-			masks(1:min(n,numel(masks_in_frame))) = masks_in_frame(1:min(n,numel(masks_in_frame)));
+		n = size(slicedfilepath1,2);
+		masks = cell(1,n); %pairs without a stored mask: empty
+		masks(1:min(n,numel(masks_in_frame))) = masks_in_frame(1:min(n,numel(masks_in_frame)));
+		if piv.runs_on_gpu(s) %the workers prepare the images, the graphics card does the PIV
 			R = piv.analyze_pairs_gpu(src, 1:n, cam, bg, masks, s, hbar);
-			for i=1:n
-				r = R{i};
-				if isempty(r) %cancelled
-					break
-				end
-				xlist{i}=r.x;
-				ylist{i}=r.y;
-				ulist{i}=r.u;
-				vlist{i}=r.v;
-				typelist{i}=r.typevector;
-				corrlist{i}=r.correlation_map;
-				u2list{i}=r.u2;
-				v2list{i}=r.v2;
-				umaplist{i}=r.umap;
-			end
-			clear R r
 		else
-			parfor i=1:size(slicedfilepath1,2)
+			R = cell(1,n);
+			parfor i=1:n
 				if exist(fullfile(userpath,'cancel_piv'),'file')
 					close(hbar);
 					continue
 				end
 				image1 = import.read_frame(src, 2*i-1, cam, bg);
 				image2 = import.read_frame(src, 2*i, cam, bg);
-				if numel(masks_in_frame)< i
-					mask_positions=cell(0);
-				else
-					mask_positions=masks_in_frame{i};
-				end
-				r = piv.analyze_pair(image1, image2, mask_positions, s);
-				xlist{i}=r.x;
-				ylist{i}=r.y;
-				ulist{i}=r.u;
-				vlist{i}=r.v;
-				typelist{i}=r.typevector;
-				corrlist{i}=r.correlation_map;
-				u2list{i}=r.u2;
-				v2list{i}=r.v2;
-				umaplist{i}=r.umap;
+				R{i} = piv.analyze_pair(image1, image2, masks{i}, s);
 				hbar.iterate(1);
 			end
 		end
@@ -155,17 +116,18 @@ if ok==1
 		mins=floor(mins);
 		secs=floor(secs);
 		if gui.retr('cancel')==0 %dont output anything if cancelled
-			for i=1:size(slicedfilepath1,2)
-				resultslist{1,i}=xlist{i};
-				resultslist{2,i}=ylist{i};
-				resultslist{3,i}=ulist{i};
-				resultslist{4,i}=vlist{i};
-				resultslist{5,i}=typelist{i};
+			for i=1:n
+				r = R{i};
+				resultslist{1,i}=r.x;
+				resultslist{2,i}=r.y;
+				resultslist{3,i}=r.u;
+				resultslist{4,i}=r.v;
+				resultslist{5,i}=r.typevector;
 				resultslist{6,i}=[];
-				resultslist{12,i}=corrlist{i};
-				resultslist{13,i}=u2list{i};
-				resultslist{14,i}=v2list{i};
-				resultslist{15,i}=umaplist{i};
+				resultslist{12,i}=r.correlation_map;
+				resultslist{13,i}=r.u2;
+				resultslist{14,i}=r.v2;
+				resultslist{15,i}=r.umap;
 			end
 			gui.put('resultslist',resultslist);
 			gui.put('subtr_u', 0);

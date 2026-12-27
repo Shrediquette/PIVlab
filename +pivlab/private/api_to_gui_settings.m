@@ -20,7 +20,7 @@ G.analysis.maxintens = p.MaxIntensity;
 G.analysis.bg_subtract = index_of(["none","mean","min"], p.Background, 1);
 
 %% PIV
-G.analysis.algorithm_selection = index_of(["fft","ensemble","dcc","ofv","lsm"], a.Algorithm, 1);
+G.analysis.algorithm_selection = index_of(piv.algorithm_names, a.Algorithm, 1);
 G.analysis.pass1_size = a.InterrogationArea;
 G.analysis.pass1_step = a.Step;
 G.analysis.subpixel_estimator = index_of(["gauss3point","gauss2d"], a.SubpixelFinder, 1);

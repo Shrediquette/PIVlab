@@ -52,18 +52,8 @@ end
 
 %% weights for the correlation matrix
 weight = [];
-if p.first_pass
-    if p.mask_auto == 1 % no autocorrelation: weaken the 3 x 3 points in the centre
-        g = fspecial('gaussian', 3, 1.5);
-        weight = ones(ia);
-        weight(centre + (-1:1), centre + (-1:1)) = 1 - g / g(2, 2);
-    end
-elseif p.limit_peak_search_area == 1 && floor(ia/3) >= 3 % the peak must be near the centre
-    r = floor(ia/3);
-    if p.mask_auto == 1, r = 4; end
-    weight = zeros(ia);
-    weight(centre + (-r:r), centre + (-r:r)) = fspecial('disk', r);
-    weight = weight / max(weight(:));
+if p.first_pass || p.limit_peak_search_area == 1
+    weight = piv.correlation_weight(ia, p.first_pass, p.mask_auto);
 end
 if ~isempty(weight), weight = gpuArray(cast(weight(:), type)); end
 [gx, gy] = meshgrid(1:ia, 1:ia);
