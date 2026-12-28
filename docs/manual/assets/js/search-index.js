@@ -639,6 +639,12 @@ window.MANUAL_SEARCH = [
     text: "capture piv images save image amount ram red start abort discard recording loaded into session project folder"
   },
   {
+    title: "Capturing images: live displacement in the PIV preview",
+    href: "pages/capture.html", hash: "live-displacement",
+    section: "Image acquisition",
+    text: "displacement live real time realtime vectors arrows piv preview pulse distance hint fastest flow reduce increase optocam mean minimum maximum standard deviation"
+  },
+  {
     title: "A recording from start to finish",
     href: "pages/capture.html", hash: "recording",
     section: "Image acquisition",

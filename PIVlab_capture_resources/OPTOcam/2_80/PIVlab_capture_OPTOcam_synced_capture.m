@@ -35,10 +35,11 @@ incomplete_found = zeros(1,n_cameras);
 incomplete_checked = zeros(1,n_cameras);
 checked_at = -ones(1,n_cameras); %FramesAcquired at the last check: the same frame is not checked twice
 gui.put('capture_incomplete_frames',[]);
+realtime = []; %live displacement in the PIV preview ("Displacement", acquisition.realtime_piv)
 %% capture data
 while frames_acquired(OPTOcam_vid) < OPTOcam_frames_to_capture && getappdata(hgui,'cancel_capture') ~=1
 	if toc(t0) < next_update
-		if is_preview
+		if is_preview && isempty(realtime)
 			for k=1:n_cameras
 				if OPTOcam_vid{k}.FramesAvailable > 50
 					flushdata(OPTOcam_vid{k}); %keep RAM usage low when the loop was blocked for a while
@@ -50,6 +51,7 @@ while frames_acquired(OPTOcam_vid) < OPTOcam_frames_to_capture && getappdata(hgu
 	end
 	next_update = toc(t0) + update_interval;
 	acquired = frames_acquired(OPTOcam_vid);
+	do_displacement = is_preview && isequal(getappdata(hgui,'realtime_piv_enabled'),1); %one camera only (acquisition.set_capture_overlay_controls)
 	for k=1:n_cameras
 		available = OPTOcam_vid{k}.FramesAvailable;
 		if available > 0
@@ -66,12 +68,15 @@ while frames_acquired(OPTOcam_vid) < OPTOcam_frames_to_capture && getappdata(hgu
 					incomplete_found(k) = incomplete_found(k)+1;
 				end
 			end
-			if is_preview
+			if is_preview && ~do_displacement
 				flushdata(OPTOcam_vid{k}); %frames are not saved in PIV preview
 			end
 			ds = max(1,ceil(size(ima,2)/1280)); %downsampling factor of the displayed image
 			acquisition.show_frame(image_handles{k},ima,ds);
 		end
+	end
+	if is_preview
+		realtime = acquisition.realtime_piv(realtime,OPTOcam_vid{1},bitmode,do_displacement);
 	end
 	if is_preview
 		status_text = 'PIV preview';
@@ -224,6 +229,7 @@ while frames_acquired(OPTOcam_vid) < OPTOcam_frames_to_capture && getappdata(hgu
 	end
 	drawnow limitrate;
 end
+acquisition.realtime_piv(realtime,OPTOcam_vid{1},bitmode,false); %removes the displacement display
 
 for k=1:n_cameras
 	stop(OPTOcam_vid{k});

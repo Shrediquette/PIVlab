@@ -2765,7 +2765,8 @@ gui.ui_setting(handles.uipanelac_camsettings, 'checkbox', [item(1)+margin parent
 
 item=[parentitem(3)/2*1 item(2) parentitem(3)/2 1.5];
 gui.ui_setting(handles.uipanelac_camsettings, 'checkbox', [item(1)+margin parentitem(4)-item(4)-margin/2-item(2) item(3)-margin*1 item(4)], default.acquisition, 'ac_realtime_PIV', ...
-    'String','Displacement', 'TooltipString','NOT IMLEMENTED YET Do realtime displacement estimation');
+    'String','Displacement', 'TooltipString','PIV preview ("Save" off): show the displacement and check the pulse distance', ...
+    'Callback',@acquisition.realtime_piv_Callback);
 
 
 % Calib capture

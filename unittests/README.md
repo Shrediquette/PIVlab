@@ -62,6 +62,7 @@ Notes
 | `test_api_display.m` | `pivlab.display`: every option |
 | `test_api_settings_sessions.m` | `pivlab.defaults`, `loadSettings`, `saveSession`, `loadSession` |
 | `test_acq_oltsync_sequence.m` | `acquisition.validate_oltsync_sequence`, `acquisition.low_energy_sequence` |
+| `test_acq_realtime_piv.m` | live displacement in the PIV preview (`acquisition.realtime_*`): calculation, binning, hint, image order, display with simulated cameras and a simulated webcam (`mocks_webcam`) |
 | `test_acq_capture_driver_folders.m` | folders of `PIVlab_capture_resources`, MATLAB project path, toolbox contents |
 | `test_stereo_core.m` | stereo reconstruction, disparity, lens models, synthetic recordings through `stereo.run` |
 | `test_stereo_gui.m` | stereo mode of the PIVlab window: import, cameras, calibration, disparity, analysis, sessions |

@@ -20,8 +20,8 @@ if ~is_live
 end
 set(handles.calib_dolivedetect,'enable',onoff(is_live));
 
-%Displacement: only in PIV capture with save unticked, one camera
-with_displacement = is_preview && acquisition.capture_cameras == 1;
+%Displacement: only in PIV capture with save unticked, one camera, not with all camera models
+with_displacement = is_preview && acquisition.realtime_supported;
 if ~with_displacement
 	set(handles.ac_realtime_PIV,'Value',0);
 end
@@ -39,6 +39,7 @@ set(handles.ac_displ_grid,'enable',onoff(is_live || is_preview));
 acquisition.display_cam_overlay_Callback(handles.ac_displ_sharp);
 acquisition.display_cam_overlay_Callback(handles.ac_displ_grid);
 preproc.cam_live_detect_Callback(handles.calib_dolivedetect);
+acquisition.realtime_piv_Callback(handles.ac_realtime_PIV);
 
 function state = onoff(enabled)
 if enabled

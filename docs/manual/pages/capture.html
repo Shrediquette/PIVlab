@@ -111,6 +111,9 @@
       <tr><td>Calibration</td><td>Live detection of a
       <a href="camera-calibration.html#markerboard">ChArUco board</a> — see
       <a href="#calibration-overlay">Calibration overlay</a>. Works in the live image only.</td></tr>
+      <tr><td>Displacement</td><td>Shows the displacement of the particles while the camera runs — see
+      <a href="#live-displacement">Live displacement</a>. Works in the PIV preview of the
+      OPTOcam&nbsp;2/80 with one camera, and of the webcam demo.</td></tr>
     </table>
     <figure class="inline-panel">
       <img src="../assets/img/capture/part-camera.png" alt="Camera settings: Binning, ROI, Lens and Setup buttons, and the live overlay switches">
@@ -213,6 +216,24 @@
       seeding and exposure. <span class="ui">Sharpness</span> and <span class="ui">Grid</span> are
       available, and the laser energy can be changed while the preview runs.
     </div>
+
+    <h3 id="live-displacement">Live displacement</h3>
+    <p>Tick <span class="ui">Displacement</span> in the camera settings before or during the PIV
+    preview. The arrows show the displacement between the two images of a pair, and the text shows
+    mean, minimum, maximum and standard deviation of <em>u</em> and <em>v</em> in pixels. Use it to
+    find the pulse distance:</p>
+    <table class="ref">
+      <tr><th>Hint</th><th>Fastest flow</th><th>What to do</th></tr>
+      <tr><td>Red</td><td>More than 8 pixels</td><td>Reduce the pulse distance.</td></tr>
+      <tr><td>Green</td><td>4 to 8 pixels</td><td>Keep the pulse distance.</td></tr>
+      <tr><td>Yellow</td><td>Less than 4 pixels</td><td>Increase the pulse distance if you want more
+      accurate results.</td></tr>
+    </table>
+    <p>The hint suggests a value. Stop the preview, enter it as pulse distance and start again. If the
+    hint reports too few reliable vectors, improve seeding, focus or laser energy first. The live
+    vectors are a quick check: record and <a href="piv-settings.html">analyse</a> the images for your
+    results. In the webcam demo, slowly move a printed page with a fine pattern in front of the
+    camera.</p>
 
     <p>When a recording ends, the images are loaded into the session automatically. Step through
     the pairs with the frame slider and run a quick <a href="analyze.html">analysis</a> to see

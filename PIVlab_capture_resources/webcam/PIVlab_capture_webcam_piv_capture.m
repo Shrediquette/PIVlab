@@ -26,13 +26,24 @@ set(frame_nr_display,'String','');
 caxis(PIVlab_axis,[0 2^8]); %seems to be a workaround to force preview to show full data range...
 displayed_img_amount=0;
 captured_amount=0;
+realtime = []; %live displacement in the PIV preview ("Displacement", acquisition.realtime_piv)
 while getappdata(hgui,'cancel_capture') ~=1 && captured_amount < img_amount
+	do_displacement = isinf(img_amount) && isequal(getappdata(hgui,'realtime_piv_enabled'),1);
 	imgA=web_cam.snapshot;
 	pause(0.05)
 	imgB=web_cam.snapshot;
-	pause(0.2)
+	if do_displacement
+		pause(0.01) %more updates per second; the Stop button is processed here
+	else
+		pause(0.2)
+	end
 	ima = imgA;
 	image_handle_webcam.CData = imgA;
+	if do_displacement
+		realtime = acquisition.realtime_piv(realtime,{im2gray(imgA),im2gray(imgB)},8,true);
+	elseif ~isempty(realtime)
+		realtime = acquisition.realtime_piv(realtime,{},8,false); %unticked: removes the displacement display
+	end
 	drawnow limitrate
 	if ~isinf(img_amount)
 		set(frame_nr_display,'String',['Image nr.: ' int2str(round(captured_amount))]);
@@ -75,6 +86,7 @@ while getappdata(hgui,'cancel_capture') ~=1 && captured_amount < img_amount
 	end
 	captured_amount=captured_amount+1;
 end
+acquisition.realtime_piv(realtime,{},8,false); %removes the displacement display
 
 if ~isinf(img_amount)
 	set(frame_nr_display,'String','Getting image data to GUI...');

@@ -1,0 +1,214 @@
+function rt = realtime_piv(rt, source, bits, enabled)
+%REALTIME_PIV Live displacement in the PIV preview ("Displacement"). Called by the capture loop of the camera.
+%   rt = acquisition.realtime_piv(rt, source, bits, enabled)
+%   rt        state; [] = not running
+%   source    videoinput of the camera (one frame per trigger: A, B, A, B, ...), or {A, B}: grey images of a camera
+%             without synchronizer (webcam)
+%   bits      bit depth of the images
+%   enabled   false: stop the calculation and remove the overlay (rt = [])
+%   While it runs, it takes all frames out of the memory of the camera (instead of flushdata).
+%
+%   Every call returns at once: the newest image pair is analysed on a background worker
+%   (acquisition.realtime_calculate), one pair at a time, and shown by the first call after it is ready.
+%   An error stops the display of the displacement, never the camera.
+if ~enabled
+    if ~isempty(rt)
+        cancel_job(rt);
+        acquisition.realtime_overlay(rt.overlay);
+    end
+    rt = [];
+    return
+end
+if isempty(rt)
+    rt = new_state(bits, ~iscell(source));
+end
+if ~isempty(rt.failed)
+    if ~iscell(source)
+        flushdata(source);
+    end
+    return
+end
+try
+    if iscell(source)
+        rt = step_with_pair(rt, source{1}, source{2});
+    else
+        rt = one_step(rt, source);
+    end
+catch ME
+    disp(getReport(ME, 'extended', 'hyperlinks', 'off'))
+    rt = give_up(rt, ['Displacement stopped: ' ME.message]);
+end
+end
+
+function rt = new_state(bits, with_synchronizer)
+rt = struct('bits', bits, 'use_gpu', double(piv.gpu_available), 'restarts', 0, 'laser_was_off', false, 'binning', [], ...
+    'job', [], 'background', true, 'result_times', [], 'overlay', [], 'history', [], 'failed', '');
+rt.min_correlation = 0;
+if ~with_synchronizer
+    rt.pulse_distance = []; % no pulse distance to suggest
+    rt.limits = [];
+    rt.min_correlation = 0.5; % no vectors in areas without structure; same value as the default of the correlation filter
+    return
+end
+handles = gui.gethand;
+rates = get(handles.ac_fps, 'String');
+rt.frame_rate = str2double(rates(get(handles.ac_fps, 'Value')));
+rt.pulse_distance = str2double(get(handles.ac_interpuls, 'String'));
+shortest = gui.retr('min_allowed_interframe');
+if isempty(shortest)
+    shortest = 1;
+end
+rt.limits = [shortest, 1e6 / rt.frame_rate];
+rt.reader = acquisition.realtime_read_pair([], rt.frame_rate);
+end
+
+function rt = step_with_pair(rt, A, B)
+% camera without synchronizer: the capture loop knows A and B
+[rt, r] = fetch_result(rt);
+if isempty(rt.job) && ~isequal(A, B) % equal: the camera did not deliver a new image
+    [rt, r] = start_calculation(rt, A, B, r);
+end
+if ~isempty(r)
+    rt = show_result(rt, r);
+end
+end
+
+function rt = one_step(rt, vid)
+%% laser switched off / on: the order of the images starts again
+if ~isequal(gui.retr('laser_running'), 1)
+    flushdata(vid);
+    rt.laser_was_off = true;
+    rt.history = [];
+    rt.overlay = show(rt, [], {'Displacement: the laser is off'}, []);
+    return
+end
+if rt.laser_was_off
+    rt = restart_camera(rt, vid);
+    rt.laser_was_off = false;
+end
+%% result of the background calculation
+rt.reader = acquisition.realtime_read_pair(rt.reader, vid, false); % takes some time: the result may be ready after it
+[rt, r] = fetch_result(rt);
+%% newest image pair
+[rt.reader, A, B] = acquisition.realtime_read_pair(rt.reader, vid, isempty(rt.job));
+if strcmp(rt.reader.order.state, 'lost')
+    if rt.reader.order.number > 0
+        rt = give_up(rt, 'Displacement stopped: images were lost. Untick and tick "Displacement" to start again');
+    elseif rt.restarts >= 2
+        rt = give_up(rt, 'Displacement stopped: the order of the images is not known');
+    else % ticked while the camera was running: the frames before are unknown, so start again with an A image
+        rt.restarts = rt.restarts + 1;
+        rt = restart_camera(rt, vid);
+    end
+    return
+end
+%% next calculation
+if ~isempty(A)
+    [rt, r] = start_calculation(rt, A, B, r);
+end
+if strcmp(rt.reader.order.state, 'checking')
+    rt.overlay = show(rt, [], {'Displacement: images arrive late, checking their order...'}, []);
+elseif ~isempty(r)
+    rt = show_result(rt, r);
+end
+end
+
+function [rt, r] = fetch_result(rt)
+% r: result of the background calculation, [] = not ready
+r = [];
+if ~isempty(rt.job) && strcmp(rt.job.State, 'finished')
+    r = fetchOutputs(rt.job);
+    rt.job = [];
+end
+end
+
+function [rt, r] = start_calculation(rt, A, B, r)
+% on a background worker; without one, the result r is ready at once
+if isempty(rt.binning)
+    rt.binning = acquisition.realtime_binning([], size(A), rt.use_gpu);
+end
+if rt.background
+    try
+        rt.job = parfeval(backgroundPool, @acquisition.realtime_calculate, 1, A, B, rt.binning.value, rt.use_gpu, rt.bits, rt.min_correlation);
+    catch ME
+        disp(['Displacement: no background worker, the calculation runs in the capture loop. ' ME.message])
+        rt.background = false;
+    end
+end
+if ~rt.background
+    r = acquisition.realtime_calculate(A, B, rt.binning.value, rt.use_gpu, rt.bits, rt.min_correlation);
+end
+end
+
+function rt = show_result(rt, r)
+if rt.use_gpu && ~r.use_gpu % the graphics card failed
+    rt.use_gpu = 0;
+    rt.binning = [];
+elseif ~isempty(rt.result_times) && ~isempty(rt.binning) && r.binning == rt.binning.value % the first call takes longer (start of the graphics card)
+    rt.binning = acquisition.realtime_binning(rt.binning, r.duration);
+end
+rt.result_times = [rt.result_times, posixtime(datetime('now'))];
+rt.result_times = rt.result_times(max(1, end - 10) : end);
+rate = 0;
+if numel(rt.result_times) > 1
+    rate = (numel(rt.result_times) - 1) / (rt.result_times(end) - rt.result_times(1));
+end
+[rt.history, hint] = acquisition.realtime_hint(rt.history, r.u, r.v, rt.pulse_distance, rt.limits);
+windows = strjoin(string(r.window), ' + ');
+where = 'processor';
+if r.use_gpu
+    where = 'graphics card';
+end
+status = {statistics('u', r.u), statistics('v', r.v), ...
+    sprintf('Binning %d, interrogation area %s px, %.0f %% valid, %.1f updates/s (%s)', r.binning, windows, 100 * r.valid, rate, where)};
+rt.overlay = show(rt, r, status, hint);
+end
+
+function line = statistics(name, u)
+u = double(u(~isnan(u)));
+if isempty(u)
+    line = [name ': no valid vectors'];
+else
+    line = sprintf('%s: mean %.2f, min %.2f, max %.2f, std %.2f px', name, mean(u), min(u), max(u), std(u));
+end
+end
+
+function overlay = show(rt, r, status, hint)
+overlay = acquisition.realtime_overlay(rt.overlay, gui.retr('pivlab_axis'), r, status, hint);
+end
+
+function rt = cancel_job(rt)
+if ~isempty(rt.job)
+    cancel(rt.job);
+    rt.job = [];
+end
+end
+
+function rt = give_up(rt, message)
+rt = cancel_job(rt);
+rt.reader = []; % frees the kept frames
+rt.failed = message;
+disp(message)
+rt.overlay = show(rt, [], {message}, []);
+end
+
+function rt = restart_camera(rt, vid)
+% Synchronizer off, camera start, synchronizer on, as at the start of the PIV preview: the first frame is A.
+rt = cancel_job(rt);
+acquisition.control_simple_sync_serial(0, 0);
+stop(vid);
+flushdata(vid);
+rt.reader = acquisition.realtime_read_pair([], rt.frame_rate);
+start(vid);
+pause(0.05)
+if laser_wanted
+    acquisition.control_simple_sync_serial(1, 0);
+    if ~laser_wanted % Stop or the laser button were pressed meanwhile
+        acquisition.control_simple_sync_serial(0, 0);
+    end
+end
+end
+
+function wanted = laser_wanted
+wanted = isequal(gui.retr('laser_running'), 1) && ~isequal(gui.retr('cancel_capture'), 1);
+end

@@ -217,8 +217,8 @@ the corresponding page needs updating:
 - `img_not_mask` checkbox — `Visible off`.
 - `+plot/dcev.m` (Δ/complex-eigenvalue criterion) — orphaned; `derivative_calc.m:153` uses
   `plot.qcrit` instead. Only Q criterion exists; there is no λ₂, Δ or Γ.
-- `ac_realtime_PIV` (`Displacement` checkbox, Camera settings) — tooltip says "NOT IMLEMENTED
-  YET"; and `ac_realtime` (live PIV preview) is `Visible','off'`. Neither is documented.
+- `ac_realtime` (old live PIV preview) is `Visible','off'` and not documented. `ac_realtime_PIV`
+  (`Displacement`) works since 2026-12-27: `capture.html#live-displacement`.
   ⚠️ **Not to be confused with `calib_dolivedetect`** (`Calibration` overlay,
   `generateUI.m:2052`), which *is* live and *is* documented on `capture.html#camera`.
 - `+plot/draw_pixel_background_overlay.m:187-197` holds a **stale duplicate** of the derived-
@@ -615,7 +615,7 @@ Corrections made while reading the source for this:
   since 2026-07-07) is wrong for this control: it is created at `generateUI.m:2052` as the
   `Calibration` overlay checkbox and used by `+acquisition/set_capture_overlay_controls.m`. It is
   documented. The dead-code note was about a *different* control in the camera-calibration panel.
-- **`Displacement` is not implemented** (`ac_realtime_PIV`, tooltip literally says so) and the
+- **`Displacement` was not implemented** (`ac_realtime_PIV`; done 2026-12-27, see `capture.html#live-displacement`) and the
   hidden `ac_realtime` checkbox is `Visible','off'`. The old page listed `Displacement` as an
   available overlay — removed. ⚠️ Note `set_capture_overlay_controls.m:20-25` *enables*
   `ac_realtime_PIV` in PIV preview, which looks like it works — but the control has **no

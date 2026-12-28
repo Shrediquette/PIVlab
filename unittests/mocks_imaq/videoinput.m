@@ -165,6 +165,10 @@ classdef videoinput < handle
                     metadata(k).ChunkData = struct('Timestamp', uint64(round(times(k) * 1e9)));
                 end
             end
+            first = obj.acquired - numel(obj.logged) + 1; % number of the frame since start
+            for k = 1:n
+                metadata(k).FrameNumber = first + k - 1;
+            end
             obj.logged(1:n) = [];
             obj.logged_times(1:n) = [];
         end
