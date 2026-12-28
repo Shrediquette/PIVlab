@@ -70,3 +70,21 @@ masked = false(size(testCase.TestData.A));
 masked(100:180, 90:200) = true;
 compare(testCase, 'passes', 3, 'mask_inpt', masked, 'roi_inpt', [11 21 280 250])
 end
+
+function test_constant_area(testCase)
+% one grey value in a part of the images: no vectors there, with the processor and with the graphics card
+A = testCase.TestData.A;
+B = testCase.TestData.B;
+A(:, 161:end) = 16;
+B(:, 161:end) = 16;
+testCase.TestData.A = A;
+testCase.TestData.B = B;
+compare(testCase, 'passes', 3)
+[imdeform, repeat, do_pad] = piv.corr_quality_params(3);
+[x, ~, u] = piv.piv_FFTmulti(image1=A, image2=B, interrogationarea=64, step=32, passes=3, int2=32, int3=16, use_gpu=1);
+testCase.verifyTrue(all(isnan(u(x > 180))));
+testCase.verifyFalse(any(isnan(u(x > 20 & x < 140)), 'all'));
+[x, ~, u] = piv.piv_FFTmulti(image1=A, image2=B, interrogationarea=64, step=32, passes=3, int2=32, int3=16, use_gpu=1, ...
+    imdeform=imdeform, repeat=repeat, do_linear_correlation=do_pad);
+testCase.verifyTrue(all(isnan(u(x > 180))));
+end

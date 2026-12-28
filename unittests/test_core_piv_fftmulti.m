@@ -181,6 +181,66 @@ testCase.verifyGreaterThan(fraction_different_v, 0.5, ...
 	'vtable2 should differ from vtable at the majority of positions');
 end
 
+function test_constant_areas(testCase)
+% areas with only one grey value: no vectors, correct vectors elsewhere. Not tested: a grey area after CLAHE. CLAHE adds
+% weak steps next to the particles, these windows have more than one grey value and can still give wrong vectors.
+rng(1);
+A = im2uint8(rescale(imgaussfilt(rand(400, 600), 1), 0.1, 1));
+B = circshift(A, [1 2]);
+for grey = [0 16]
+    for clahe = [0 1]
+        if clahe && grey > 0
+            continue
+        end
+        A(:, 301:end) = grey;
+        B(:, 301:end) = grey;
+        image1 = A;
+        image2 = B;
+        if clahe
+            image1 = preproc.PIVlab_preproc(in=A);
+            image2 = preproc.PIVlab_preproc(in=B);
+        end
+        [x, ~, u, v] = piv.piv_FFTmulti(image1=image1, image2=image2, interrogationarea=64, step=32, passes=3, ...
+            int2=32, int3=16, show_warnings=0);
+        what = sprintf('grey value %d, CLAHE %d', grey, clahe);
+        testCase.verifyTrue(all(isnan(u(x > 320))), ['vectors in the constant area: ' what]);
+        good = x > 30 & x < 270;
+        testCase.verifyFalse(any(isnan(u(good))), ['missing vectors beside the constant area: ' what]);
+        testCase.verifyEqual(double(median(u(good))), 2, 'AbsTol', 0.05, what);
+        testCase.verifyEqual(double(median(v(good))), 1, 'AbsTol', 0.05, what);
+    end
+end
+end
+
+function test_constant_in_one_image(testCase)
+A = testCase.TestData.A;
+flat = 50 * ones(size(A), 'like', A);
+for k = 1:2
+    if k == 1
+        [~, ~, u] = piv.piv_FFTmulti(image1=flat, image2=A, interrogationarea=32, step=16);
+    else
+        [~, ~, u] = piv.piv_FFTmulti(image1=A, image2=flat, interrogationarea=32, step=16);
+    end
+    testCase.verifyTrue(all(isnan(u(:))), sprintf('case %d', k));
+end
+end
+
+function test_find_constant_areas(testCase)
+% the fast check of the whole image must find every constant window, at every position
+rng(1);
+A = uint8(randi([1 255], 120, 130));
+testCase.verifyFalse(piv.constant_areas(A, 16));
+for ia = [16 24 32]
+    for k = 1:30
+        B = A;
+        y = randi(120 - ia + 1);
+        x = randi(130 - ia + 1);
+        B(y:y+ia-1, x:x+ia-1) = 7;
+        testCase.verifyTrue(piv.constant_areas(B, ia), sprintf('window of %d px at %d, %d', ia, x, y));
+    end
+end
+end
+
 % -------------------------------------------------------------------------
 % Helpers
 % -------------------------------------------------------------------------

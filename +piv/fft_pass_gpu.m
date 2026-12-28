@@ -12,6 +12,7 @@ function [vector, vector2, correlation_map, planes] = fft_pass_gpu(A, B, big, p)
 %     do_pad, repeat, mask_auto, limit_peak_search_area, subpixfinder   settings of piv.piv_FFTmulti
 %     first_pass, last_pass, want_planes   true / false
 %     masked                  true for masked vectors
+%     constant_areas          true: the images have areas with only one grey value (piv.constant_areas)
 %
 %   vector, vector2   displacement of the first and second peak (second peak and correlation_map: last pass only)
 %   planes            correlation matrices of all windows (want_planes only)
@@ -85,6 +86,9 @@ for o = 0:batch:N-1
     for s = 1:ns
         a = reshape(A(inside + start_a(k) + int32(shift(s, 1) + shift(s, 2) * h)), ia, ia, n);
         b = reshape(b_all{s}(inside_b + start_b(k)), ia, ia, n);
+        if p.constant_areas
+            a = piv.clear_constant_windows(a, b);
+        end
         if (s == 1 && p.last_pass) || p.do_pad
             a0 = a - mean(a, [1 2]);
             b0 = b - mean(b, [1 2]);

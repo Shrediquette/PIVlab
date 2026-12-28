@@ -70,6 +70,7 @@ if opts.use_gpu && ~piv.gpu_available
     opts.use_gpu = 0; % no supported graphics card: same result with the processor
 end
 warning_state = warning('off', 'all');
+constant_areas = piv.constant_areas(A, min(ia)) || piv.constant_areas(B, min(ia)); % areas with only one grey value: no vectors
 A = im2single(A);
 B = im2single(B);
 [h, w] = size(A);
@@ -109,7 +110,7 @@ for p = 1:opts.passes
     end
     xv = xv_new;
     yv = yv_new;
-    [du, dv, du2, dv2] = correlate(A(py, px), b, ia(p), step(p), ny, nx, p, last, opts.mask_auto);
+    [du, dv, du2, dv2] = correlate(A(py, px), b, ia(p), step(p), ny, nx, p, last, opts.mask_auto, constant_areas);
     if last
         u2 = u + du2;
         v2 = v + dv2;
@@ -132,14 +133,14 @@ sizes = unique(max(2 * round([0.75 1 1.5] * ia(end) / 2), 16));
 u = to_new_grid(xv, yv, u, xr, yr);
 v = to_new_grid(xv, yv, v, xr, yr);
 n_light = max(ia(end), 32); % window for the correction of uneven light
-A = local_norm(A, n_light);
+A = local_norm(A, n_light, constant_areas);
 valid = []; % masked pixels do not count
 if any(masked(:)), valid = cast(~masked, 'like', A); end
 for p = 1:opts.matching_passes
     if p > 1, [u, v] = clean_vectors(u, v); end
     [U, V] = dense_field(xr, yr, u, v, 1:w, (1:h)', opts.use_gpu);
     b = piv.sample_enlarged(big, size(B), (1:w) + U, (1:h)' + V);
-    b = local_norm(b, n_light);
+    b = local_norm(b, n_light, constant_areas);
     [u, v, error_map, window_map, correlation_map] = matching_pass(A, b, valid, u, v, xr, yr, sizes, step(end), p == opts.matching_passes);
 end
 % images do not fit to each other (no particles, only noise): keep the result of the FFT passes, so that the
@@ -336,17 +337,20 @@ K1 = cast(g .* t, 'like', like);
 K2 = cast(g .* t.^2, 'like', like);
 end
 
-function I = local_norm(I, N)
+function I = local_norm(I, N, constant_areas)
 % subtract the local mean and divide by the local standard deviation (uneven light)
 b = ones(N, 1, 'like', I) / N;
 c = conv2(ones(size(I, 1), 1, 'like', I), b, 'same') * conv2(ones(1, size(I, 2), 'like', I), b', 'same');
 m = conv2(b, b, I, 'same') ./ c;
 s = conv2(b, b, I .* I, 'same') ./ c - m .* m;
 I = (I - m) ./ sqrt(max(s, 1e-6));
+if constant_areas
+    I(abs(I) < 0.001) = 0; % only rounding errors
+end
 end
 
 %% ------------------------------------------------------------------------------------------------
-function [du, dv, du2, dv2] = correlate(A, B, ia, step, ny, nx, p, last, mask_auto)
+function [du, dv, du2, dv2] = correlate(A, B, ia, step, ny, nx, p, last, mask_auto, constant_areas)
 % FFT cross-correlation of all windows, first (and second) peak with a 3-point Gauss fit
 gpu = isa(A, 'gpuArray');
 N = ny * nx;
@@ -373,6 +377,9 @@ for o = 0:batch:N-1
     idx = inside + first(k);
     a = reshape(A(idx), ia, ia, n);
     b = reshape(B(idx), ia, ia, n);
+    if constant_areas
+        a = piv.clear_constant_windows(a, b);
+    end
     C = reshape(real(ifft2(conj(fft2(a)) .* fft2(b))), ia^2, n);
     lowest = min(C, [], 1);
     if p == 1 && ~isempty(weight)

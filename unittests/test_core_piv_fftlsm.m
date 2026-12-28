@@ -81,6 +81,20 @@ black = zeros(200, 'uint8');
 testCase.verifyTrue(all(isnan(u(:))) && all(isnan(v(:))));
 end
 
+function test_constant_area(testCase)
+% one grey value in a part of the images: no vectors there, the other vectors stay correct
+D = testCase.TestData;
+D.A(:, 161:end) = 16;
+D.B(:, 161:end) = 16;
+for use_gpu = [0 1] % without a graphics card, both use the processor
+	[x, y, u, v] = piv.piv_FFTlsm(image1=D.A, image2=D.B, interrogationarea=64, step=32, passes=3, int2=32, int3=16, ...
+		use_gpu=use_gpu);
+	testCase.verifyTrue(all(isnan(u(x > 190))) && all(isnan(v(x > 190))), sprintf('use_gpu %d', use_gpu));
+	good = x(1, :) > 20 & x(1, :) < 130;
+	testCase.verifyLessThan(rms_error(D, x(:, good), y(:, good), u(:, good), v(:, good)), 0.12);
+end
+end
+
 function test_area_too_small(testCase)
 D = testCase.TestData;
 id = '';

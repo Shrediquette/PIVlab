@@ -113,6 +113,11 @@ if do_correlation_matrices==1
     correlation_matrices=cell(0);
 end
 
+% areas with only one grey value (e.g. a background that was set to black) give no vectors
+window_sizes = [interrogationarea int2 int3 int4];
+smallest = min(window_sizes(1:passes));
+constant_areas = piv.constant_areas(image1_roi(:,:,1), smallest) || piv.constant_areas(image2_roi(:,:,1), smallest);
+
 %% Convert image classes (if desired) to save RAM in the FFT correlation with huge images
 image1_roi = convert_image_class(image1_roi, convert_image_class_type);
 image2_roi = convert_image_class(image2_roi, convert_image_class_type);
@@ -340,7 +345,7 @@ for multipass = 1:passes
                 'first_y', double(miniy), 'first_x', double(minix), 'u', [], 'v', [], 'do_pad', do_pad, ...
                 'repeat', repeat == 1 && multipass == passes, 'mask_auto', mask_auto, 'limit_peak_search_area', limit_peak_search_area, ...
                 'subpixfinder', subpixfinder, 'first_pass', multipass == 1, 'last_pass', multipass == passes, ...
-                'want_planes', do_correlation_matrices == 1, 'masked', mask(masked_ys, masked_xs));
+                'want_planes', do_correlation_matrices == 1, 'constant_areas', constant_areas, 'masked', mask(masked_ys, masked_xs));
             image2_enlarged = [];
             if multipass > 1
                 card.u = U;
@@ -402,7 +407,7 @@ for multipass = 1:passes
                     correlation_map(batch_offset+(1:batch_len)) = calculate_correlation_map(image1_cut, image2_cut);
                 end
                 % Do 2D FFT
-                result_conv(:,:,batch_offset+(1:batch_len)) = do_correlations(image1_cut, image2_cut, do_pad, interrogationarea);
+                result_conv(:,:,batch_offset+(1:batch_len)) = do_correlations(image1_cut, image2_cut, do_pad, interrogationarea, constant_areas);
                 if keep_all_images_in_memory
                     all_sub_images_1(:,:,batch_offset+(1:batch_len))= image1_cut; %#ok<UNRCH> %if desired: keep all matrices in memory
                     all_sub_images_2(:,:,batch_offset+(1:batch_len))= image2_cut;%if desired: keep all matrices in memory
@@ -426,7 +431,7 @@ for multipass = 1:passes
                         image2_cut(:,:,l) = image2_crop_i1(ys, xs);
                     end
                 end
-                result_convB = do_correlations(image1_cut, image2_cut, do_pad, interrogationarea);
+                result_convB = do_correlations(image1_cut, image2_cut, do_pad, interrogationarea, constant_areas);
                 %figure;imagesc(image1_cut(:,:,100));colormap('gray');figure;imagesc(image2_cut(:,:,100));colormap('gray')
                 %% Shift right bot
                 if multipass == 1
@@ -443,7 +448,7 @@ for multipass = 1:passes
                         image2_cut(:,:,l) = image2_crop_i1(ys, xs);
                     end
                 end
-                result_convC = do_correlations(image1_cut, image2_cut, do_pad, interrogationarea);
+                result_convC = do_correlations(image1_cut, image2_cut, do_pad, interrogationarea, constant_areas);
                 %% Shift left top
                 if multipass == 1
                     image2_crop_i1 = image2_roi(miniy-ms:maxiy+interrogationarea-1-ms, minix-ms:maxix+interrogationarea-1-ms);
@@ -459,7 +464,7 @@ for multipass = 1:passes
                         image2_cut(:,:,l) = image2_crop_i1(ys, xs);
                     end
                 end
-                result_convD = do_correlations(image1_cut, image2_cut, do_pad, interrogationarea);
+                result_convD = do_correlations(image1_cut, image2_cut, do_pad, interrogationarea, constant_areas);
                 %% Shift right top
                 if multipass == 1
                     image2_crop_i1 = image2_roi(miniy-ms:maxiy+interrogationarea-1-ms, minix+ms:maxix+interrogationarea-1+ms);
@@ -475,7 +480,7 @@ for multipass = 1:passes
                         image2_cut(:,:,l) = image2_crop_i1(ys, xs);
                     end
                 end
-                result_convE = do_correlations(image1_cut, image2_cut, do_pad, interrogationarea);
+                result_convE = do_correlations(image1_cut, image2_cut, do_pad, interrogationarea, constant_areas);
                 %% Combine results
                 result_conv = result_conv.*result_convB.*result_convC.*result_convD.*result_convE;
             end
@@ -966,8 +971,11 @@ padded_image = [image zeros(size(image,1),padsize-1,size(image,3)); zeros(padsiz
 end
 
 %% Correlate two stacks of images using FFT-based convolution
-function result_conv = do_correlations(image1_cut, image2_cut, do_pad, padsize)
+function result_conv = do_correlations(image1_cut, image2_cut, do_pad, padsize, constant_areas)
 orig_size = size(image1_cut);
+if constant_areas
+    image1_cut = piv.clear_constant_windows(image1_cut, image2_cut);
+end
 if do_pad
     % pad and subtract mean to avoid high frequencies at border of correlation
     image1_cut = meanzeropad(image1_cut, padsize);
