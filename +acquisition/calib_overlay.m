@@ -20,6 +20,8 @@ function varargout = calib_overlay(what, varargin)
 %       too (ov: acquisition.camera_overlap; none when ~ov.ok); line: "Overlap: xx %" for the status block
 %   h = acquisition.calib_overlay('camera_label', ax, camera, x, y)
 %       label " CAMERA k " in the camera's colour, its bottom left corner at (x, y)
+%   h = acquisition.calib_overlay('text', ax, tag)
+%       text object in the style of the status block, also for other overlays (acquisition.realtime_overlay)
 %   map = acquisition.calib_overlay('colormap')
 %       grey colour map of the camera images, darkest and brightest values marked (green / red: clipping)
 %   style = acquisition.calib_overlay('style', mode)
@@ -40,6 +42,8 @@ switch what
 		varargout{1} = draw_overlap(varargin{:});
 	case 'camera_label'
 		varargout{1} = camera_label(varargin{:});
+	case 'text'
+		varargout{1} = overlay_object(varargin{:},'text');
 	case 'colormap'
 		varargout{1} = live_colormap();
 	case 'style'

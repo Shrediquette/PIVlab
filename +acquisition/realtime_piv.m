@@ -42,7 +42,7 @@ end
 
 function rt = new_state(bits, with_synchronizer)
 rt = struct('bits', bits, 'use_gpu', double(piv.gpu_available), 'restarts', 0, 'laser_was_off', false, 'binning', [], ...
-    'job', [], 'background', true, 'result_times', [], 'overlay', [], 'history', [], 'failed', '');
+    'job', [], 'background', true, 'result_times', [], 'overlay', [], 'history', [], 'average', [], 'text_time', -Inf, 'failed', '');
 rt.min_correlation = 0;
 if ~with_synchronizer
     rt.pulse_distance = []; % no pulse distance to suggest
@@ -79,7 +79,8 @@ if ~isequal(gui.retr('laser_running'), 1)
     flushdata(vid);
     rt.laser_was_off = true;
     rt.history = [];
-    rt.overlay = show(rt, [], {'Displacement: the laser is off'}, []);
+    rt.average = [];
+    rt = show_message(rt, 'Displacement: the laser is off');
     return
 end
 if rt.laser_was_off
@@ -107,7 +108,7 @@ if ~isempty(A)
     [rt, r] = start_calculation(rt, A, B, r);
 end
 if strcmp(rt.reader.order.state, 'checking')
-    rt.overlay = show(rt, [], {'Displacement: images arrive late, checking their order...'}, []);
+    rt = show_message(rt, 'Displacement: images arrive late, checking their order...');
 elseif ~isempty(r)
     rt = show_result(rt, r);
 end
@@ -154,27 +155,38 @@ if numel(rt.result_times) > 1
     rate = (numel(rt.result_times) - 1) / (rt.result_times(end) - rt.result_times(1));
 end
 [rt.history, hint] = acquisition.realtime_hint(rt.history, r.u, r.v, rt.pulse_distance, rt.limits);
-windows = strjoin(string(r.window), ' + ');
-where = 'processor';
-if r.use_gpu
-    where = 'graphics card';
+[rt.average, average] = acquisition.realtime_average(rt.average, rt.result_times(end), r.u, r.v);
+texts = [];
+if rt.result_times(end) - rt.text_time > 0.45 % new text about twice per second, readable by eye; new arrows with every result
+    rt.text_time = rt.result_times(end);
+    where = 'processor';
+    if r.use_gpu
+        where = 'graphics card';
+    end
+    texts.numbers = {number_line('u', average.u), number_line('v', average.v)};
+    texts.status = {range_line('u', average.u), range_line('v', average.v), ...
+        sprintf('Binning %d, interrogation area %s px', r.binning, strjoin(string(r.window), ' + ')), ...
+        sprintf('%.0f %% valid, %.1f updates/s (%s)', 100 * r.valid, rate, where)};
+    texts.hint = hint;
 end
-status = {statistics('u', r.u), statistics('v', r.v), ...
-    sprintf('Binning %d, interrogation area %s px, %.0f %% valid, %.1f updates/s (%s)', r.binning, windows, 100 * r.valid, rate, where)};
-rt.overlay = show(rt, r, status, hint);
-end
-
-function line = statistics(name, u)
-u = double(u(~isnan(u)));
-if isempty(u)
-    line = [name ': no valid vectors'];
-else
-    line = sprintf('%s: mean %.2f, min %.2f, max %.2f, std %.2f px', name, mean(u), min(u), max(u), std(u));
-end
+rt.overlay = acquisition.realtime_overlay(rt.overlay, gui.retr('pivlab_axis'), r, texts);
 end
 
-function overlay = show(rt, r, status, hint)
-overlay = acquisition.realtime_overlay(rt.overlay, gui.retr('pivlab_axis'), r, status, hint);
+function line = number_line(name, average)
+line = sprintf('%s mean: %+.2f px', name, average(1));
+end
+
+function line = range_line(name, average)
+line = sprintf('%s: min %+.2f, max %+.2f, std %.2f px', name, average(2), average(3), average(4));
+end
+
+function rt = show_message(rt, message)
+% at once, without arrows and numbers; the numbers come back with the next result
+rt.text_time = -Inf;
+texts.numbers = {};
+texts.status = {message};
+texts.hint = [];
+rt.overlay = acquisition.realtime_overlay(rt.overlay, gui.retr('pivlab_axis'), [], texts);
 end
 
 function rt = cancel_job(rt)
@@ -189,12 +201,14 @@ rt = cancel_job(rt);
 rt.reader = []; % frees the kept frames
 rt.failed = message;
 disp(message)
-rt.overlay = show(rt, [], {message}, []);
+rt = show_message(rt, message);
 end
 
 function rt = restart_camera(rt, vid)
 % Synchronizer off, camera start, synchronizer on, as at the start of the PIV preview: the first frame is A.
 rt = cancel_job(rt);
+rt.history = [];
+rt.average = [];
 acquisition.control_simple_sync_serial(0, 0);
 stop(vid);
 flushdata(vid);

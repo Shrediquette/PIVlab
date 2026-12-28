@@ -279,9 +279,8 @@ end
 
 function test_arrows_cut_at_border(testCase)
 % arrows that point out of the image on all four sides: the limits stay at the image, also with automatic limits
-f = figure('Visible', 'off');
-testCase.addTeardown(@delete, f);
-target_axis = axes(f);
+helper_start_pivlab();
+target_axis = gui.retr('pivlab_axis');
 imagesc(zeros(480, 640), 'Parent', target_axis);
 axis(target_axis, 'image');
 [r.x, r.y] = meshgrid(single(17:16:624), single(17:16:464));
@@ -289,7 +288,7 @@ r.u = 10 * sign(r.x - 320);
 r.v = 10 * sign(r.y - 240);
 overlay = [];
 for i = 1:2 % new arrows, updated arrows
-    overlay = acquisition.realtime_overlay(overlay, target_axis, r, {'status'}, []);
+    overlay = acquisition.realtime_overlay(overlay, target_axis, r, []);
     overlay.arrows.UData = 5 * overlay.arrows.UData; % far over the border
     overlay.arrows.VData = 5 * overlay.arrows.VData;
     drawnow
@@ -299,6 +298,132 @@ verifyEqual(testCase, [char(overlay.arrows.Clipping) ' ' char(target_axis.Clippi
 acquisition.realtime_overlay(overlay);
 imagesc(zeros(200, 300), 'Parent', target_axis); % next image of another size
 verifyEqual(testCase, [target_axis.XLim target_axis.YLim], [0.5 300.5 0.5 200.5], 'limits of the next image');
+end
+
+function test_arrow_length_as_in_pivlab(testCase)
+% same arrows as the normal vector display, with the settings of "Modify plot appearance"
+helper_start_pivlab();
+h = gui.gethand;
+f = figure('Visible', 'off');
+testCase.addTeardown(@delete, f);
+live = axes(f);
+normal = axes(f);
+[r.x, r.y] = meshgrid(single(17:16:624), single(17:16:464));
+[r.u, r.v] = true_displacement(r.x, r.y);
+r.u(5:9, 7:12) = NaN;
+r.v(5:9, 7:12) = NaN;
+o = struct('interp_color', [1 0 0], 'secondpeak_color', [0 0 1], 'uniform', false, 'power', false, 'power_factor', 1, 'vecwidth', 1, ...
+    'masktransp', 100, 'ref_position', 'Off', 'calu', 1, 'calv', 1, 'subtr_u', 0, 'subtr_v', 0);
+overlay = [];
+settings = {0 '5' '1'; 0 '12' '1'; 0 '5' '2'; 1 '5' '1'; 1 '5' '2'}; % autoscale, vector scale, every nth vector
+for k = 1:size(settings, 1)
+    set(h.autoscale_vec, 'Value', settings{k, 1});
+    set(h.vectorscale, 'String', settings{k, 2});
+    set(h.nthvect, 'String', settings{k, 3});
+    overlay = acquisition.realtime_overlay(overlay, live, r, []); % the settings act at the next update
+    x = double(r.x);
+    y = double(r.y);
+    u = double(r.u);
+    v = double(r.v);
+    [skip, scale] = plot.scale_vector_display(h, x, y, u, v);
+    q = plot.draw_vectors(normal, x, y, u, v, double(~isnan(u)), skip, scale, [0 1 0], o);
+    shown = ~isnan(overlay.arrows.UData);
+    name = strjoin(string(settings(k, :)), ', ');
+    verifyEqual(testCase, [overlay.arrows.XData(shown) overlay.arrows.YData(shown) overlay.arrows.UData(shown) overlay.arrows.VData(shown)], ...
+        [q.XData(:) q.YData(:) q.UData(:) q.VData(:)], 'AbsTol', 1e-9, name);
+    cla(normal);
+end
+% no valid entries: defaults
+set(h.autoscale_vec, 'Value', 0);
+set(h.vectorscale, 'String', '');
+set(h.nthvect, 'String', '');
+overlay = acquisition.realtime_overlay(overlay, live, r, []);
+verifyEqual(testCase, overlay.arrows.UData, 5 * double(r.u), 'AbsTol', 1e-9);
+% still scene: tiny arrows
+r.u = 0.02 * r.u;
+r.v = 0.02 * r.v;
+overlay = acquisition.realtime_overlay(overlay, live, r, []);
+verifyLessThan(testCase, max(hypot(overlay.arrows.UData(:), overlay.arrows.VData(:))), 1);
+% no valid vector, and many vectors
+set(h.autoscale_vec, 'Value', 1);
+r.u(:) = NaN;
+r.v(:) = NaN;
+overlay = acquisition.realtime_overlay(overlay, live, r, []);
+[r.x, r.y] = meshgrid(single(17:16:4500), single(17:16:4500));
+r.u = 0 * r.x + 3;
+r.v = 0 * r.x;
+overlay = acquisition.realtime_overlay(overlay, live, r, []);
+verifyLessThanOrEqual(testCase, numel(overlay.arrows.UData), 2500);
+spacing = overlay.arrows.XData(1, 2) - overlay.arrows.XData(1, 1);
+verifyEqual(testCase, overlay.arrows.UData(1), sqrt(2) * spacing, 'RelTol', 0.02, 'autoscale for the drawn arrows');
+end
+
+function test_average(testCase)
+% numbers: average over the image pairs of the last second, by time; pairs with few vectors do not count
+u = ones(10, 'single');
+u(1:4) = NaN;
+[h, average] = acquisition.realtime_average([], 100, 2 * u, -u);
+verifyEqual(testCase, [average.u average.v], [2 2 2 0 -1 -1 -1 0], 'start: the values that are there');
+[h, average] = acquisition.realtime_average(h, 100.1, 4 * u, -3 * u);
+verifyEqual(testCase, [average.u(1) average.v(1)], [3 -2]);
+few = nan(10, 'single');
+few(1:19) = 100;
+[h, average] = acquisition.realtime_average(h, 100.9, few, few);
+verifyEqual(testCase, average.u(1), 3, 'too few vectors');
+[h, average] = acquisition.realtime_average(h, 101.05, 10 * u, u);
+verifyEqual(testCase, average.u(1), 7, 'the first pair is older than 1 s');
+[h, average] = acquisition.realtime_average(h, 105, few, few);
+verifyEmpty(testCase, h);
+verifyTrue(testCase, all(isnan([average.u average.v])));
+end
+
+function test_text_block(testCase)
+% one block below the yellow status text (pixel 100, 100): it follows the size of the image on the screen, always
+% fits into the image, and nothing overlaps
+helper_start_pivlab();
+f = figure('Visible', 'off');
+testCase.addTeardown(@delete, f);
+texts.numbers = {'u mean: +2.92 px', 'v mean: -0.88 px'};
+texts.status = {'u: min -1.01, max +3.10, std 0.41 px', 'v: min -1.01, max +3.10, std 0.41 px', ...
+    'Binning 1, interrogation area 64 + 32 px', '100 % valid, 6.8 updates/s (graphics card)'};
+texts.hint = struct('state', 'ok', 'text', 'Fastest flow 3.2 px: pulse distance could be increased, e.g. 1000 us');
+sizes = [640 480; 1936 1216; 400 1216; 1936 400; 1936 200];
+for k = 1:size(sizes, 1)
+    font = [0 0];
+    for window = 1:2 % large and small window
+        target_axis = axes(f, 'Units', 'pixels', 'Position', [10 10 [1200 900] / window]);
+        imagesc(zeros(sizes(k, 2), sizes(k, 1)), 'Parent', target_axis);
+        axis(target_axis, 'image');
+        yellow = text(target_axis, 100, 100, 'PIV preview', 'Units', 'data');
+        overlay = acquisition.realtime_overlay([], target_axis, [], texts);
+        drawnow
+        yellow.Units = 'normalized';
+        boxes = overlay.numbers.Extent; % x, y, width, height; image = 0 ... 1
+        if strcmp(overlay.status.Visible, 'on')
+            boxes = [boxes; overlay.status.Extent]; %#ok<AGROW>
+        end
+        if strcmp(overlay.hint.Visible, 'on')
+            boxes = [boxes; overlay.hint.Extent]; %#ok<AGROW>
+        end
+        name = sprintf('%d x %d, window %d', sizes(k, :), window);
+        verifyGreaterThanOrEqual(testCase, min(boxes(:, 1:2), [], 'all'), 0, name);
+        verifyLessThanOrEqual(testCase, max(boxes(:, 1:2) + boxes(:, 3:4), [], 'all'), 1, name);
+        if size(boxes, 1) > 1
+            verifyGreaterThanOrEqual(testCase, boxes(1:end-1, 2), boxes(2:end, 2) + boxes(2:end, 4), [name ': one below the other']);
+        end
+        verifyTrue(testCase, boxes(1, 2) + boxes(1, 4) <= yellow.Extent(2) || boxes(end, 2) >= yellow.Extent(2) + yellow.Extent(4), ...
+            [name ': yellow text not covered']);
+        font(window) = overlay.numbers.FontSize;
+        if k <= 2
+            verifySize(testCase, boxes, [3 4], 'usual image: everything is shown');
+        end
+        acquisition.realtime_overlay(overlay);
+        delete(target_axis);
+    end
+    if k <= 2
+        verifyGreaterThan(testCase, font(1), font(2), 'large window: larger numbers');
+    end
+end
 end
 
 %% PIV preview
@@ -311,18 +436,18 @@ reg.drop{1} = 8;
 setappdata(0, 'mock_imaq', reg);
 h = gui.gethand;
 set(h.ac_realtime_PIV, 'Value', 1);
-steps = {2.5, 'look'; 0.1, 'untick'; 0.5, 'look'; 0.1, 'tick'; 2, 'look'; 0.1, 'stop'};
+steps = {0, 'wait'; 1, 'look'; 0.1, 'untick'; 0.5, 'look'; 0.1, 'tick'; 0.1, 'wait'; 1, 'look'; 0.1, 'stop'};
 seen = run_preview(steps);
 verify_vectors(testCase, seen{1}, 'ticked before the start');
 verifyEqual(testCase, [seen{2}.objects seen{2}.enabled], [0 1], 'unticked: everything removed');
 verify_vectors(testCase, seen{3}, 'ticked again');
-verifyEmpty(testCase, findall(getappdata(0, 'hgui'), 'Tag', 'realtime_piv'), 'removed after Stop');
+verifyEmpty(testCase, findall(getappdata(0, 'hgui'), '-regexp', 'Tag', '^realtime_piv'), 'removed after Stop');
 end
 
 function test_preview_2_80(testCase)
 % OPTOcam 2/80 (no camera timestamps), ticked while running
 start_preview_gui('basler', 1, 25);
-seen = run_preview({1, 'look'; 0.1, 'tick'; 2.5, 'look'; 0.1, 'stop'});
+seen = run_preview({1, 'look'; 0.1, 'tick'; 0.1, 'wait'; 1, 'look'; 0.1, 'stop'});
 verifyEqual(testCase, seen{1}.objects, 0, 'not ticked: nothing');
 verify_vectors(testCase, seen{2}, 'ticked while running');
 end
@@ -332,10 +457,11 @@ function test_preview_laser_off_on(testCase)
 start_preview_gui('v2', 1, 25);
 h = gui.gethand;
 set(h.ac_realtime_PIV, 'Value', 1);
-seen = run_preview({2, 'look'; 0.1, 'laser_off'; 0.5, 'look'; 0.1, 'laser_on'; 2, 'look'; 0.1, 'stop'});
+seen = run_preview({0, 'wait'; 1, 'look'; 0.1, 'laser_off'; 0.5, 'look'; 0.1, 'laser_on'; 0.1, 'wait'; 1, 'look'; 0.1, 'stop'});
 verify_vectors(testCase, seen{1}, 'before');
 verifyEqual(testCase, seen{2}.arrows, 0, 'laser off');
 verifySubstring(testCase, seen{2}.text, 'laser is off');
+verifyEmpty(testCase, seen{2}.numbers, 'laser off');
 verify_vectors(testCase, seen{3}, 'laser on again');
 end
 
@@ -354,18 +480,18 @@ end
 function test_webcam_preview(testCase)
 % webcam: ticked while running, camera without new images, unticked, Stop
 start_webcam_gui(testCase);
-seen = run_preview({1, 'look'; 0.1, 'tick'; 3, 'look'; 0.1, 'freeze'; 1, 'look'; 0.1, 'look'; 0.1, 'unfreeze'; 0.1, 'untick'; 0.5, 'look'; 0.1, 'stop'});
+seen = run_preview({1, 'look'; 0.1, 'tick'; 0.1, 'wait'; 1.5, 'look'; 0.1, 'freeze'; 1, 'look'; 0.1, 'look'; 0.1, 'unfreeze'; 0.1, 'untick'; 0.5, 'look'; 0.1, 'stop'});
 verifyEqual(testCase, [seen{1}.objects seen{1}.enabled], [0 1], 'not ticked: nothing');
 verifyGreaterThan(testCase, seen{2}.arrows, 300);
 verifyEqual(testCase, means_in_text(seen{2}), [3; 1], 'AbsTol', 0.2);
 verifyEqual(testCase, seen{2}.hint, 'Fastest flow 3.2 px (aim for 4 to 8 px)');
 verifyLessThan(testCase, seen{2}.last_column, 440, 'no arrows on the plain wall (structure ends at column 400)');
-fprintf('webcam: %s\n', seen{2}.text);
+fprintf('webcam: %s | %s\n', seen{2}.numbers, seen{2}.text);
 verifyEqual(testCase, seen{3}.text, seen{4}.text, 'no new images: no new results');
 target_axis = gui.retr('pivlab_axis');
 verifyEqual(testCase, [target_axis.XLim target_axis.YLim], [0.5 640.5 0.5 480.5], 'the axes show the image only');
 verifyEqual(testCase, seen{5}.objects, 0, 'unticked: everything removed');
-verifyEmpty(testCase, findall(getappdata(0, 'hgui'), 'Tag', 'realtime_piv'), 'removed after Stop');
+verifyEmpty(testCase, findall(getappdata(0, 'hgui'), '-regexp', 'Tag', '^realtime_piv'), 'removed after Stop');
 end
 
 function test_webcam_recording(testCase)
@@ -428,6 +554,7 @@ end
 % -------------------------------------------------------------------------
 
 function verify_vectors(testCase, seen, name)
+name = [name ' (' seen.numbers ' | ' seen.text ')'];
 verifyGreaterThan(testCase, seen.arrows, 100, name);
 verifyGreaterThan(testCase, seen.direction(1), 0, [name ': u']);
 verifyGreaterThan(testCase, seen.direction(2), 0, [name ': v']);
@@ -436,7 +563,7 @@ verifySubstring(testCase, seen.hint, 'could be increased', name);
 end
 
 function means = means_in_text(seen)
-means = sscanf(strjoin(regexp(seen.text, '(?<=mean )-?[\d.]+', 'match')), '%f');
+means = sscanf(seen.numbers, 'u mean: %f px | v mean: %f px');
 end
 
 function seen = run_preview(steps)
@@ -471,6 +598,12 @@ if toc(S.last) < S.steps{S.next, 1}
 end
 h = gui.gethand;
 switch S.steps{S.next, 2}
+    case 'wait' % for the first arrows: the start of the graphics card can take several seconds
+        arrows = findall(hgui, 'Tag', 'realtime_piv_arrows');
+        if (isempty(arrows) || strcmp(arrows(1).Visible, 'off')) && toc(S.last) < 20
+            return
+        end
+        fprintf('first arrows after %.1f s\n', toc(S.last));
     case {'tick', 'untick'}
         set(h.ac_realtime_PIV, 'Value', double(strcmp(S.steps{S.next, 2}, 'tick')));
         acquisition.realtime_piv_Callback(h.ac_realtime_PIV);
@@ -485,9 +618,9 @@ switch S.steps{S.next, 2}
         W.frozen = strcmp(S.steps{S.next, 2}, 'freeze');
         setappdata(0, 'mock_webcam', W);
     case 'look'
-        objects = findall(hgui, 'Tag', 'realtime_piv');
+        objects = findall(hgui, '-regexp', 'Tag', '^realtime_piv');
         r = struct('objects', numel(objects), 'enabled', strcmp(get(h.ac_realtime_PIV, 'Enable'), 'on'), 'arrows', 0, 'direction', [0 0], ...
-            'text', '', 'hint', '', 'frames_drawn', getappdata(img(1), 'frames_drawn'), 'last_column', 0);
+            'numbers', '', 'text', '', 'hint', '', 'frames_drawn', getappdata(img(1), 'frames_drawn'), 'last_column', 0);
         for k = 1:numel(objects)
             if isa(objects(k), 'matlab.graphics.chart.primitive.Quiver')
                 if strcmp(objects(k).Visible, 'on')
@@ -495,10 +628,12 @@ switch S.steps{S.next, 2}
                     r.last_column = max(objects(k).XData(~isnan(objects(k).UData)));
                     r.direction = [median(objects(k).UData(:), 'omitnan') median(objects(k).VData(:), 'omitnan')];
                 end
-            elseif strcmp(objects(k).HorizontalAlignment, 'right')
-                r.hint = char(objects(k).String);
-            else
+            elseif strcmp(objects(k).Tag, 'realtime_piv_hint')
+                r.hint = objects(k).String;
+            elseif strcmp(objects(k).Tag, 'realtime_piv_status')
                 r.text = strjoin(cellstr(objects(k).String), ' | ');
+            elseif strcmp(objects(k).Visible, 'on')
+                r.numbers = strjoin(cellstr(objects(k).String), ' | ');
             end
         end
         S.seen{end + 1} = r;
