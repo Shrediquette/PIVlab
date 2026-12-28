@@ -68,18 +68,8 @@ if alreadyconnected
 
         delete(findobj('tag','laser_info_box'));
         try
-			target_axis=gui.retr('pivlab_axis');
-            Kinder=get(target_axis,'Children');
-            for k=1:size(Kinder,1)
-                if isprop(Kinder(k),'CData')
-                    img_size=max(Kinder(k).YData(:)); %not size(CData): the OPTRONIS live image can be downsampled (XData/YData = camera pixels)
-                    break
-                end
-            end
             if ~isempty(serial_answer)
-                text(10,img_size*0.95,['Connected to:  ' convertStringsToChars(serial_answer) sprintf('\n') 'Firmware:  ' convertStringsToChars(firmware_version)],'tag','laser_info_box','Color','black','BackgroundColor','green','VerticalAlignment','bottom','interpreter','none');
-            else
-                delete(findobj('tag','laser_info_box'))
+                plot.overlay_text(gui.retr('pivlab_axis'),'laser_info_box',{['Connected to: ' convertStringsToChars(serial_answer)],['Firmware: ' convertStringsToChars(firmware_version)]},'bottom left','normal',[],'ok');
             end
         catch
         end

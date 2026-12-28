@@ -9,14 +9,8 @@ function [sharpness,sharpness_map]=PIVlab_capture_sharpness_indicator (input_ima
 if nargin < 3
 	x_offset = [];
 end
-textx=size(input_image,2)/20*19;
-texty=size(input_image,1)/20*19;
-fontsize = 32;
 stereo = ~isempty(x_offset);
-if stereo
-	textx = textx + x_offset;
-	fontsize = 16; %two images share the display
-else
+if ~stereo
 	x_offset = 0;
 end
 skip=3;
@@ -30,26 +24,10 @@ if ~stereo
 end
 if showinfo
 	PIVlab_axis = gui.retr('pivlab_axis');
+	image_size = size(input_image);
+	image_area = plot.overlay_image_area(x_offset, image_size);
+	fontsize = plot.overlay_font_size(PIVlab_axis, 'sharpness', image_area);
 	focus = focus_per_column(input_image);
-	[column_values, best_values] = smoothed_diameter(PIVlab_axis, x_offset, size(input_image), focus.mode, focus.values);
-	display_style = 'bars'; %'bars': sharpness bars with a mark at the best value; 'tilt_line': the values at heights set by their size, joined by a line
-	switch display_style
-		case 'bars'
-			if ~strcmp(focus.mode, 'none') %no particles / board: no bars and numbers, only the corner text
-				draw_sharpness_bars(PIVlab_axis, column_values, best_values, focus.col_edges, x_offset, size(input_image), focus.mode, fontsize);
-			end
-			texty = size(input_image,1)/20; %top right: the bars fill the lower part of the image
-			info_alignment = 'top';
-		case 'tilt_line'
-			[label_x, label_y] = tilt_positions(column_values, focus.col_edges, x_offset, size(input_image));
-			draw_tilt_lines(PIVlab_axis, label_x, label_y, ~isnan(column_values), x_offset, size(input_image));
-			for c = 1:3
-				x = label_x(c);
-				y = label_y(c);
-				text(x,y,format_diameter(column_values(c),focus.mode),'Color',[1 1 0],'tag','sharpness_display_text','Verticalalignment','middle','Horizontalalignment','center','Parent',PIVlab_axis,'FontSize',fontsize,'fontweight','bold','BackgroundColor',[0 0 0 0.4],'HitTest','off');
-			end
-			info_alignment = 'bottom';
-	end
 	switch focus.mode
 		case 'particles'
 			focus_text = 'Particle diameter in px';
@@ -58,12 +36,28 @@ if showinfo
 		otherwise
 			focus_text = 'No particles / board found';
 	end
-	if strcmp(display_style, 'bars')
-		info = {['Sharpness: ' int2str(sharpness)] ['Mean brightness: ' int2str(mean_brightess)] focus_text}; %focus line next to the bars
-	else
-		info = {focus_text ['Sharpness: ' int2str(sharpness)] ['Mean brightness: ' int2str(mean_brightess)]};
+	[column_values, best_values] = smoothed_diameter(PIVlab_axis, x_offset, image_size, focus.mode, focus.values);
+	display_style = 'bars'; %'bars': sharpness bars with a mark at the best value; 'tilt_line': the values at heights set by their size, joined by a line
+	switch display_style
+		case 'bars'
+			if ~strcmp(focus.mode, 'none') %no particles / board: no bars and numbers, only the corner text
+				draw_sharpness_bars(PIVlab_axis, column_values, best_values, focus.col_edges, x_offset, image_size, focus.mode, fontsize);
+			end
+			info_place = 'top right'; %the bars fill the lower part of the image
+		case 'tilt_line'
+			[label_x, label_y] = tilt_positions(column_values, focus.col_edges, x_offset, image_size);
+			draw_tilt_lines(PIVlab_axis, label_x, label_y, ~isnan(column_values), x_offset, image_size);
+			for c = 1:3
+				x = label_x(c);
+				y = label_y(c);
+				text(x,y,format_diameter(column_values(c),focus.mode),'Color',[1 1 0],'tag','sharpness_display_text','Verticalalignment','middle','Horizontalalignment','center','Parent',PIVlab_axis,'FontUnits','pixels','FontSize',fontsize,'fontweight','bold','BackgroundColor',[0 0 0 0.4],'HitTest','off');
+			end
+			info_place = 'bottom right';
 	end
-	text(textx,texty,info,'Color',[1 1 0] ,'tag','sharpness_display_text','Verticalalignment',info_alignment,'Horizontalalignment','right','Parent',PIVlab_axis,'FontSize',fontsize,'fontweight','bold','HitTest','off');
+	caption = plot.overlay_text(PIVlab_axis, 'sharpness_display_text', {focus_text}, [x_offset+0.5+image_size(2)/2, 0.955*image_size(1)], 'normal', image_area);
+	set(caption, 'HorizontalAlignment', 'center', 'VerticalAlignment', 'top'); %below the bar in the middle
+	info = {['Sharpness: ' int2str(sharpness)] ['Mean brightness: ' int2str(mean_brightess)]};
+	plot.overlay_text(PIVlab_axis, 'sharpness_display_text', info, info_place, 'sharpness', image_area);
 end
 
 sharpness_map=[];
@@ -140,6 +134,7 @@ height = image_size(1);
 base = 0.95 * height;
 full = 0.4 * height; %the image y axis points down: the bars grow upwards from base
 reference = min([values best], [], 'omitnan');
+[~, ~, ~, px_per_unit] = plot.overlay_area(PIVlab_axis, []); %screen pixels per image pixel
 for c = 1:3
 	centre = x_offset + (col_edges(c) + col_edges(c+1)) / 2;
 	half_width = 0.2 * (col_edges(c+1) - col_edges(c));
@@ -158,28 +153,22 @@ for c = 1:3
 		end
 	end
 	%value inside the bar at its bottom, black on the bar; in yellow if the bar is lower than the text or missing
-	[size_pt, px_per_unit] = label_font_size(PIVlab_axis, 2 * half_width, fontsize);
-	text_height = size_pt * 4 / 3 / px_per_unit; %[image px]
+	font_px = label_font_size(2 * half_width * px_per_unit, fontsize);
+	text_height = font_px / px_per_unit; %[image px]
 	label_color = [0 0 0];
 	if full * fraction < text_height + 0.01 * height
 		label_color = [1 1 0];
 	end
 	text(centre, base - 0.01 * height, format_diameter(values(c), mode), 'Color', label_color, 'tag', 'sharpness_display_text', ...
 		'Verticalalignment', 'bottom', 'Horizontalalignment', 'center', 'Parent', PIVlab_axis, ...
-		'FontSize', size_pt, 'fontweight', 'bold', 'HitTest', 'off');
+		'FontUnits', 'pixels', 'FontSize', font_px, 'fontweight', 'bold', 'HitTest', 'off');
 end
 end
 
-function [size_pt, px_per_unit] = label_font_size(PIVlab_axis, bar_width, max_size)
-%font size [pt] so that a 4-character value ("10.4") fits into the bar width on screen; 1.5 x the corner text at most.
-%px_per_unit: screen pixels per image pixel
-axis_px = getpixelposition(PIVlab_axis);
-x_range = diff(xlim(PIVlab_axis));
-y_range = diff(ylim(PIVlab_axis));
-px_per_unit = min(axis_px(3) / x_range, axis_px(4) / y_range); %axis image: the smaller scale is the shown one
-bar_px = bar_width * px_per_unit;
-size_pt = bar_px / (4 * 0.62) * 0.75; %bold digits are about 0.62 em wide; 1 pt = 4/3 px
-size_pt = max(8, min(size_pt, 1.5 * max_size));
+function font_px = label_font_size(bar_px, max_size)
+%font size [px] so that a 4-character value ("10.4") fits into the bar width bar_px [px]; 1.3 x the corner text at most.
+font_px = bar_px / (4 * 0.62); %bold digits are about 0.62 em wide
+font_px = max(11, min(font_px, 1.3 * max_size));
 end
 
 function [label_x, label_y] = tilt_positions(values, col_edges, x_offset, image_size)

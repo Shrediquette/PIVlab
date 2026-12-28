@@ -22,7 +22,8 @@ if size(resultslist,2)>=frame %2nd dimesnion = frame
 	if numel(u)>0
 		target_axis=gui.retr('pivlab_axis');
 		delete(findobj(target_axis,'tag','manualdot'));
-		text(target_axis,50,10,'Right mouse button exits manual validation mode.','color','g','fontsize',8, 'BackgroundColor', 'k', 'tag', 'hint')
+		delete(findobj(target_axis,'tag','reject_hint'));
+		hint=plot.overlay_text(target_axis,'reject_hint','Right click: finish the manual rejection','bottom left','normal');
 		gui.toolsavailable(0);
 		figure(ancestor(target_axis,'figure')); % ensure ginput captures from the correct window
 		button = 1;
@@ -54,9 +55,9 @@ if size(resultslist,2)>=frame %2nd dimesnion = frame
 		manualdeletion{frame}=framemanualdeletion;
 		gui.put('manualdeletion',manualdeletion);
 
-		delete(findobj(target_axis,'Type','text','color','r'));
-		delete(findobj(target_axis,'tag','hint'));
-		text(target_axis,50,50,'Result will be shown after applying vector validation','color','r','fontsize',10, 'fontweight','bold', 'BackgroundColor', 'k')
+		set(hint,'String','The result is shown after the validation was applied.');
+		plot.overlay_style(hint,'note')
+		plot.overlay_layout(target_axis)
 	end
 end
 gui.toolsavailable(1);

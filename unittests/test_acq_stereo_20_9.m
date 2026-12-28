@@ -203,7 +203,7 @@ end
 labels = findobj(ax, 'Tag', 'capture_camera_label');
 r.label_visible = [false false];
 for i = 1:numel(labels)
-    r.label_visible(getappdata(labels(i), 'camera')) = strcmp(char(labels(i).Visible), 'on');
+    r.label_visible(sscanf(labels(i).String, ' CAMERA %d')) = strcmp(char(labels(i).Visible), 'on');
 end
 acquisition.camera_snapshot_Callback;
 stereo.camera_toggle_Callback; % CAM 2 -> CAM 1+2

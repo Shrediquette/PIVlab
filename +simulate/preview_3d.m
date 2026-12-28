@@ -222,10 +222,13 @@ if with_views
         [I, x_data, y_data] = camera_image(g.cams{k}, S.tex, view_resolution(cax, g.cams{k}.imageSize, with_views));
         set(himg(k), 'CData', I, 'XData', x_data + x_offsets(k), 'YData', y_data);
         if k == 1 || cax ~= cam_axes(k - 1) % one QR line per axes
-            acquisition.calib_overlay('qr_status', cax, S.marks.qr_params, style.qr_status);
+            acquisition.calib_overlay('qr_status', cax, x_offsets(k), g.cams{k}.imageSize, S.marks.qr_params, style.text);
         end
         origin_marker(cax, k, marks{k}.origin, x_offsets(k));
         calibration_overlay(cax, g, k, setup.board, marks{k}, ov, flip_xy, style, x_offsets(k));
+    end
+    for cax = unique(cam_axes)
+        plot.overlay_layout(cax)
     end
     S.view_cost = toc(S.clock) - t_views;
     S.view_end = toc(S.clock);
@@ -411,12 +414,12 @@ for k = 1:2
         axis(ax, 'image');
         set(ax, 'XLim', [0.5 sz(2) + 0.5], 'YLim', [0.5 sz(1) + 0.5], 'YDir', 'reverse', 'XTick', [], 'YTick', []);
         title(ax, sprintf('Board seen by camera %d (%d x %d px)', k, sz(2), sz(1)), 'FontWeight', 'normal');
-        acquisition.calib_overlay('camera_label', ax, k, 1, sz(1));
+        acquisition.calib_overlay('camera_label', ax, k, 0, sz);
     end
 end
 cam_axes = axcam(1:n);
 x_offsets = zeros(1, n);
-style = struct('markers', 1, 'qr_box', 3, 'status', 8, 'qr_status', 7, 'y_fraction', 0.06); % small images
+style = struct('markers', 1, 'qr_box', 3, 'text', 'small'); % small images
 end
 
 function view_px = view_resolution(ax, sz, with_views)
@@ -450,7 +453,7 @@ if percentage > 33 % as the live detection
         lines = [lines, strsplit(message, newline)];
     end
 end
-acquisition.calib_overlay('status', ax, k, x_offset, g.cams{k}.imageSize, lines, style.status, style.y_fraction);
+acquisition.calib_overlay('status', ax, k, x_offset, g.cams{k}.imageSize, lines, style.text);
 end
 
 function [I, x_data, y_data] = camera_image(cam, tex, view_px)

@@ -955,7 +955,7 @@ verifyEqual(testCase, stereo.disparity_display_popup(handles, 'residual'), 'resi
 gui.sliderdisp(gui.retr('pivlab_axis'));
 residual = abs(double(gui.retr('stereo_vel').residual(:, :, 2)));
 label = findobj(gui.retr('pivlab_axis'), 'Tag', 'stereo_disparity_display', 'Type', 'text');
-verifyEqual(testCase, label.String, sprintf(' Reconstruction residual: rms %.2f px, max %.2f px ', ...
+verifyEqual(testCase, label.String, sprintf('Reconstruction residual: rms %.2f px, max %.2f px', ...
     sqrt(mean(residual(:) .^ 2, 'omitnan')), max(residual(:), [], 'omitnan')));
 verifyNotEmpty(testCase, findobj(gui.retr('pivlab_axis'), 'Tag', 'stereo_disparity_display', 'Type', 'image'), 'residual map');
 verifyNumElements(testCase, findobj(ancestor(gui.retr('pivlab_axis'), 'figure'), 'Tag', 'stereo_disparity_colorbar'), 1, 'residual: colour bar');
@@ -1008,7 +1008,7 @@ else
 end
 w = resultslist{16, frame}(row, col);
 expected = [' 3D: ' sprintf('%0.2g', sqrt(u^2 + v^2 + w^2)) ' px/fr'];
-verifyEqual(testCase, label.String, expected, 'label of the clicked vector');
+verifyEqual(testCase, char(label.String), expected, 'label of the clicked vector');
 end
 
 function test_opposite_sides_in_gui(testCase)

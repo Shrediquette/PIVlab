@@ -4,28 +4,27 @@ function varargout = calib_overlay(what, varargin)
 %camera views of the 3D preview of the particle image generator (simulate.preview_3d), so that both look the same.
 %All objects are in the axes ax, in camera pixels; camera k's image starts at x = x_offset + 1 (stereo: side by
 %side). The objects of a camera are kept and updated (tag per camera: no flicker, no new objects per frame).
+%After the last text of an update, the caller calls plot.overlay_layout(ax).
 %
 %   acquisition.calib_overlay('markers', ax, camera, x_offset, locs, line_width)
 %       outline of each marker; locs: 4x2xN corners (readArucoMarker), [] = none
 %   acquisition.calib_overlay('qr_box', ax, camera, x_offset, loc, line_width)
 %       corner brackets around the QR code; loc: finder pattern centres (readBarcode: bottom left, top left,
 %       top right), [] = none
-%   acquisition.calib_overlay('status', ax, camera, x_offset, image_size, lines, font_size, y_fraction)
-%       status block (cellstr lines) in the top left corner of the camera image, below the QR status
-%   acquisition.calib_overlay('qr_status', ax, qr_params, font_size)
-%       line in the top left corner of the axes: board parameters of the QR code (qr_params: patternDims,
+%   acquisition.calib_overlay('status', ax, camera, x_offset, image_size, lines, kind)
+%       status block (cellstr lines) at the top left of the camera image; kind: font size (plot.overlay_font_size)
+%   acquisition.calib_overlay('qr_status', ax, x_offset, image_size, qr_params, kind)
+%       line at the top left of the camera image: board parameters of the QR code (qr_params: patternDims,
 %       checkerSize, markerSize, originCheckerColor), [] = "No QR code detected"
 %   line = acquisition.calib_overlay('overlap', ax, camera, x_offset, ov)
 %       dashed outline (colour of the other camera) of the part of camera's image that the other camera sees
 %       too (ov: acquisition.camera_overlap; none when ~ov.ok); line: "Overlap: xx %" for the status block
-%   h = acquisition.calib_overlay('camera_label', ax, camera, x, y)
-%       label " CAMERA k " in the camera's colour, its bottom left corner at (x, y)
-%   h = acquisition.calib_overlay('text', ax, tag)
-%       text object in the style of the status block, also for other overlays (acquisition.realtime_overlay)
+%   acquisition.calib_overlay('camera_label', ax, camera, x_offset, image_size)
+%       label " CAMERA k " in the camera's colour, at the top left of the camera image
 %   map = acquisition.calib_overlay('colormap')
 %       grey colour map of the camera images, darkest and brightest values marked (green / red: clipping)
 %   style = acquisition.calib_overlay('style', mode)
-%       line widths and font sizes of the elements (.markers, .qr_box, .status, .qr_status, .y_fraction):
+%       line widths (.markers, .qr_box) and font size of the texts (.text, see plot.overlay_font_size):
 %       mode 'single' (one camera shown: full detection), 'stereo' (two cameras side by side), 'demo'
 %   p = acquisition.calib_overlay('marker_percentage', n_markers, patternDims)
 %       markers found in % of the markers of the board (at most 100)
@@ -41,9 +40,7 @@ switch what
 	case 'overlap'
 		varargout{1} = draw_overlap(varargin{:});
 	case 'camera_label'
-		varargout{1} = camera_label(varargin{:});
-	case 'text'
-		varargout{1} = overlay_object(varargin{:},'text');
+		draw_camera_label(varargin{:});
 	case 'colormap'
 		varargout{1} = live_colormap();
 	case 'style'
@@ -96,35 +93,32 @@ box = overlay_object(ax,sprintf('charucolabel_qr_cam%d',camera),'line');
 set(box,'XData',x,'YData',y,'Color',[0.3 0.6 1],'LineWidth',line_width);
 end
 
-function draw_status(ax, camera, x_offset, image_size, lines, font_size, y_fraction)
-%Status block (marker percentage, position, pose) in the top left corner of the camera image, below the QR status
-y = y_fraction*image_size(1);
-qr_status = findobj(ax,'tag','charucolabel_qrstatus');
-if ~isempty(qr_status) && isvalid(qr_status(1)) && strcmp(ax.YDir,'reverse')
-	% directly below the QR status line (its height on screen depends on the display size)
-	extent = qr_status(1).Extent; % normalized axes units: [left bottom width height], bottom of the axes = YLim(2)
-	y_limits = ax.YLim;
-	y = y_limits(2) - extent(2)*diff(y_limits) + 0.005*diff(y_limits);
-end
-%found / created only now: reading Extent above lets callbacks run (e.g. the CAM button, which deletes the overlays)
-status = overlay_object(ax,sprintf('charucolabel_status_cam%d',camera),'text');
-set(status,'Position',[x_offset+0.01*image_size(2), y, 0],'String',lines,'FontSize',font_size);
+function draw_status(ax, camera, x_offset, image_size, lines, kind)
+%Status block (marker percentage, position, pose), below the other texts at the top left of the camera image
+set_text(ax, sprintf('charucolabel_status_cam%d',camera), lines, '', kind, plot.overlay_image_area(x_offset, image_size));
 end
 
-function draw_qr_status(ax, qr_params, font_size)
-%Persistent info in the top left corner: were the board parameters read from a QR code?
+function draw_qr_status(ax, x_offset, image_size, qr_params, kind)
+%Persistent info: were the board parameters read from a QR code?
 if ~isempty(qr_params)
 	statustxt=['QR code: ' num2str(qr_params.patternDims(1)) ' x ' num2str(qr_params.patternDims(2)) ' | checker ' num2str(qr_params.checkerSize) ' mm | marker ' num2str(qr_params.markerSize) ' mm | origin ' char(qr_params.originCheckerColor)];
-	bgcolor='b';
+	meaning='';
 else
 	statustxt='No QR code detected: using manual board parameters';
-	bgcolor=[0.85 0.4 0];
+	meaning='note';
 end
-status = findobj(ax,'tag','charucolabel_qrstatus'); %kept and updated
-if isempty(status)
-	status = text(ax,0.01,0.99,'','Units','normalized','tag','charucolabel_qrstatus','Color','w','FontWeight','bold','HorizontalAlignment','left','VerticalAlignment','top','Interpreter','none','HitTest','off');
+set_text(ax, 'charucolabel_qrstatus', statustxt, meaning, kind, plot.overlay_image_area(x_offset, image_size));
 end
-set(status,'String',statustxt,'BackgroundColor',bgcolor,'FontSize',font_size);
+
+function set_text(ax, tag, lines, meaning, kind, area)
+%text at the top left of a camera image: kept and updated (the caller calls plot.overlay_layout)
+t = findobj(ax,'tag',tag);
+if isempty(t)
+	plot.overlay_text(ax, tag, lines, 'top left', kind, area, meaning);
+else
+	set(t,'String',lines);
+	plot.overlay_style(t, meaning)
+end
 end
 
 function status_line = draw_overlap(ax, camera, x_offset, ov)
@@ -159,22 +153,21 @@ set(frame,'Faces',faces,'Vertices',vertices,'EdgeColor',color,'LineWidth',2,'Lin
 end
 
 function style = overlay_style(mode)
-%line widths and font sizes of the live image: with two cameras side by side thinner (they share the display)
+%line widths and font size of the live image: with two cameras side by side thinner (they share the display)
 switch mode
 	case 'stereo'
-		style = struct('markers', 1.5, 'qr_box', 6, 'status', 12, 'qr_status', 14, 'y_fraction', 0.06);
+		style = struct('markers', 1.5, 'qr_box', 6, 'text', 'normal');
 	case 'demo'
-		style = struct('markers', 4, 'qr_box', 18, 'status', 24, 'qr_status', 24, 'y_fraction', 0.09);
+		style = struct('markers', 4, 'qr_box', 18, 'text', 'demo');
 	otherwise % 'single'
-		style = struct('markers', 2, 'qr_box', 9, 'status', 14, 'qr_status', 14, 'y_fraction', 0.06);
+		style = struct('markers', 2, 'qr_box', 9, 'text', 'normal');
 end
 end
 
-function label = camera_label(ax, camera, x, y)
-[cam_color, text_color] = stereo.camera_colors(camera);
-label = text(ax, x, y, [' CAMERA ' int2str(camera) ' '], 'VerticalAlignment', 'bottom', ...
-	'HorizontalAlignment', 'left', 'FontWeight', 'bold', 'FontSize', 12, 'BackgroundColor', cam_color, ...
-	'Color', text_color, 'Margin', 2, 'Tag', 'capture_camera_label', 'HitTest', 'off', 'PickableParts', 'none');
+function draw_camera_label(ax, camera, x_offset, image_size)
+name = ['camera ' int2str(camera)];
+plot.overlay_text(ax, 'capture_camera_label', [' ' upper(name) ' '], 'top left', 'normal', ...
+	plot.overlay_image_area(x_offset, image_size), name);
 end
 
 function map = live_colormap()
@@ -184,7 +177,7 @@ map(end-2:end, :) = [1 0.7 0.7; 1 0.7 0.7; 1 0.7 0.7];
 end
 
 function h = overlay_object(ax, tag, kind)
-%patch, line or text of the overlay: the existing one (updated by the caller) or a new one
+%patch or line of the overlay: the existing one (updated by the caller) or a new one
 h = findobj(ax,'tag',tag);
 if numel(h) > 1
 	delete(h(2:end));
@@ -193,11 +186,8 @@ end
 if isempty(h)
 	if strcmp(kind,'patch')
 		h = patch(ax,'Faces',NaN(1,4),'Vertices',NaN(1,2),'FaceColor','none','LineJoin','round','tag',tag,'HitTest','off','PickableParts','none');
-	elseif strcmp(kind,'line')
-		h = line(ax,NaN,NaN,'LineJoin','round','tag',tag,'HitTest','off','PickableParts','none');
 	else
-		h = text(ax,0,0,'','tag',tag,'Color','w','BackgroundColor',[0 0 0 0.6],'FontWeight','bold', ...
-			'HorizontalAlignment','left','VerticalAlignment','top','Interpreter','none','HitTest','off','PickableParts','none');
+		h = line(ax,NaN,NaN,'LineJoin','round','tag',tag,'HitTest','off','PickableParts','none');
 	end
 end
 end

@@ -162,6 +162,7 @@ if capturing==0
         if strncmp(get(handles.multip04, 'visible'), 'on',2) %piv settings panel visible
             piv.dispinterrog
         end
+        plot.overlay_layout(target_axis) % the reference vector and the zoom are known now
         set(target_axis,'YlimMode','manual');set(target_axis,'XlimMode','manual') %in r2014b, vectors are not clipped when set to auto... (?!?)
         drawnow;
     end

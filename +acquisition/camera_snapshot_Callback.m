@@ -23,24 +23,7 @@ if ~isempty(h1)
     end
     size_img=size(img);
     if ~isempty(img)
-        try
-            xl = get(current_axis,'XLim');
-            yl = get(current_axis,'YLim');
-            snaptxt=text(current_axis,mean(xl),mean(yl),'SNAPSHOT','BackgroundColor','k','Color','y','tag','captureinfo','HorizontalAlignment','center','VerticalAlignment','middle','FontSize',24,'FontWeight','bold');
-            drawnow;
-            pause(0.05)
-            if exist('snaptxt','var')
-                snaptxt.Color='k';snaptxt.BackgroundColor='y';
-            end
-            drawnow;
-            pause(0.05)
-            if exist('snaptxt','var')
-                snaptxt.Color='y';snaptxt.BackgroundColor='k';
-            end
-            drawnow;
-            pause(0.05)
-        catch
-        end
+        acquisition.snapshot_message(current_axis);
     end
     if numel(size_img)>2
         img=img(:,:,1);
@@ -51,7 +34,6 @@ if ~isempty(h1)
     catch
     end
 end
-delete(findobj('tag','captureinfo'));
 
 function stereo_snapshot(projectpath,n_cameras)
 %The latest full frame of each camera (acquisition.show_frame) as "PIVlab_snapshot (n).tif" in cam1 and cam2,
@@ -96,21 +78,14 @@ while ~free
 		numbi = numbi+1;
 	end
 end
-xl = get(current_axis,'XLim');
-yl = get(current_axis,'YLim');
-snaptxt=text(current_axis,mean(xl),mean(yl),'SNAPSHOT','BackgroundColor','k','Color','y','tag','captureinfo','HorizontalAlignment','center','VerticalAlignment','middle','FontSize',24,'FontWeight','bold');
-drawnow;
+acquisition.snapshot_message(current_axis);
 for k=shown
 	if ~exist(folders{k},'dir')
 		mkdir(folders{k});
 	end
 	imwrite(mat2gray(frames{k}),fullfile(folders{k}, ['PIVlab_snapshot (' num2str(numbi) ').tif']),'tif','Compression','none');
 end
-snaptxt.Color='k';snaptxt.BackgroundColor='y';
-drawnow;
-pause(0.05)
 try
 	sound(audioread(fullfile('+misc','cam_shuttr.mp3')),48000);
 catch
 end
-delete(findobj('tag','captureinfo'));

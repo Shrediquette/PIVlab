@@ -163,7 +163,7 @@ if strcmp(camera_type,'pco_panda') || strcmp(camera_type,'pco_edge26') || strcmp
             evt.CurrentPosition=ac_ROI_general;
             roi.ROIallevents(ac_ROI_general_handle,evt,camera_type,max_cam_res)
 
-            text (1,1,{'Right click for presets.' 'After modifying ROI: Double click to apply.'},'HorizontalAlignment','left','VerticalAlignment','top','Color','y','Parent',gui.retr('pivlab_axis'));
+            plot.overlay_text(target_axis,'roi_hint',{'Right click: presets','Double click: apply the ROI'},'bottom left','normal');
 
             c_menu = uicontextmenu;
             ac_ROI_general_handle.UIContextMenu = c_menu;
@@ -259,6 +259,7 @@ if strcmp(camera_type,'pco_panda') || strcmp(camera_type,'pco_edge26') || strcmp
             gui.put('ac_ROI_general',ac_ROI_general);
             gui.set_preference('ac_ROI_general',ac_ROI_general);
             delete(ac_ROI_general_handle)
+            delete(findobj('tag','roi_hint'))
             rectangle('Position',position,'EdgeColor','y','linewidth',2)
 
             % clear camera calibration, which has become invalid as the camera image size has changed
@@ -286,7 +287,7 @@ if strcmp(camera_type,'pco_panda') || strcmp(camera_type,'pco_edge26') || strcmp
                 xmax=ac_ROI_general(1)+ac_ROI_general(3)-1;
                 ymax=ac_ROI_general(2)+ac_ROI_general(4)-1;
                 image(adapthisteq(roi_image(ymin:ymax,xmin:xmax)), 'parent',target_axis, 'cdatamapping', 'scaled');colormap(ancestor(target_axis,'figure'),'gray');axis(target_axis,'image')
-                text(target_axis,50,50,['Max framerate: ' num2str(round(framerate_max,2)) ' Hz'],'tag','roitxt','Color','yellow','FontSize',14,'FontWeight','bold')
+                plot.overlay_text(target_axis,'roitxt',['Max framerate: ' num2str(round(framerate_max,2)) ' Hz'],'top left','normal');
             end
             set(handles.ac_realtime,'Value',0);%reset realtime roi
             gui.put('do_realtime',0);

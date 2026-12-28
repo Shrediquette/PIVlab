@@ -37,7 +37,7 @@ if getappdata(hgui, 'sharpness_enabled') == 1
         end
     end
 else
-    delete(findobj('tag', 'sharpness_display_text'));
+    delete(findobj(PIVlab_axis, 'tag', 'sharpness_display_text'));
 end
 
 %% grid (lines at 15, 50 and 85 % of each image)
@@ -73,9 +73,10 @@ if strcmp(mode, 'live')
             end
         end
     else
-        delete(findobj('-regexp', 'tag', '^charucolabel'));
+        delete(findobj(PIVlab_axis, '-regexp', 'tag', '^charucolabel'));
     end
 end
+plot.overlay_layout(PIVlab_axis) % once, after all texts of this update; the driver may have changed the status text
 timing.duration = toc(started);
 timing.finished = tic;
 if isvalid(himg{1})

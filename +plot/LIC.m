@@ -1,13 +1,10 @@
-function out=LIC(vx,vy,frame)
+function out=LIC(vx,vy)
 handles=gui.gethand;
 LICreso=round(get (handles.licres, 'value')*10)/10;
-resultslist=gui.retr('resultslist');
-x=resultslist{1,frame};
-y=resultslist{2,frame};
-text(mean(x(1,:)/1.5),mean(y(:,1)), ['Please wait. LIC in progress...' sprintf('\n') 'If this message stays here for > 20s,' sprintf('\n') 'check MATLABs command window.' sprintf('\n') 'The function might need to be compiled first.'],'tag', 'waitplease', 'backgroundcolor', 'k', 'color', 'r','fontsize',10);
+pivlab_axis=gui.retr('pivlab_axis');
+plot.overlay_text(pivlab_axis,'waitplease',{'Please wait. LIC in progress...','If this message stays here for > 20 s,','check the command window of MATLAB.','The function might need to be compiled first.'},'centre','normal');
 drawnow;
 iterations=2;
-pivlab_axis=gui.retr('pivlab_axis');
 old_units=get(pivlab_axis,'Units');
 set(pivlab_axis,'Units','Pixels');
 axessize=get(pivlab_axis,'position');

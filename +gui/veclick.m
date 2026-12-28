@@ -140,11 +140,12 @@ if src.Button == 1
 			magnitude_px = sprintf('%0.2g',magnitude_px);
 			magnitude_m = sprintf('%0.2g',magnitude_m);
 			if ~handles.multip29.Visible
-				if (gui.retr('calu')==1 || gui.retr('calu')==-1) && gui.retr('calxy')==1%not calibrated
-					text(target_axis,x(info(1,1),info(1,2)),y(info(1,1),info(1,2)),[magnitude_label magnitude_px ' px/fr'], 'tag', 'infopoint','Color','w','HorizontalAlignment','left','VerticalAlignment','middle','Margin',0.01,'BackgroundColor','k','FontSize',10)
-				else
-					text(target_axis,x(info(1,1),info(1,2)),y(info(1,1),info(1,2)),[magnitude_label magnitude_px ' px/fr\newline' magnitude_label magnitude_m ' m/' time_unit], 'tag', 'infopoint','Color','w','HorizontalAlignment','left','VerticalAlignment','middle','Margin',0.01,'BackgroundColor','k')
+				point_text={[magnitude_label magnitude_px ' px/fr']};
+				if ~((gui.retr('calu')==1 || gui.retr('calu')==-1) && gui.retr('calxy')==1) %calibrated
+					point_text{2}=[magnitude_label magnitude_m ' m/' time_unit];
 				end
+				point=plot.overlay_text(target_axis,'infopoint',point_text,[x(info(1,1),info(1,2)) y(info(1,1),info(1,2))],'small');
+				set(point,'HorizontalAlignment','left','VerticalAlignment','middle');
 			end
 		catch ME
 			disp('could not plot point info')

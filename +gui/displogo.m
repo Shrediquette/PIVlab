@@ -1,8 +1,9 @@
 function displogo(~)
 acquisition.set_image_area(''); % no images
 cam_info=findobj('tag','cam_info_box'); %if information was shown on the detected camera, then save this information
+cam_info_text='';
 if ~isempty(cam_info)
-    props = get(cam_info);
+    cam_info_text = cam_info(1).String;
 end
 try
     [logoimg, ~, alphachannel] = imread(fullfile('images','PIVlablogo.png'));
@@ -33,12 +34,6 @@ gui.put('imgproctoolbox',[]);
 if imgproctoolbox==0
     text (target_axis,90,200,'Image processing toolbox not found!', 'fontsize', 16, 'color', [1 0 0], 'backgroundcolor', [0 0 0]);
 end
-if ~isempty(cam_info) %display information on detected camerea again
-    new_text = text( ...
-        props.Position(1), ...
-        props.Position(2), ...
-        props.String, ...
-        'Parent', props.Parent,'color',props.Color,'BackgroundColor',props.BackgroundColor,'FontSize',props.FontSize,'FontWeight',props.FontWeight);
-    % Restore remaining properties
-    set(new_text,props)
+if ~isempty(cam_info_text) %display information on detected camera again
+    acquisition.camera_info_box(cam_info_text)
 end

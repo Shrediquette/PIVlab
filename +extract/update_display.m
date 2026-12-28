@@ -45,19 +45,7 @@ if strcmp(extract_type,'extract_circle_series') || strcmp(extract_type,'extract_
 		gui.custom_msgbox('error',getappdata(0,'hgui'),'Error','You cannot load coordinates for non-analyzed frames.','modal');
 		return
 	end
-	stepsize=ceil((x(1,2)-x(1,1))/1);
-	radii=linspace(stepsize,extract_poly.Radius-stepsize,round(((extract_poly.Radius-stepsize)/stepsize)));
-	for radius=radii
-		drawcircle(target_axis,'Center',xposition,'Radius',radius,'Tag',[extract_type '_displayed_smaller_radii'],'Deletable',0,'FaceAlpha',0,'FaceSelectable',0,'InteractionsAllowed','none');
-	end
-	x_center=extract_poly.Center(1);
-	y_center=extract_poly.Center(2);
-	radius=extract_poly.Radius;
-	text(target_axis,x_center,y_center+radius,' start/end','FontSize',7, 'Rotation', 90, 'BackgroundColor',[1 1 1],'tag',[extract_type '_displayed_smaller_radii'])
-	text(target_axis,x_center,y_center+radius+8,'\rightarrow','FontSize',7, 'BackgroundColor',[1 1 1],'tag',[extract_type '_displayed_smaller_radii'])
-	text(target_axis,x_center,y_center-radius-8,'\leftarrow','FontSize',7, 'BackgroundColor',[1 1 1],'tag',[extract_type '_displayed_smaller_radii'])
-	text(target_axis,x_center-radius-8,y_center,'\leftarrow','FontSize',7, 'BackgroundColor',[1 1 1], 'Rotation', 90,'tag',[extract_type '_displayed_smaller_radii'])
-	text(target_axis,x_center+radius+8,y_center,'\rightarrow','FontSize',7, 'BackgroundColor',[1 1 1], 'Rotation', 90,'tag',[extract_type '_displayed_smaller_radii'])
+	extract.draw_circle_series(target_axis,x,xposition,extract_poly.Radius,[extract_type '_displayed_smaller_radii'])
 end
 end
 

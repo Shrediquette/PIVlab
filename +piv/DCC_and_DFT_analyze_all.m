@@ -71,7 +71,7 @@ if ok==1
 		end
 		%set(handles.totaltime, 'String','Time elapsed: N/A');
 		%xpos=size(image1,2)/2-40;
-		info=text(60,50, 'Analyzing ...','color', 'r','FontName','FixedWidth','fontweight', 'bold', 'fontsize', 16, 'BackgroundColor', 'k', 'tag', 'annoyingthing');
+		plot.overlay_text(gui.retr('pivlab_axis'),'annoyingthing','Analyzing...','centre','large');
 		drawnow;
 		calc_time_start=tic;
 		hbar = gui.pivprogress(size(slicedfilepath1,2),handles.overall);

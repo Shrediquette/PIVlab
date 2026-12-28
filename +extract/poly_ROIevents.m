@@ -39,19 +39,7 @@ switch(evname)
 			pivlab_axis=gui.retr('pivlab_axis');
 			resultslist=gui.retr('resultslist');
 			x=resultslist{1,currentframe};
-			stepsize=ceil((x(1,2)-x(1,1))/1);
-			radii=linspace(stepsize,src.Radius-stepsize,round(((src.Radius-stepsize)/stepsize)));
-			for radius=radii
-				extract_poly_series=drawcircle(gui.retr('pivlab_axis'),'Center',src.Center,'Radius',radius,'Tag',[src.Tag '_displayed_smaller_radii'],'Deletable',0,'FaceAlpha',0,'FaceSelectable',0,'InteractionsAllowed','none');
-			end
-			x_center=src.Center(1);
-			y_center=src.Center(2);
-			radius=src.Radius;
-			text(pivlab_axis,x_center,y_center+radius,' start/end','FontSize',7, 'Rotation', 90, 'BackgroundColor',[1 1 1],'tag',[src.Tag '_displayed_smaller_radii'])
-			text(pivlab_axis,x_center,y_center+radius+8,'\rightarrow','FontSize',7, 'BackgroundColor',[1 1 1],'tag',[src.Tag '_displayed_smaller_radii'])
-			text(pivlab_axis,x_center,y_center-radius-8,'\leftarrow','FontSize',7, 'BackgroundColor',[1 1 1],'tag',[src.Tag '_displayed_smaller_radii'])
-			text(pivlab_axis,x_center-radius-8,y_center,'\leftarrow','FontSize',7, 'BackgroundColor',[1 1 1], 'Rotation', 90,'tag',[src.Tag '_displayed_smaller_radii'])
-			text(pivlab_axis,x_center+radius+8,y_center,'\rightarrow','FontSize',7, 'BackgroundColor',[1 1 1], 'Rotation', 90,'tag',[src.Tag '_displayed_smaller_radii'])
+			extract.draw_circle_series(pivlab_axis,x,src.Center,src.Radius,[src.Tag '_displayed_smaller_radii'])
 			gui.put('xposition',src.Center);
 			gui.put('yposition',src.Radius);
 		end

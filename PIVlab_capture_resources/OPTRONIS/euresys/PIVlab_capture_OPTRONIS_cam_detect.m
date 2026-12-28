@@ -62,16 +62,7 @@ else
     camera_sub_type='unknown';
 end
 disp(['Found camera: ' camera_sub_type])
-target_axis=gui.retr('pivlab_axis');
-Kinder=get(target_axis,'Children');
-for k=1:size(Kinder,1)
-    if isprop(Kinder(k),'CData')
-        img_size1=size(Kinder(k).CData,1);
-        img_size2=size(Kinder(k).CData,2);
-        break
-    end
-end
 if contains(OPTRONIS_name,'Cyclone-2-2000-M') || contains (OPTRONIS_name,'Cyclone-1HS-3500-M') || contains (OPTRONIS_name,'Cyclone-25-150-M') || contains (OPTRONIS_name,'CyclonePlus-25-M')
-    text(img_size2*0.75,img_size1*0.95,['Connected to: '  camera_sub_type ' via Euresys grabber.'],'tag','cam_info_box','Color','black','BackgroundColor','green','VerticalAlignment','bottom','interpreter','none');
+    acquisition.camera_info_box(['Connected to: ' camera_sub_type ' via Euresys grabber']);
     drawnow;
 end

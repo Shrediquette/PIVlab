@@ -6,7 +6,6 @@ image_handle_OPTRONIS=getappdata(hgui,'image_handle_OPTRONIS');
 OutputError=0;
 
 OPTRONIS_frames_to_capture = nr_of_images*2+fix_Optronis_skipped_frame;
-set(frame_nr_display,'backgroundcolor','k');
 %% capture data
 %preview() is not used (see synced_start). The latest frame is shown with peekdata and acquisition.show_frame
 %(only the visible part at screen resolution). Displaying the full frames (26 MPixel) in the PIVlab window
@@ -92,7 +91,7 @@ while OPTRONIS_vid.FramesAcquired < (OPTRONIS_frames_to_capture+2) &&  getappdat
                         sharpness_focus_table(sharp_loop_cnt,2)=sharpness;
                         focus=focus+focus_step_raw;
                         PIVlab_capture_lensctrl(focus,aperture,lighting)		%kann steuern und aktuelle position ausgeben
-                        autofocus_notification(1)
+                        acquisition.autofocus_notification(1)
                     else
                         %do nothing
                     end
@@ -143,7 +142,7 @@ while OPTRONIS_vid.FramesAcquired < (OPTRONIS_frames_to_capture+2) &&  getappdat
                             %original focus=focus-focus_step_fine;
                             focus=focus+focus_step_fine;
                             PIVlab_capture_lensctrl(focus,aperture,lighting)		%kann steuern und aktuelle position ausgeben
-                            autofocus_notification(1)
+                            acquisition.autofocus_notification(1)
                         else
                             %do nothing
                         end
@@ -178,7 +177,7 @@ while OPTRONIS_vid.FramesAcquired < (OPTRONIS_frames_to_capture+2) &&  getappdat
             end
         end
     else
-        autofocus_notification(0)
+        acquisition.autofocus_notification(0)
         sharpness_focus_table=[];
         sharp_loop_cnt=[];
     end
@@ -198,27 +197,3 @@ else
 end
 drawnow;
 
-function autofocus_notification(running)
-auto_focus_active_hint=findobj('tag', 'auto_focus_active');
-if running == 1
-    hgui=getappdata(0,'hgui');
-    PIVlab_axis = gui.retr('pivlab_axis');
-    postix=get(PIVlab_axis,'XLim');
-    postiy=get(PIVlab_axis,'YLim');
-    bg_col=get(auto_focus_active_hint,'BackgroundColor'); % Toggle background color while autofocus is active
-
-    if ~isempty(bg_col)
-        if  sum(bg_col)==0.75 %hint is currently displayed
-            bg_col = [0.05 0.05 0.05];
-        else
-            bg_col = [0.25 0.25 0.25];
-        end
-        set(auto_focus_active_hint,'BackgroundColor',bg_col);
-    else
-        bg_col= [0.25 0.25 0.25];
-        text(PIVlab_axis,postix(2)/2,postiy(2)/2,'Autofocus running, please wait...','HorizontalAlignment','center','VerticalAlignment','middle','color','y','fontsize',24, 'BackgroundColor', bg_col,'tag','auto_focus_active','margin',10,'Clipping','on');
-
-    end
-else
-    delete(auto_focus_active_hint);
-end

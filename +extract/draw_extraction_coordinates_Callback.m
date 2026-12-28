@@ -92,19 +92,7 @@ if size(resultslist,2)>=currentframe && numel(resultslist{1,currentframe})>0
 		xposition=extract_poly.Center;
 		yposition=extract_poly.Radius;
 		x=resultslist{1,currentframe};
-		stepsize=ceil((x(1,2)-x(1,1))/1);
-		radii=linspace(stepsize,extract_poly.Radius-stepsize,round(((extract_poly.Radius-stepsize)/stepsize)));
-		for radius=radii
-			extract_poly_series=drawcircle(gui.retr('pivlab_axis'),'Center',xposition,'Radius',radius,'Tag',[extract_type '_displayed_smaller_radii'],'Deletable',0,'FaceAlpha',0,'FaceSelectable',0,'InteractionsAllowed','none');
-		end
-		x_center=extract_poly.Center(1);
-		y_center=extract_poly.Center(2);
-		radius=extract_poly.Radius;
-		text(x_center,y_center+radius,' start/end','FontSize',7, 'Rotation', 90, 'BackgroundColor',[1 1 1],'tag',[extract_type '_displayed_smaller_radii'])
-		text(x_center,y_center+radius+8,'\rightarrow','FontSize',7, 'BackgroundColor',[1 1 1],'tag',[extract_type '_displayed_smaller_radii'])
-		text(x_center,y_center-radius-8,'\leftarrow','FontSize',7, 'BackgroundColor',[1 1 1],'tag',[extract_type '_displayed_smaller_radii'])
-		text(x_center-radius-8,y_center,'\leftarrow','FontSize',7, 'BackgroundColor',[1 1 1], 'Rotation', 90,'tag',[extract_type '_displayed_smaller_radii'])
-		text(x_center+radius+8,y_center,'\rightarrow','FontSize',7, 'BackgroundColor',[1 1 1], 'Rotation', 90,'tag',[extract_type '_displayed_smaller_radii'])
+		extract.draw_circle_series(pivlab_axis,x,xposition,yposition,[extract_type '_displayed_smaller_radii'])
 	elseif strcmp(caller.Tag,'draw_stuff_area') && strcmp(handles.draw_what_area.String{handles.draw_what_area.Value},'rectangle') %rectangle
 		extract_type='extract_rectangle_area';
 		extract_poly = images.roi.Rectangle(pivlab_axis);

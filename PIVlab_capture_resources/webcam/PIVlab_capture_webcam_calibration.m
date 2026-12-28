@@ -15,7 +15,7 @@ image_handle_webcam=imagesc(zeros(size(A,1),size(A,2)),'Parent',PIVlab_axis,[0 2
 
 setappdata(hgui,'image_handle_webcam',image_handle_webcam);
 
-frame_nr_display=text(PIVlab_axis,100,100,'Initializing...','Color',[1 1 0]);
+frame_nr_display=acquisition.status_text(PIVlab_axis);
 colormap(ancestor(PIVlab_axis,'figure'),'default') %reset colormap steps
 new_map=colormap(ancestor(PIVlab_axis,'figure'),'gray');
 new_map(1:3,:)=[0 0.2 0;0 0.2 0;0 0.2 0];

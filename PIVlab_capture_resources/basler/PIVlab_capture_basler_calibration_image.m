@@ -47,7 +47,7 @@ image_handle_basler=imagesc(zeros(ROI_basler(4),ROI_basler(3)),'Parent',PIVlab_a
 
 setappdata(hgui,'image_handle_basler',image_handle_basler);
 
-frame_nr_display=text(PIVlab_axis,100,100,'Initializing...','Color',[1 1 0]);
+frame_nr_display=acquisition.status_text(PIVlab_axis);
 colormap(ancestor(PIVlab_axis,'figure'),'default') %reset colormap steps
 new_map=colormap(ancestor(PIVlab_axis,'figure'),'gray');
 new_map(1:3,:)=[0 0.2 0;0 0.2 0;0 0.2 0];

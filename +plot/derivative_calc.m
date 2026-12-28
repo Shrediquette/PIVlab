@@ -113,7 +113,7 @@ if size(resultslist,2)>=frame && numel(resultslist{1,frame})>0 %analysis exists
 	copt.subtr_u=subtr_u;
 	copt.subtr_v=subtr_v;
 	if deriv==10
-		copt.lic=@(vx,vy) plot.LIC(vx,vy,frame);
+		copt.lic=@(vx,vy) plot.LIC(vx,vy);
 	end
 	if deriv==12
 		copt.correlation_map=resultslist{12,frame};

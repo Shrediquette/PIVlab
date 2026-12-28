@@ -100,7 +100,8 @@ o.colorbar_position = posichoice{get(handles.colorbarpos,'Value')};
 o.colorbar_format = get(handles.colorbarnumberformat,'Value');
 o.colorbar_label = '';
 if ~image_only && ~map_available && get(handles.derivchoice,'Value')>1
-	o.after_image = @(ax) text(ax,15,15,'This parameter needs to be calculated for this frame first. Go to Plot -> Spatial: Derive Parameters and click "Apply to all frames".','color','r','fontsize',9, 'BackgroundColor', 'k', 'tag', 'derivhint');
+	hint = {'This parameter has not been calculated for this frame.', 'Plot > Derive parameters: "Apply to all frames"'};
+	o.after_image = @(ax) plot.overlay_text(ax, 'derivhint', hint, 'bottom left', 'normal', [], 'note');
 end
 
 %% masks

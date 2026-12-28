@@ -378,7 +378,7 @@ verifyTrue(testCase, all(isnan([average.u average.v])));
 end
 
 function test_text_block(testCase)
-% one block below the yellow status text (pixel 100, 100): it follows the size of the image on the screen, always
+% one block below the status text: it follows the size of the image on the screen, always
 % fits into the image, and nothing overlaps
 helper_start_pivlab();
 f = figure('Visible', 'off');
@@ -394,11 +394,13 @@ for k = 1:size(sizes, 1)
         target_axis = axes(f, 'Units', 'pixels', 'Position', [10 10 [1200 900] / window]);
         imagesc(zeros(sizes(k, 2), sizes(k, 1)), 'Parent', target_axis);
         axis(target_axis, 'image');
-        yellow = text(target_axis, 100, 100, 'PIV preview', 'Units', 'data');
+        status_text = acquisition.status_text(target_axis, 'PIV preview');
         overlay = acquisition.realtime_overlay([], target_axis, [], texts);
         drawnow
-        yellow.Units = 'normalized';
-        boxes = overlay.numbers.Extent; % x, y, width, height; image = 0 ... 1
+        boxes = status_text.Extent; % x, y, width, height; image = 0 ... 1
+        if strcmp(overlay.numbers.Visible, 'on')
+            boxes = [boxes; overlay.numbers.Extent]; %#ok<AGROW>
+        end
         if strcmp(overlay.status.Visible, 'on')
             boxes = [boxes; overlay.status.Extent]; %#ok<AGROW>
         end
@@ -411,13 +413,13 @@ for k = 1:size(sizes, 1)
         if size(boxes, 1) > 1
             verifyGreaterThanOrEqual(testCase, boxes(1:end-1, 2), boxes(2:end, 2) + boxes(2:end, 4), [name ': one below the other']);
         end
-        verifyTrue(testCase, boxes(1, 2) + boxes(1, 4) <= yellow.Extent(2) || boxes(end, 2) >= yellow.Extent(2) + yellow.Extent(4), ...
-            [name ': yellow text not covered']);
         font(window) = overlay.numbers.FontSize;
         if k <= 2
-            verifySize(testCase, boxes, [3 4], 'usual image: everything is shown');
+            verifySize(testCase, boxes, [4 4], 'usual image: everything is shown');
         end
+        verifyNumElements(testCase, findobj(target_axis, 'Tag', 'overlay_box'), double(size(boxes, 1) > 1), [name ': one common box']);
         acquisition.realtime_overlay(overlay);
+        verifyEmpty(testCase, findobj(target_axis, 'Tag', 'overlay_box'), 'only the status text is left: its own box');
         delete(target_axis);
     end
     if k <= 2

@@ -9,8 +9,6 @@ active = gui.retr('stereo_active_camera');
 if isempty(active)
     active = 1;
 end
-[cam_color, text_color] = stereo.camera_colors(active);
-text(target_axis, 0.01, 0.99, [' CAMERA ' int2str(active) ' '], 'Units', 'normalized', 'VerticalAlignment', 'top', ...
-    'HorizontalAlignment', 'left', 'FontWeight', 'bold', 'FontSize', 12, 'BackgroundColor', cam_color, ...
-    'Color', text_color, 'Margin', 2, 'Tag', 'stereo_camera_label', 'HitTest', 'off', 'PickableParts', 'none');
+name = ['camera ' int2str(active)];
+plot.overlay_text(target_axis, 'stereo_camera_label', [' ' upper(name) ' '], 'top left', 'normal', [], name);
 end

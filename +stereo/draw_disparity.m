@@ -253,7 +253,5 @@ end
 end
 
 function note(ax, label)
-text(ax, 0.01, 0.01, [' ' label ' '], 'Units', 'normalized', 'VerticalAlignment', 'bottom', 'HorizontalAlignment', 'left', ...
-    'BackgroundColor', [0 0 0], 'Color', [1 1 1], 'FontSize', 10, 'Margin', 2, 'Interpreter', 'none', ...
-    'Tag', 'stereo_disparity_display', 'HitTest', 'off', 'PickableParts', 'none');
+plot.overlay_text(ax, 'stereo_disparity_display', label, 'bottom left', 'normal');
 end

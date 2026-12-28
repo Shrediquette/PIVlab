@@ -32,7 +32,6 @@ locs=(locs-1)*step+1; %pixel coordinates of the full image
 remember_marker_size(locs, camera); %next detection_step
 ids=ids';
 clear_labels(figure_handle,camera); %labels of the last update; also those of both cameras (CAM 1+2) drawn just before the CAM button was pressed
-draw_qr_status(figure_handle,calibration_demo_mode);
 status_lines = {'Markers: 0 %'};
 marker_locs = [];
 qr_loc = []; %finder patterns of the QR code, when read
@@ -83,7 +82,6 @@ if ~isempty(locs) && size(locs,3) == size(ids,1)
 		qr_params.markerSize=qr_markerSize;
 		qr_params.time=datetime('now');
 		gui.put('charuco_qr_params',qr_params);
-		draw_qr_status(figure_handle,calibration_demo_mode); %with the new values
 	else
 		patternDims = [str2double(handles.calib_rows.String),str2double(handles.calib_columns.String)];
 		if contains(handles.calib_boardtype.String{handles.calib_boardtype.Value}, 'DICT_4X4_1000')
@@ -107,7 +105,7 @@ if ~isempty(locs) && size(locs,3) == size(ids,1)
 	if percentage_detected <= 33
 		capture_lines = [{'Not enough markers', ' '}, acquisition.calib_view_set('status', capture_state(img_original))];
 	else
-		[capture_lines, imagePoints1] = auto_capture(img_original,img,step,board,mirrored,camera,cameraParams,calibration_demo_mode,figure_handle,x_offset);
+		[capture_lines, imagePoints1] = auto_capture(img_original,img,step,board,mirrored,camera,cameraParams,calibration_demo_mode,figure_handle);
 		%camera pose (yaw / pitch / roll) for the display
 		if isempty(cameraParams)
 			orientation_message='Perform camera calibration to display yaw / pitch / roll angle of camera';
@@ -120,7 +118,7 @@ if ~isempty(locs) && size(locs,3) == size(ids,1)
 			end
 		end
 	end
-	%status block in the top left corner of the camera image (not on the board: it would hide markers)
+	%status block at the top left of the camera image (not on the board: it would hide markers)
 	status_lines = {['Markers: ' num2str(percentage_detected) ' %']};
 	if percentage_detected >= 3
 		status_lines = [status_lines, capture_lines];
@@ -131,13 +129,13 @@ if ~isempty(locs) && size(locs,3) == size(ids,1)
 			status_lines = [status_lines, strsplit(orientation_message, newline)];
 		end
 		if calibration_demo_mode
-			text (figure_handle,x_offset+50,50,'Demonstration of the new camera calibration feature with automatic image capture and pose estimation.','tag','charucolabel','Color','k','FontSize',16,'FontWeight','bold')
+			plot.overlay_text(figure_handle,'charucolabel','Demonstration of the new camera calibration feature with automatic image capture and pose estimation.','bottom left','normal');
 		end
 	end
 end
 draw_overlays(figure_handle,camera,x_offset,size(img_original),marker_locs,qr_loc,status_lines,calibration_demo_mode);
 
-function [lines, points] = auto_capture(img_original,img,step,board,mirrored,camera,cameraParams,calibration_demo_mode,figure_handle,x_offset)
+function [lines, points] = auto_capture(img_original,img,step,board,mirrored,camera,cameraParams,calibration_demo_mode,figure_handle)
 %Automatic capture of calibration images (dev_notes/charuco_auto_capture.md). The frame is saved when
 %- the board pose differs from the views taken so far: tilt, position, distance (acquisition.calib_view_set), and
 %- the frame is sharp enough for the corner detection of the calibration, measured in this frame: width of the
@@ -158,7 +156,7 @@ if ~isempty(points)
 		[sharp, sharp_line] = sharp_enough(img_original,points,board,mirrored,camera);
 		if sharp
 			if calibration_demo_mode
-				demo_flash(figure_handle,x_offset,img_original);
+				acquisition.snapshot_message(figure_handle); %no image is saved
 			else
 				acquisition.camera_snapshot_Callback %saves the frame that is shown, i.e. this one
 			end
@@ -231,24 +229,14 @@ else
 	line = sprintf('Sharp: edge width %.1f px, corner noise %.2f px', ew.p80, cn.sigma);
 end
 
-function demo_flash(figure_handle,x_offset,img_original)
-%demo mode: no image is saved, the snapshot is only shown
-demotxt=text(x_offset+size(img_original,2)/2,size(img_original,1)/6*5,'SNAPSHOT!','tag','demolabel','Color','y','Backgroundcolor','k','FontSize',70,'FontWeight','bold','HorizontalAlignment','center','VerticalAlignment','top','Parent',figure_handle);
-pause(0.1)
-demotxt.Color='r';
-pause(0.1)
-demotxt.Color='y';
-pause(0.1)
-demotxt.Color='r';
-pause(0.1)
-delete(findobj('tag','demolabel'));
-
 function draw_overlays(figure_handle,camera,x_offset,image_size,marker_locs,qr_loc,status_lines,calibration_demo_mode)
-%detected markers, QR code and status block of the full detection (one camera)
+%detected markers, QR code, QR status and status block of the full detection (one camera)
 style = acquisition.calib_overlay('style',overlay_mode(calibration_demo_mode));
 acquisition.calib_overlay('markers',figure_handle,camera,x_offset,marker_locs,style.markers);
 acquisition.calib_overlay('qr_box',figure_handle,camera,x_offset,qr_loc,style.qr_box);
-acquisition.calib_overlay('status',figure_handle,camera,x_offset,image_size,status_lines,style.status,style.y_fraction);
+draw_qr_status(figure_handle,x_offset,image_size,style.text);
+acquisition.calib_overlay('status',figure_handle,camera,x_offset,image_size,status_lines,style.text);
+plot.overlay_layout(figure_handle)
 
 function mode = overlay_mode(calibration_demo_mode)
 %style of the overlay of the full detection (acquisition.calib_overlay)
@@ -268,18 +256,20 @@ handles=gui.gethand;
 locs=(locs-1)*step+1; %pixel coordinates of the full image
 remember_marker_size(locs, camera);
 delete(findobj(figure_handle,'tag','charucolabel')); %labels of the full detection (CAM 1 / CAM 2 shown before)
-draw_qr_status(figure_handle,0);
+style = acquisition.calib_overlay('style','stereo'); %thinner than with one camera: two images share the display
+if camera == 1 %one line for both cameras
+	draw_qr_status(figure_handle,x_offset,size(img_original),style.text);
+end
 [qr_ok,~,~,~,~,~,qr_loc] = stereo_qr(img_original); %full resolution: small QR codes
 if ~qr_ok
 	qr_loc = [];
 end
-style = acquisition.calib_overlay('style','stereo'); %thinner than with one camera: two images share the display
 acquisition.calib_overlay('qr_box',figure_handle,camera,x_offset,qr_loc,style.qr_box);
 ids=ids(:);
 if isempty(locs) || size(locs,3) ~= numel(ids)
 	store_markers(camera,[],[],size(img_original)); %acquisition.draw_camera_overlap
 	acquisition.calib_overlay('markers',figure_handle,camera,x_offset,[],style.markers);
-	acquisition.calib_overlay('status',figure_handle,camera,x_offset,size(img_original),{'Markers: 0 %'},style.status,style.y_fraction);
+	acquisition.calib_overlay('status',figure_handle,camera,x_offset,size(img_original),{'Markers: 0 %'},style.text);
 	return
 end
 id_thresh = mean(ids,'omitnan')+2*std(ids,'omitnan'); %wrongly decoded markers have far too high ids
@@ -289,7 +279,7 @@ store_markers(camera,ids,locs,size(img_original)); %acquisition.draw_camera_over
 patternDims = [str2double(handles.calib_rows.String),str2double(handles.calib_columns.String)];
 percentage_detected=acquisition.calib_overlay('marker_percentage',numel(ids),patternDims);
 acquisition.calib_overlay('markers',figure_handle,camera,x_offset,locs,style.markers);
-acquisition.calib_overlay('status',figure_handle,camera,x_offset,size(img_original),{['Markers: ' num2str(percentage_detected) ' %']},style.status,style.y_fraction);
+acquisition.calib_overlay('status',figure_handle,camera,x_offset,size(img_original),{['Markers: ' num2str(percentage_detected) ' %']},style.text);
 
 function clear_labels(figure_handle,camera)
 %Full detection of one camera: removes the labels of the last update and of the other camera (both cameras were
@@ -316,10 +306,9 @@ m.size = image_size(1:2);
 markers{camera} = m;
 gui.put('charuco_live_markers',markers);
 
-function draw_qr_status(figure_handle,calibration_demo_mode)
-%Persistent info in the top left corner: were the board parameters read from a QR code?
-style = acquisition.calib_overlay('style',overlay_mode(calibration_demo_mode));
-acquisition.calib_overlay('qr_status',figure_handle,gui.retr('charuco_qr_params'),style.qr_status);
+function draw_qr_status(figure_handle,x_offset,image_size,kind)
+%Persistent info at the top left of the camera image: were the board parameters read from a QR code?
+acquisition.calib_overlay('qr_status',figure_handle,x_offset,image_size,gui.retr('charuco_qr_params'),kind);
 
 function out = stretched_uint8(img)
 %8 bit image stretched from its minimum to its maximum (as uint8(mat2gray(img)*255), but in integer arithmetic:

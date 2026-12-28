@@ -14,7 +14,6 @@ hgui=getappdata(0,'hgui');
 image_handles=getappdata(hgui,'image_handles_OPTOcam_2_80_v2');
 OutputError=0;
 OPTOcam_frames_to_capture = nr_of_images*2;
-set(frame_nr_display,'backgroundcolor','k');
 is_preview = isinf(OPTOcam_frames_to_capture); %PIV preview: endless acquisition, frames are discarded with flushdata
 if ~is_preview
 	update_interval = 1/5;
@@ -86,8 +85,8 @@ while frames_acquired(OPTOcam_vid) < OPTOcam_frames_to_capture && getappdata(hgu
 		status_text = ['Image nr.: ' int2str(round(acquired/2))];
 	end
 	if any(incomplete_found)
-		status_text = [status_text ' - INCOMPLETE IMAGES, USB connection too slow!'];
-		set(frame_nr_display,'backgroundcolor',[0.6 0 0]);
+		status_text = [status_text ': incomplete images, USB connection too slow'];
+		plot.overlay_style(frame_nr_display,'error')
 	end
 	set(frame_nr_display,'String',status_text);
 	acquisition.live_overlays(image_handles,'capture'); %sharpness, grid
@@ -136,7 +135,7 @@ while frames_acquired(OPTOcam_vid) < OPTOcam_frames_to_capture && getappdata(hgu
                         sharpness_focus_table(sharp_loop_cnt,2)=sharpness;
                         focus=focus+focus_step_raw;
                         PIVlab_capture_lensctrl(focus,aperture,lighting)		%kann steuern und aktuelle position ausgeben
-                        autofocus_notification(1)
+                        acquisition.autofocus_notification(1)
                     else
                         %do nothing
                     end
@@ -187,7 +186,7 @@ while frames_acquired(OPTOcam_vid) < OPTOcam_frames_to_capture && getappdata(hgu
                             %original focus=focus-focus_step_fine;
                             focus=focus+focus_step_fine;
                             PIVlab_capture_lensctrl(focus,aperture,lighting)		%kann steuern und aktuelle position ausgeben
-                            autofocus_notification(1)
+                            acquisition.autofocus_notification(1)
                         else
                             %do nothing
                         end
@@ -222,7 +221,7 @@ while frames_acquired(OPTOcam_vid) < OPTOcam_frames_to_capture && getappdata(hgu
             end
         end
     else
-        autofocus_notification(0)
+        acquisition.autofocus_notification(0)
         sharpness_focus_table=[];
         sharp_loop_cnt=[];
     end
@@ -239,7 +238,7 @@ gui.put('capture_incomplete_frames',[incomplete_found; incomplete_checked]); %pe
 if ~is_preview
     set(frame_nr_display,'String',['Image nr.: ' int2str(round(frames_acquired(OPTOcam_vid)/2))]);
 elseif any(incomplete_found)
-    set(frame_nr_display,'String','PIV preview stopped - INCOMPLETE IMAGES, USB connection too slow!');
+    set(frame_nr_display,'String','PIV preview stopped: incomplete images, USB connection too slow');
 else
     set(frame_nr_display,'String','PIV preview stopped.');
 end
@@ -252,27 +251,3 @@ for k=1:numel(OPTOcam_vid)
 	acquired = min(acquired,OPTOcam_vid{k}.FramesAcquired);
 end
 
-function autofocus_notification(running)
-auto_focus_active_hint=findobj('tag', 'auto_focus_active');
-if running == 1
-    hgui=getappdata(0,'hgui');
-    PIVlab_axis = gui.retr('pivlab_axis');
-    postix=get(PIVlab_axis,'XLim');
-    postiy=get(PIVlab_axis,'YLim');
-    bg_col=get(auto_focus_active_hint,'BackgroundColor'); % Toggle background color while autofocus is active
-
-    if ~isempty(bg_col)
-        if  sum(bg_col)==0.75 %hint is currently displayed
-            bg_col = [0.05 0.05 0.05];
-        else
-            bg_col = [0.25 0.25 0.25];
-        end
-        set(auto_focus_active_hint,'BackgroundColor',bg_col);
-    else
-        bg_col= [0.25 0.25 0.25];
-        text(PIVlab_axis,postix(2)/2,postiy(2)/2,'Autofocus running, please wait...','HorizontalAlignment','center','VerticalAlignment','middle','color','y','fontsize',24, 'BackgroundColor', bg_col,'tag','auto_focus_active','margin',10,'Clipping','on');
-
-    end
-else
-    delete(auto_focus_active_hint);
-end

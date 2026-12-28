@@ -11,6 +11,9 @@ function overlay = realtime_overlay(overlay, target_axis, r, texts)
 if nargin == 1
     if ~isempty(overlay)
         delete([overlay.arrows overlay.numbers overlay.status overlay.hint]);
+        if isvalid(overlay.axis)
+            plot.overlay_layout(overlay.axis)
+        end
     end
     overlay = [];
     return
@@ -36,84 +39,25 @@ end
 end
 
 function show_texts(overlay, target_axis, texts)
-% one block below the yellow status text of the camera image: numbers, status, hint
-set([overlay.numbers overlay.status overlay.hint], 'Visible', 'off');
-[w, h, top, bottom] = free_area(target_axis);
-small = max(11, 0.016 * h); % font sizes in pixels: share of the image on the screen (the window can be resized)
-block = overlay.status;
-sizes = small;
+% one block below the status text of the camera image: numbers, status, hint
+set(overlay.numbers, 'String', texts.numbers);
 set(overlay.status, 'String', texts.status);
-if ~isempty(texts.numbers)
-    set(overlay.numbers, 'String', texts.numbers);
-    block = [overlay.numbers block];
-    sizes = [max(0.05 * h, 1.5 * small) sizes];
-end
+set(overlay.hint, 'String', '');
 if ~isempty(texts.hint)
     switch texts.hint.state
         case 'reduce'
-            colour = [1 0.35 0.35];
+            meaning = 'warning';
         case 'ok'
-            colour = [0.3 1 0.3];
+            meaning = 'ok';
         case 'increase'
-            colour = [1 1 0];
+            meaning = 'note';
         otherwise
-            colour = [0.8 0.8 0.8];
+            meaning = 'unknown';
     end
-    set(overlay.hint, 'String', texts.hint.text, 'Color', colour);
-    block = [block overlay.hint];
-    sizes = [sizes small];
+    set(overlay.hint, 'String', texts.hint.text);
+    plot.overlay_style(overlay.hint, meaning)
 end
-heights = zeros(size(block)); % share of the image
-for k = 1:numel(block)
-    [width, heights(k)] = text_size(block(k), sizes(k), w, h);
-    if width > 0.98 % too wide for a narrow image
-        sizes(k) = sizes(k) * 0.98 / width;
-        [~, heights(k)] = text_size(block(k), sizes(k), w, h);
-    end
-end
-shrink = min(1, 0.97 * (top - bottom) / sum(heights)); % too high for a low image
-readable = sizes * shrink >= 7;
-readable(1) = true; % in a very small image only the numbers (or the message)
-block = block(readable);
-sizes = sizes(readable);
-heights = heights(readable);
-shrink = min(1, 0.97 * (top - bottom) / sum(heights));
-if shrink < 1
-    for k = 1:numel(block)
-        [~, heights(k)] = text_size(block(k), sizes(k) * shrink, w, h);
-    end
-end
-for k = 1:numel(block)
-    set(block(k), 'Position', [0.01 top 0], 'Visible', 'on');
-    top = top - heights(k);
-end
-end
-
-function [width, height] = text_size(t, font_size, w, h)
-% as a share of the image, with the margin of the background
-set(t, 'FontSize', font_size);
-margin = 2 * t.Margin * get(groot, 'ScreenPixelsPerInch') / 72;
-width = t.Extent(3) + margin / w;
-height = t.Extent(4) + margin / h;
-end
-
-function [w, h, top, bottom] = free_area(target_axis)
-% w, h: size of the image on the screen in pixels (it fills the axes in one direction only)
-% top, bottom: free height for the text (0 = lower, 1 = upper image border), below the yellow status text of the capture
-% loops (at pixel 100, 100), or above it in a very low image
-position = getpixelposition(target_axis);
-image_h = diff(target_axis.YLim);
-zoom = min(position(3) / diff(target_axis.XLim), position(4) / image_h);
-w = zoom * diff(target_axis.XLim);
-h = zoom * image_h;
-status_text = 1 - 100 / image_h;
-half_line = 14 / h;
-top = status_text - half_line;
-bottom = 0.01;
-if 1 - status_text > status_text
-    top = 0.99;
-    bottom = status_text + half_line;
-end
+plot.overlay_layout(target_axis)
 end
 
 function [skip, scale] = arrow_length(handles, x, y, u, v)
@@ -133,14 +77,14 @@ end
 
 function overlay = new_overlay(target_axis)
 overlay.handles = gui.gethand;
+overlay.axis = target_axis;
 next_plot = target_axis.NextPlot;
 target_axis.NextPlot = 'add'; % keep the camera image
 set(target_axis, 'XLim', target_axis.XLim, 'YLim', target_axis.YLim); % fixed limits: arrows are cut at the image border
 overlay.arrows = quiver(target_axis, 1, 1, 0, 0, 'off', 'Color', [0 1 0], 'LineWidth', 1, 'HitTest', 'off', 'PickableParts', 'none', ...
     'Clipping', 'on', 'Visible', 'off', 'Tag', 'realtime_piv_arrows');
-overlay.numbers = acquisition.calib_overlay('text', target_axis, 'realtime_piv_numbers');
-overlay.status = acquisition.calib_overlay('text', target_axis, 'realtime_piv_status');
-overlay.hint = acquisition.calib_overlay('text', target_axis, 'realtime_piv_hint');
-set([overlay.numbers overlay.status overlay.hint], 'Units', 'normalized', 'FontUnits', 'pixels', 'Visible', 'off');
+overlay.numbers = plot.overlay_text(target_axis, 'realtime_piv_numbers', '', 'top left', 'large');
+overlay.status = plot.overlay_text(target_axis, 'realtime_piv_status', '', 'top left', 'small');
+overlay.hint = plot.overlay_text(target_axis, 'realtime_piv_hint', '', 'top left', 'small');
 target_axis.NextPlot = next_plot;
 end

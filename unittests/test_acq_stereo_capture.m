@@ -85,7 +85,7 @@ verifyEqual(testCase, r.x_offset, [0 320 + round(0.03 * 320)], 'camera 2 right o
 verifyEqual(testCase, r.cdata_size, [240 320; 240 320], 'live image: full resolution');
 verifyEqual(testCase, r.device_shown, [2 1], 'camera 1 = lower serial number (device 2)');
 verifyEqual(testCase, r.labels, 2, 'labels Camera 1 / Camera 2');
-verifyEqual(testCase, r.sharpness_texts, 2 * 4, 'per camera: sharpness text + 3 particle diameters (left / centre / right)');
+verifyEqual(testCase, r.sharpness_texts, 2 * 5, 'per camera: sharpness text, 3 particle diameters (left / centre / right), caption');
 verifyEqual(testCase, r.region_diameters, 6, 'a diameter in every column');
 % mock particles: single pixels blurred with sigma 1 px -> 4 * sqrt(1 - 1/12) = 3.8 px
 verifyEqual(testCase, r.median_diameter, 4, 'AbsTol', 0.5); % about 3.8 px, shown in whole pixels
@@ -132,7 +132,7 @@ tries = getappdata(0, 'stereo_capture_test_tries');
 if isempty(tries)
     tries = 0;
 end
-if numel(texts) ~= 8 && tries < 10
+if numel(texts) ~= 10 && tries < 10
     % the timer fired while the overlay was redrawn (old texts deleted, new ones not all drawn yet): read again
     setappdata(0, 'stereo_capture_test_tries', tries + 1);
     run_with_check(@check_live, 0.3);

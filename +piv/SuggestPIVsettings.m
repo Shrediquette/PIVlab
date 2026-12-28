@@ -36,7 +36,7 @@ if ok==1
 		if roirect(3) < 64 || roirect(4)< 64
 			gui.custom_msgbox('warn',getappdata(0,'hgui'),'Suggestion for PIV settings',{'The rectangle you selected is too small.';'Please select a larger rectangle.';'(should be larger than 64 x 64 pixels)'},'modal');
 		else
-			text(50,50,'Please wait...','color','r','fontsize',14, 'BackgroundColor', 'k','tag','hint');
+			plot.overlay_text(gui.retr('pivlab_axis'),'hint','Please wait...','centre','large');
 			drawnow
 			[A,~] = import.get_img(selected);
 			[B,~] = import.get_img(selected+1);

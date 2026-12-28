@@ -29,11 +29,10 @@ for k = 1:n
 end
 if n > 1
     for k = 1:n
-        label = acquisition.calib_overlay('camera_label', PIVlab_axis, k, getappdata(himg{k}, 'x_offset') + 1, h);
-        setappdata(label, 'camera', k); % hidden with its camera (acquisition.apply_camera_view)
+        acquisition.calib_overlay('camera_label', PIVlab_axis, k, getappdata(himg{k}, 'x_offset'), [h w]);
     end
 end
-frame_nr_display = text(PIVlab_axis, 100, 100, 'Initializing...', 'Color', [1 1 0], 'Tag', 'capture_status_text');
+frame_nr_display = acquisition.status_text(PIVlab_axis);
 colormap(ancestor(PIVlab_axis, 'figure'), acquisition.calib_overlay('colormap'));
 axis(PIVlab_axis, 'image');
 set(PIVlab_axis, 'ytick', [])
