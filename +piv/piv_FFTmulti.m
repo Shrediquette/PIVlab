@@ -22,6 +22,7 @@ arguments
     opts.limit_peak_search_area = 1
     opts.compute_uncertainty = 0
     opts.use_gpu = 0 % 1: correlation and image deformation on the graphics card (Parallel Computing Toolbox)
+    opts.show_warnings = 1 % 0: no messages about poor image data, no beep (not possible on a background worker)
 end
 % Note to myself: I have experimented with windowing functions and other enhancements found e.g. in PIVsuite. But they all perform worse (higher rmse and bias and less yield) than this code. Symmetric deformation also performs worse,
 required_fields = {'image1', 'image2', 'interrogationarea'};
@@ -176,7 +177,7 @@ for multipass = 1:passes
                     display_warning_msg='Catastrophic';
                     serious_issue=1;
                 end
-                if ~isempty (display_warning_msg)
+                if ~isempty (display_warning_msg) && opts.show_warnings
                     disp(['WARNING: ' display_warning_msg ' image data, interpass-validation discarded ' num2str(round(discarded)) '% of the vectors in pass nr. ' num2str(multipass) '!'])
                     disp('Here are some recommendations:')
                     disp(['Try increasing the Pass 1 interrogation area size to ' num2str(interrogationarea*2) ' pixels.'])
@@ -208,7 +209,9 @@ for multipass = 1:passes
                     vtable = misc.smoothn(vtable);
                 end
             catch
-                disp('Error: Could not validate vector data, too few valid vectors.')
+                if opts.show_warnings
+                    disp('Error: Could not validate vector data, too few valid vectors.')
+                end
             end
         end
 
@@ -298,8 +301,10 @@ for multipass = 1:passes
                 utable=interp2(xtable_old,ytable_old,utable,xtable,ytable,'*spline');
                 vtable=interp2(xtable_old,ytable_old,vtable,xtable,ytable,'*spline');
             catch
-                disp('Error: Most likely, your ROI is too small and/or the interrogation area too large.')
-                if ~isdeployed && desktop('-inuse') %no Command Window in matlab -batch / -nodesktop (usejava('desktop') is 0 in the R2026b desktop)
+                if opts.show_warnings
+                    disp('Error: Most likely, your ROI is too small and/or the interrogation area too large.')
+                end
+                if opts.show_warnings && ~isdeployed && desktop('-inuse') %no Command Window in matlab -batch / -nodesktop (usejava('desktop') is 0 in the R2026b desktop)
                     %#exclude commandwindow
                     commandwindow
                 end

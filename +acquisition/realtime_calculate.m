@@ -59,11 +59,14 @@ else
     A = equalise_contrast(A, 3 * grey_values);
     B = equalise_contrast(B, 3 * grey_values);
     [r.x, r.y, u, v, ~, correlation] = piv.piv_FFTmulti('image1', A, 'image2', B, 'interrogationarea', r.window(1), ...
-        'step', r.window(1)/2, 'passes', numel(r.window), 'int2', 32, 'use_gpu', use_gpu);
+        'step', r.window(1)/2, 'passes', numel(r.window), 'int2', 32, 'use_gpu', use_gpu, 'show_warnings', 0);
     if min_correlation > 0 && numel(r.window) > 1 % the first pass moves the images: high coefficient = same structure
         correlation(isnan(correlation)) = 0; % no structure at all
         [u, v] = postproc.PIVlab_correlation_filter(u, v, min_correlation, correlation);
     end
+    empty = no_structure(A, r.x, r.y) | no_structure(B, r.x, r.y);
+    u(empty) = NaN;
+    v(empty) = NaN;
     [r.u, r.v] = postproc.PIVlab_postproc('u', u, 'v', v, 'do_local_median', 1, 'neigh_thresh', 3);
 end
 r.valid = mean(~isnan(r.u(:)));
@@ -101,4 +104,13 @@ else
 end
 out = (in - m) ./ (sqrt(max(s - m.^2, 0)) + noise);
 out = min(max(out, -1), 4);
+out(abs(out) < 0.001) = 0; % constant grey value: rounding errors of the graphics card would be correlated
+end
+
+function empty = no_structure(image, x, y)
+% true: constant grey value in the interrogation area (32 x 32 pixels) around x, y, e.g. a dark area without noise
+k = ones(32, 1, 'single') / 32;
+energy = gather(conv2(k, k, image.^2, 'same'));
+position = sub2ind(size(energy), min(round(y), size(energy, 1)), min(round(x), size(energy, 2)));
+empty = energy(position) < 0.0004; % camera noise of 1 grey value: about 0.1
 end

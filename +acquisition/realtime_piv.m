@@ -10,7 +10,8 @@ function rt = realtime_piv(rt, source, bits, enabled)
 %
 %   Every call returns at once: the newest image pair is analysed on a background worker
 %   (acquisition.realtime_calculate), one pair at a time, and shown by the first call after it is ready.
-%   An error stops the display of the displacement, never the camera.
+%   When the calculation of an image pair fails, the pair is skipped; 5 failures in a row stop the display of the
+%   displacement. Other errors stop it at once. The camera always goes on.
 if ~enabled
     if ~isempty(rt)
         cancel_job(rt);
@@ -42,7 +43,7 @@ end
 
 function rt = new_state(bits, with_synchronizer)
 rt = struct('bits', bits, 'use_gpu', double(piv.gpu_available), 'restarts', 0, 'laser_was_off', false, 'binning', [], ...
-    'job', [], 'background', true, 'result_times', [], 'overlay', [], 'history', [], 'average', [], 'text_time', -Inf, 'failed', '');
+    'job', [], 'background', true, 'result_times', [], 'overlay', [], 'history', [], 'average', [], 'text_time', -Inf, 'failures', 0, 'failure_shown', false, 'failed', '');
 rt.min_correlation = 0;
 if ~with_synchronizer
     rt.pulse_distance = []; % no pulse distance to suggest
@@ -118,8 +119,29 @@ function [rt, r] = fetch_result(rt)
 % r: result of the background calculation, [] = not ready
 r = [];
 if ~isempty(rt.job) && strcmp(rt.job.State, 'finished')
-    r = fetchOutputs(rt.job);
+    job = rt.job;
     rt.job = [];
+    try
+        r = fetchOutputs(job);
+        rt.failures = 0;
+    catch ME
+        rt = calculation_failed(rt, ME);
+    end
+end
+end
+
+function rt = calculation_failed(rt, ME)
+if ~isempty(ME.cause) % fetchOutputs: the error of the calculation
+    ME = ME.cause{1};
+end
+rt.failures = rt.failures + 1;
+if rt.failures >= 5
+    error('acquisition:realtime_piv:calculation', '%s', ME.message) % stops the display
+end
+if ~rt.failure_shown
+    disp('Displacement: image pair skipped.')
+    disp(getReport(ME, 'extended', 'hyperlinks', 'off'))
+    rt.failure_shown = true;
 end
 end
 
@@ -137,7 +159,12 @@ if rt.background
     end
 end
 if ~rt.background
-    r = acquisition.realtime_calculate(A, B, rt.binning.value, rt.use_gpu, rt.bits, rt.min_correlation);
+    try
+        r = acquisition.realtime_calculate(A, B, rt.binning.value, rt.use_gpu, rt.bits, rt.min_correlation);
+        rt.failures = 0;
+    catch ME
+        rt = calculation_failed(rt, ME);
+    end
 end
 end
 

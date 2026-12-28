@@ -275,6 +275,45 @@ delete(vid);
 verifyEqual(testCase, double([A(1, 1) B(1, 1)]), [9 10]);
 end
 
+function test_poor_images_on_background_worker(testCase)
+% dark images and images without common particles: no error on the background worker, no wrong vectors
+rng(1)
+P = uint8(255 * min(1, 3 * conv2(double(rand(480, 643) > 0.985), fspecial('gaussian', 7, 1), 'same')));
+A = P(:, 4:end);
+B = P(:, 1:end-3);
+dark = zeros(480, 640, 'uint8');
+part_A = A;
+part_B = B;
+part_A(:, 120:end) = 16; % constant dark area
+part_B(:, 120:end) = 16;
+narrow_A = A;
+narrow_B = B;
+narrow_A(:, 20:end) = 16;
+narrow_B(:, 20:end) = 16;
+noise_A = uint8(2 + 1.2 * randn(480, 640));
+noise_B = uint8(2 + 1.2 * randn(480, 640));
+pairs = {'noise', noise_A, noise_B; 'completely dark', dark, dark; 'mostly dark', part_A, part_B; ...
+    'nearly everything dark', narrow_A, narrow_B; 'other image', A, rot90(A, 2)};
+for use_gpu = 0:piv.gpu_available
+    for k = 1:size(pairs, 1)
+        for min_correlation = [0 0.5]
+            job = parfeval(backgroundPool, @acquisition.realtime_calculate, 1, pairs{k, 2}, pairs{k, 3}, 1, use_gpu, 8, min_correlation);
+            r = fetchOutputs(job);
+            name = sprintf('%s, graphics card %d, smallest correlation %.1f', pairs{k, 1}, use_gpu, min_correlation);
+            verifyEmpty(testCase, strfind(job.Diary, 'WARNING'), name);
+            if min_correlation > 0 && k == 3
+                verifyEqual(testCase, double(median(r.u(r.x < 80), 'omitnan')), 3, 'AbsTol', 0.1, name);
+            end
+            if k == 3 || k == 4
+                verifyEqual(testCase, nnz(~isnan(r.u(r.x > 150))), 0, [name ': vectors in the constant area']);
+            elseif min_correlation > 0
+                verifyLessThan(testCase, r.valid, 0.05, name);
+            end
+        end
+    end
+end
+end
+
 %% display
 
 function test_arrows_cut_at_border(testCase)
@@ -475,6 +514,7 @@ h = gui.gethand;
 set(h.ac_realtime_PIV, 'Value', 1);
 seen = run_preview({2, 'look'; 0.5, 'look'; 0.1, 'stop'});
 verifySubstring(testCase, seen{1}.text, 'Displacement stopped');
+verifySubstring(testCase, seen{1}.text, 'too small', 'the message names the reason');
 verifyEqual(testCase, seen{1}.arrows, 0);
 verifyGreaterThan(testCase, seen{2}.frames_drawn, seen{1}.frames_drawn, 'the camera runs');
 end
@@ -494,6 +534,17 @@ target_axis = gui.retr('pivlab_axis');
 verifyEqual(testCase, [target_axis.XLim target_axis.YLim], [0.5 640.5 0.5 480.5], 'the axes show the image only');
 verifyEqual(testCase, seen{5}.objects, 0, 'unticked: everything removed');
 verifyEmpty(testCase, findall(getappdata(0, 'hgui'), '-regexp', 'Tag', '^realtime_piv'), 'removed after Stop');
+end
+
+function test_webcam_dark(testCase)
+% mostly dark image, then bright again: the display goes on
+start_webcam_gui(testCase);
+seen = run_preview({0.5, 'dark'; 0.1, 'tick'; 0.1, 'wait'; 2, 'look'; 0.1, 'bright'; 2, 'look'; 0.1, 'stop'});
+verifyEqual(testCase, seen{1}.objects, 4);
+verifyEmpty(testCase, strfind(seen{1}.text, 'stopped'), seen{1}.text);
+verifyLessThanOrEqual(testCase, seen{1}.last_column, 140, 'no arrows in the dark area');
+verifyGreaterThan(testCase, seen{2}.arrows, 300, 'arrows are back');
+verifyEqual(testCase, means_in_text(seen{2}), [3; 1], 'AbsTol', 0.2);
 end
 
 function test_webcam_recording(testCase)
@@ -615,6 +666,10 @@ switch S.steps{S.next, 2}
         gui.put('laser_running', 1);
     case 'stop'
         gui.put('cancel_capture', 1);
+    case {'dark', 'bright'}
+        W = getappdata(0, 'mock_webcam');
+        W.dark = strcmp(S.steps{S.next, 2}, 'dark');
+        setappdata(0, 'mock_webcam', W);
     case {'freeze', 'unfreeze'} % webcam delivers no new images
         W = getappdata(0, 'mock_webcam');
         W.frozen = strcmp(S.steps{S.next, 2}, 'freeze');

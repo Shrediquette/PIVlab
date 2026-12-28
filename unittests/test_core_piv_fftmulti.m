@@ -121,6 +121,21 @@ end
 % Error handling - missing required arguments
 % -------------------------------------------------------------------------
 
+function test_show_warnings(testCase)
+% poor images: the default prints recommendations; 0 prints nothing, the vectors are the same
+rng(1)
+A = 16 * ones(256, 256);
+B = A;
+A(:, 1:60) = 255 * rand(256, 60);
+B(:, 1:60) = circshift(A(:, 1:60), 2, 2);
+[text_on, x, y, u, v] = evalc('piv.piv_FFTmulti(''image1'', A, ''image2'', B, ''interrogationarea'', 64, ''step'', 32, ''passes'', 2, ''int2'', 32)');
+[text_off, x2, y2, u2, v2] = evalc(['piv.piv_FFTmulti(''image1'', A, ''image2'', B, ''interrogationarea'', 64, ''step'', 32, ''passes'', 2, ''int2'', 32, ' ...
+    '''show_warnings'', 0)']);
+verifySubstring(testCase, text_on, 'WARNING');
+verifyEmpty(testCase, text_off);
+verifyTrue(testCase, isequaln({x, y, u, v}, {x2, y2, u2, v2}));
+end
+
 function test_missing_required_args_throws(testCase)
 id = helper_error_id('piv.piv_FFTmulti', 'interrogationarea', 32);
 testCase.verifyEqual(id, 'piv:piv_FFTmulti:MissingRequiredInputs');
