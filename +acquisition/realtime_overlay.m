@@ -55,8 +55,9 @@ end
 function overlay = new_overlay(target_axis)
 next_plot = target_axis.NextPlot;
 target_axis.NextPlot = 'add'; % keep the camera image
+set(target_axis, 'XLim', target_axis.XLim, 'YLim', target_axis.YLim); % fixed limits: arrows are cut at the image border
 overlay.arrows = quiver(target_axis, 1, 1, 0, 0, 'off', 'Color', [0 1 0], 'LineWidth', 1, 'HitTest', 'off', 'PickableParts', 'none', ...
-    'Clipping', 'on', 'Visible', 'off', 'XLimInclude', 'off', 'YLimInclude', 'off', 'Tag', 'realtime_piv');
+    'Clipping', 'on', 'Visible', 'off', 'Tag', 'realtime_piv');
 overlay.status = text(target_axis, 0.01, 0.02, '', 'Units', 'normalized', 'VerticalAlignment', 'bottom', 'Color', [1 1 1], ...
     'BackgroundColor', [0 0 0], 'HitTest', 'off', 'Tag', 'realtime_piv');
 overlay.hint = text(target_axis, 0.99, 0.98, '', 'Units', 'normalized', 'VerticalAlignment', 'top', 'HorizontalAlignment', 'right', ...

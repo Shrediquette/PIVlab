@@ -275,6 +275,32 @@ delete(vid);
 verifyEqual(testCase, double([A(1, 1) B(1, 1)]), [9 10]);
 end
 
+%% display
+
+function test_arrows_cut_at_border(testCase)
+% arrows that point out of the image on all four sides: the limits stay at the image, also with automatic limits
+f = figure('Visible', 'off');
+testCase.addTeardown(@delete, f);
+target_axis = axes(f);
+imagesc(zeros(480, 640), 'Parent', target_axis);
+axis(target_axis, 'image');
+[r.x, r.y] = meshgrid(single(17:16:624), single(17:16:464));
+r.u = 10 * sign(r.x - 320);
+r.v = 10 * sign(r.y - 240);
+overlay = [];
+for i = 1:2 % new arrows, updated arrows
+    overlay = acquisition.realtime_overlay(overlay, target_axis, r, {'status'}, []);
+    overlay.arrows.UData = 5 * overlay.arrows.UData; % far over the border
+    overlay.arrows.VData = 5 * overlay.arrows.VData;
+    drawnow
+    verifyEqual(testCase, [target_axis.XLim target_axis.YLim], [0.5 640.5 0.5 480.5]);
+end
+verifyEqual(testCase, [char(overlay.arrows.Clipping) ' ' char(target_axis.Clipping)], 'on on');
+acquisition.realtime_overlay(overlay);
+imagesc(zeros(200, 300), 'Parent', target_axis); % next image of another size
+verifyEqual(testCase, [target_axis.XLim target_axis.YLim], [0.5 300.5 0.5 200.5], 'limits of the next image');
+end
+
 %% PIV preview
 
 function test_preview_v2(testCase)
@@ -336,6 +362,8 @@ verifyEqual(testCase, seen{2}.hint, 'Fastest flow 3.2 px (aim for 4 to 8 px)');
 verifyLessThan(testCase, seen{2}.last_column, 440, 'no arrows on the plain wall (structure ends at column 400)');
 fprintf('webcam: %s\n', seen{2}.text);
 verifyEqual(testCase, seen{3}.text, seen{4}.text, 'no new images: no new results');
+target_axis = gui.retr('pivlab_axis');
+verifyEqual(testCase, [target_axis.XLim target_axis.YLim], [0.5 640.5 0.5 480.5], 'the axes show the image only');
 verifyEqual(testCase, seen{5}.objects, 0, 'unticked: everything removed');
 verifyEmpty(testCase, findall(getappdata(0, 'hgui'), 'Tag', 'realtime_piv'), 'removed after Stop');
 end
