@@ -372,22 +372,39 @@ for multipass = 1:passes
                     image1_crop_i1 = interp2(image_roi_xs,image_roi_ys,image1_roi,X2_2,Y2_2,imdeform);
                 end
             end
-            N = numelementsx * numelementsy;
-            result_conv = zeros([interrogationarea, interrogationarea, N], convert_image_class_type);
+            N = double(numelementsx * numelementsy);
+            repeat_correlation = repeat == 1 && multipass == passes;
+            result_conv = []; % all correlation matrices: only kept in memory if they are needed
+            if repeat_correlation || do_correlation_matrices
+                result_conv = zeros([interrogationarea, interrogationarea, N], convert_image_class_type);
+            end
+            masked_vectors = reshape(mask(masked_ys, masked_xs), 1, []);
+            peak_search = prepare_peak_search(double(interrogationarea), interrogationarea_center, multipass == 1, multipass == passes, ...
+                mask_auto, limit_peak_search_area, subpixfinder, do_correlation_matrices, convert_image_class_type);
+            vector = NaN(N, 2, 'single');
+            vector2 = vector;
             correlation_map = zeros([numelementsy, numelementsx], convert_image_class_type);
-            BATCHSIZE = 200;
+            % BATCHSIZE: so many interrogation areas at once. About 0.4 MB per array in single precision fits into the
+            % cache of the processor. With larger arrays, parallel workers slow each other down, because they share the
+            % memory bandwidth. The last batch always starts at a multiple of 200, and BATCHSIZE is a divisor of 200:
+            % the rounding of fft2 depends on the size of the last batch, so this keeps the results identical to
+            % earlier releases (which had a BATCHSIZE of 200).
+            BATCHSIZE = [5 10 25 50 100 200];
+            BATCHSIZE = BATCHSIZE(max(1, nnz(BATCHSIZE * double(interrogationarea)^2 <= 1.2e5)));
+            last_batch = floor(N/200) * 200;
             image1_cut = zeros([interrogationarea interrogationarea BATCHSIZE], convert_image_class_type);
             image2_cut = zeros([interrogationarea interrogationarea BATCHSIZE], convert_image_class_type);
             keep_all_images_in_memory=0; %keep all sub images in memory for later experiments or tests.
             if keep_all_images_in_memory
-                all_sub_images_1 = result_conv; %#ok<UNRCH> %if desired: keep all matrices in memory
-                all_sub_images_2 = result_conv; %if desired: keep all matrices in memory
+                all_sub_images_1 = zeros([interrogationarea, interrogationarea, N], convert_image_class_type); %#ok<UNRCH> %if desired: keep all matrices in memory
+                all_sub_images_2 = all_sub_images_1; %if desired: keep all matrices in memory
             end
-            for batch_offset = 0:BATCHSIZE:N-1
-                batch_len = min(BATCHSIZE, N-batch_offset);
-                if batch_len < BATCHSIZE
-                    image1_cut = image1_cut(:,:,1:batch_len);
-                    image2_cut = image2_cut(:,:,1:batch_len);
+            for batch_offset = [0:BATCHSIZE:last_batch-1, last_batch(last_batch < N)]
+                batch_len = BATCHSIZE;
+                if batch_offset == last_batch
+                    batch_len = N-last_batch;
+                    image1_cut = zeros([interrogationarea interrogationarea batch_len], convert_image_class_type);
+                    image2_cut = image1_cut;
                 end
                 % Divide images into overlapping subimages of fixed size
                 for i = 1:batch_len
@@ -407,14 +424,22 @@ for multipass = 1:passes
                     correlation_map(batch_offset+(1:batch_len)) = calculate_correlation_map(image1_cut, image2_cut);
                 end
                 % Do 2D FFT
-                result_conv(:,:,batch_offset+(1:batch_len)) = do_correlations(image1_cut, image2_cut, do_pad, interrogationarea, constant_areas);
+                batch = batch_offset+(1:batch_len);
+                result_conv_batch = do_correlations(image1_cut, image2_cut, do_pad, interrogationarea, constant_areas);
+                % Find the peaks right here, while the matrices are still in the cache of the processor
+                if ~repeat_correlation
+                    [vector(batch,:), vector2(batch,:), result_conv_batch] = find_peaks(result_conv_batch, masked_vectors(batch), peak_search);
+                end
+                if ~isempty(result_conv)
+                    result_conv(:,:,batch) = result_conv_batch;
+                end
                 if keep_all_images_in_memory
                     all_sub_images_1(:,:,batch_offset+(1:batch_len))= image1_cut; %#ok<UNRCH> %if desired: keep all matrices in memory
                     all_sub_images_2(:,:,batch_offset+(1:batch_len))= image2_cut;%if desired: keep all matrices in memory
                 end
             end
             %% repeated correlation
-            if repeat == 1 && multipass==passes
+            if repeat_correlation
                 ms = round(double(step)/4); %multishift parameter so groÃ wie viertel int window
                 %% Shift left bot
                 if multipass == 1
@@ -483,180 +508,16 @@ for multipass = 1:passes
                 result_convE = do_correlations(image1_cut, image2_cut, do_pad, interrogationarea, constant_areas);
                 %% Combine results
                 result_conv = result_conv.*result_convB.*result_convC.*result_convD.*result_convE;
-            end
-
-            if multipass == 1
-                if mask_auto == 1
-                    %das zentrum der Matrize (3x3) mit dem mittelwert ersetzen = Keine Autokorrelation
-                    %MARKER
-                    h = fspecial('gaussian', 3, 1.5);
-                    h=h/h(2,2);
-                    h=1-h;
-
-                    h=repmat(h,1,1,size(result_conv,3));
-
-                    h = h .* result_conv(interrogationarea_center+(-1:1),interrogationarea_center+(-1:1),:);
-                    result_conv(interrogationarea_center+(-1:1),interrogationarea_center+(-1:1),:) = h;
+                for batch_offset = 0:BATCHSIZE:N-1
+                    batch = batch_offset+1 : min(batch_offset+BATCHSIZE, N);
+                    [vector(batch,:), vector2(batch,:), result_conv(:,:,batch)] = find_peaks(result_conv(:,:,batch), masked_vectors(batch), peak_search);
                 end
-            else
-                %limiting the peak search are in later passes makes sense: Earlier
-                %passes use larger interrogation windows. They are therefore
-                %statistically more significant, and it is more likely, that the
-                %estimated displacement is correct. If we limit the maximum acceptable
-                %deviation from this initial guess in later passes, then the result is
-                %generally more likely to be correct.
-                if multipass == passes
-                    result_conv_full = result_conv; % save before spatial restriction for 2nd peak search
-                end
-                if do_correlation_matrices
-                    result_conv_shown = result_conv; % correlation matrices output: the full matrix, without the restriction
-                end
-                if limit_peak_search_area == 1
-                    if floor(size(result_conv,1)/3) >= 3 %if the interrogation area becomes too small, then further limiting of the search area doesnt make sense, because the peak may become as big as the search area
-                        if mask_auto == 1 %more restricted when "disable autocorrelation" is enabled
-                            sizeones = 4;
-                        else %less restrictive for standard correlation settings
-                            sizeones = floor(size(result_conv,1)/3);
-                        end
-
-                        emptymatrix = zeros(size(result_conv,1),size(result_conv,2), convert_image_class_type);
-                        emptymatrix(interrogationarea_center + (-sizeones:sizeones), ...
-                            interrogationarea_center + (-sizeones:sizeones)) = fspecial('disk', sizeones);
-                        emptymatrix = emptymatrix / max(max(emptymatrix));
-
-
-                        % result_conv in middle, average correlation value in the remaining space
-                        mean_result_conv = mean(result_conv, 1:2);
-                        result_conv = result_conv .* emptymatrix + mean_result_conv .* (1-emptymatrix);
-
-                    end
-                end
-            end
-
-            %peakheight
-            %peak_height=max(max(result_conv))./mean(mean(result_conv));
-            %peak_height = permute(reshape(peak_height, [size(xtable')]), [2 1 3]);
-            %{
-    		%1st to 2nd peak ratio:
-    		for ll = 1:size(result_conv,3)
-    			A=result_conv(:,:,ll);
-    			max_A= max(A(:));
-    			[row,col]=find(A==max_A);
-    			try
-    				A(row-3:row+3,col-3:col+3)=0;
-    				max_A2nd= max(A(:));
-    				ratio(1,1,ll)=max_A/max_A2nd;
-    			catch
-    				disp('lllll')
-    				ratio(1,1,ll)=nan;
-    			end
-    		end
-    		peak_height = permute(reshape(ratio, [size(xtable')]), [2 1 3]);
-    		figure;imagesc(peak_height);axis image
-            %}
-            result_conv = rescale_array(result_conv);
-
-            %apply mask
-            result_conv(:, :, mask(masked_ys, masked_xs)) = 0;
-            if multipass == passes && multipass > 1
-                result_conv_full = rescale_array(result_conv_full);
-                result_conv_full(:, :, mask(masked_ys, masked_xs)) = 0;
             end
             if multipass == passes
                 correlation_map(mask(masked_ys, masked_xs)) = 0;
             end
-
-            [y, x, z] = ind2sub(size(result_conv), find(result_conv==255));
-
-            % we need only one peak from each couple pictures
-            [z1, zi] = sort(z);
-            if ~isempty(z1)
-                dz1 = [z1(1); diff(z1)];
-                i0 = find(dz1~=0);
-            else
-                dz1=[]; %#ok<NASGU>
-                i0=[];
-            end
-            x1 = x(zi(i0));
-            y1 = y(zi(i0));
-            z1 = z(zi(i0));
-
-            if subpixfinder==1
-                [vector, sigma1] = SUBPIXGAUSS(result_conv, interrogationarea_center, x1, y1, z1);
-            elseif subpixfinder==2
-                [vector, sigma1] = SUBPIX2DGAUSS(result_conv, interrogationarea_center, x1, y1, z1);
-            end
-            vector = single(reshape(vector, [size(xtable) 2]));
-
-            if multipass == passes
-                ia_half = floor(double(interrogationarea)/2 - 1);
-                % Source plane for second peak: unrestricted for passes > 1 so that
-                % limit_peak_search_area does not also restrict the second peak search.
-                % rc_src is a reference (no copy) until SUBPIXGAUSS reads it.
-                if multipass > 1
-                    rc_src = result_conv_full;
-                else
-                    rc_src = result_conv;
-                end
-
-                ia_h = size(rc_src, 1);
-                ia_w = size(rc_src, 2);
-                N2   = size(rc_src, 3);
-
-                % Per-window Gaussian sigma for suppression of first peak.
-                s_vec = double(sigma1(z1));
-                s_vec(~isfinite(s_vec) | s_vec <= 0) = double(ia_half) / 3;
-
-                % Find second-peak integer position using Gaussian suppression of
-                % peak 1, processed in chunks to avoid a large [ia x ia x N_win]
-                % temporary. The suppressed plane is never stored in full; only the
-                % per-window max value and index are accumulated.
-                % SUBPIXGAUSS later uses the unsuppressed rc_src directly: peak 2
-                % is always >= 3*sigma from peak 1, so suppression there is < 0.1%
-                % and has no effect on the sub-pixel fit.
-                max_vals2 = zeros(N2, 1, 'single');
-                max_idx2  = ones(N2,  1, 'uint32');
-                [gx, gy]  = meshgrid(1:ia_w, 1:ia_h);   % shared pixel-coord grids
-
-                chunk_size = 5000;
-                for chunk_start = 1:chunk_size:numel(z1)
-                    chunk_end = min(chunk_start + chunk_size - 1, numel(z1));
-                    cidx = chunk_start:chunk_end;
-                    nc   = numel(cidx);
-                    wk   = z1(cidx);
-
-                    sk     = reshape(s_vec(cidx),       1, 1, nc);
-                    dy     = gy - reshape(double(y1(cidx)), 1, 1, nc);
-                    dx     = gx - reshape(double(x1(cidx)), 1, 1, nc);
-                    rc_c   = double(rc_src(:,:,wk)) .* (1 - exp(-(dy.^2 + dx.^2) ./ (2*sk.^2)));
-
-                    % Exclude border pixels so the sub-pixel estimator always has
-                    % neighbours. Pass 1 is already restricted via limit_peak_search_area.
-                    if multipass > 1
-                        rc_c([1 end], :, :) = 0;
-                        rc_c(:, [1 end], :) = 0;
-                    end
-
-                    [mv, mi]         = max(reshape(rc_c, [], nc), [], 1);
-                    max_vals2(wk)    = single(mv(:));
-                    max_idx2(wk)     = uint32(mi(:));
-                end
-
-                [y2_all, x2_all] = ind2sub([ia_h, ia_w], double(max_idx2));
-                z2_all = (1:N2)';
-
-                valid2 = max_vals2 > 0;
-                x2 = x2_all(valid2);
-                y2 = y2_all(valid2);
-                z2 = z2_all(valid2);
-
-                if subpixfinder == 1
-                    [vector2] = SUBPIXGAUSS(rc_src, interrogationarea_center, x2, y2, z2);
-                elseif subpixfinder == 2
-                    [vector2] = SUBPIX2DGAUSS(rc_src, interrogationarea_center, x2, y2, z2);
-                end
-                vector2 = single(reshape(vector2, [size(xtable) 2]));
-            end
+            vector = reshape(vector, [size(xtable) 2]);
+            vector2 = reshape(vector2, [size(xtable) 2]);
         end
 
         utable = utable + vector(:,:,1);
@@ -690,11 +551,7 @@ for multipass = 1:passes
     if do_correlation_matrices
         if use_gpu
             correlation_matrices{multipass}=result_conv_card;
-        elseif multipass > 1 % the matrix before the restriction of the peak search area (the peak was searched in its centre)
-            result_conv_shown = rescale_array(result_conv_shown);
-            result_conv_shown(:, :, mask(masked_ys, masked_xs)) = 0;
-            correlation_matrices{multipass}=result_conv_shown;
-        else
+        else % passes > 1: the matrix before the restriction of the peak search area (the peak was searched in its centre)
             correlation_matrices{multipass}=result_conv;
         end
     else
@@ -944,13 +801,194 @@ end
 %}
 
 
-%% Scale an array linearly between 0 and 255 along the third axis.
-function A = rescale_array(A)
-minA = min(min(A));
-maxA = max(max(A));
-deltaA = maxA - minA;
-% A = ((A-minA) ./ deltaA) * 255
-A = bsxfun(@rdivide, bsxfun(@minus, A, minA), deltaA) * 255;
+%% Settings and index tables for find_peaks, they are the same for all matrices of a pass
+function p = prepare_peak_search(ia, center, first_pass, last_pass, mask_auto, limit_peak_search_area, subpixfinder, want_planes, type)
+p = struct('ia', ia, 'center', center, 'first_pass', first_pass, 'last_pass', last_pass, 'subpixfinder', subpixfinder, 'want_planes', want_planes);
+[x, y] = meshgrid(1:ia, 1:ia);
+p.x = x(:);
+p.y = y(:);
+p.border = find(p.x == 1 | p.x == ia | p.y == 1 | p.y == ia);
+p.neighbours = reshape((-1:1)' + (-1:1)*ia, [], 1); % 3 x 3 points around a peak
+
+%% weights for the search of peak 1
+p.weight = []; % passes > 1: ia^2 x 1, empty: no weights
+p.center_points = []; % pass 1: the 3 x 3 points in the center, empty: no weights
+if first_pass
+    if mask_auto == 1
+        %das zentrum der Matrize (3x3) mit dem mittelwert ersetzen = Keine Autokorrelation
+        h = fspecial('gaussian', 3, 1.5);
+        h = h/h(2,2);
+        p.center_weight = 1-h(:);
+        p.center_points = p.neighbours + center + (center-1)*ia;
+    end
+elseif limit_peak_search_area == 1 && floor(ia/3) >= 3
+    %limiting the peak search are in later passes makes sense: Earlier
+    %passes use larger interrogation windows. They are therefore
+    %statistically more significant, and it is more likely, that the
+    %estimated displacement is correct. If we limit the maximum acceptable
+    %deviation from this initial guess in later passes, then the result is
+    %generally more likely to be correct.
+    %if the interrogation area becomes too small, then further limiting of the search area doesnt make sense, because the peak may become as big as the search area
+    if mask_auto == 1 %more restricted when "disable autocorrelation" is enabled
+        sizeones = 4;
+    else %less restrictive for standard correlation settings
+        sizeones = floor(ia/3);
+    end
+    weight = zeros(ia, type);
+    weight(center + (-sizeones:sizeones), center + (-sizeones:sizeones)) = fspecial('disk', sizeones);
+    weight = weight / max(weight(:));
+    p.weight = weight(:);
+    p.inside = find(p.weight ~= 0); % never contains pixel 1 (the corner)
+    p.weight_inside = p.weight(p.inside);
+end
+
+%% discs around peak 1 for the suppression before the search of peak 2, see find_second_peak
+p.radii = [6 8 12];
+for k = numel(p.radii):-1:1
+    r = p.radii(k);
+    [dx, dy] = meshgrid(-r:r);
+    r2 = dx.^2 + dy.^2;
+    in_disc = r2 <= r^2;
+    p.disc{k} = dy(in_disc) + dx(in_disc) * ia; % linear index relative to peak 1
+    p.disc_r2{k} = r2(in_disc);
+end
+end
+
+
+%% Displacement of the first and the second correlation peak
+function [vector, vector2, planes] = find_peaks(planes, masked, p)
+% planes: correlation matrices (ia x ia x n). masked: true for masked vectors (1 x n). p: from prepare_peak_search
+% vector, vector2: n x 2, NaN if there is no peak. vector2 only in the last pass.
+% The planes are returned scaled to 0...255 if p.want_planes, without the restriction of the peak search area.
+%
+% This is called for a small number of matrices at once, so that everything fits into the cache of the processor.
+% The sub-pixel fit uses only the 3 x 3 points around a peak, so (except pass 1) only these are scaled to 0...255.
+[ia, ~, n] = size(planes);
+C = reshape(planes, ia^2, n);
+vector2 = NaN(n, 2);
+
+%% peak 1
+if p.first_pass
+    if ~isempty(p.center_points)
+        C(p.center_points,:) = C(p.center_points,:) .* p.center_weight;
+    end
+    lowest = min(C, [], 1);
+    height = max(C, [], 1) - lowest;
+    C = (C - lowest) ./ height * 255;
+    [~, peak] = max(C, [], 1);
+    fit_planes = C;
+else
+    if isempty(p.weight)
+        lowest = min(C, [], 1);
+        [height, peak] = max(C - lowest, [], 1);
+    else
+        % search in the middle, average correlation value in the remaining space
+        average = reshape(mean(planes, 1:2), 1, n);
+        S = C(p.inside,:) .* p.weight_inside + average .* (1-p.weight_inside);
+        lowest = min(min(S, [], 1), average);
+        [height, peak] = max(S - lowest, [], 1);
+        peak = p.inside(peak)';
+        remaining = average - lowest;
+        peak(remaining >= height) = 1; % nothing in the middle is higher than the average
+        height = max(height, remaining);
+    end
+end
+found = find(height > 0 & isfinite(height) & ~masked);
+peak = reshape(peak(found), 1, []);
+if ~p.first_pass
+    [points, k] = points_around(peak, found, p);
+    values = C(points);
+    if ~isempty(p.weight)
+        weight = p.weight(p.neighbours + peak(k));
+        values = values .* weight + average(found(k)) .* (1-weight);
+    end
+    fit_planes = C;
+    fit_planes(points) = (values - lowest(found(k))) ./ height(found(k)) * 255;
+end
+[vector, sigma] = fit_peaks(fit_planes, peak, found, p);
+
+%% peak 2: search in the unrestricted matrix, so that limit_peak_search_area does not also restrict the second peak
+if p.last_pass
+    if p.first_pass % not restricted and already scaled
+        [peak2, found2] = find_second_peak(C, peak, found, sigma(found), p);
+    else
+        lowest = min(C, [], 1);
+        height = max(C, [], 1) - lowest;
+        [peak2, found2] = find_second_peak(C - lowest, peak, found, sigma(found), p);
+        [points, k] = points_around(peak2, found2, p);
+        fit_planes(points) = (C(points) - lowest(found2(k))) ./ height(found2(k)) * 255;
+    end
+    vector2 = fit_peaks(fit_planes, peak2, found2, p);
+end
+
+if p.want_planes
+    if ~p.first_pass
+        lowest = min(C, [], 1);
+        C = (C - lowest) ./ (max(C, [], 1) - lowest) * 255;
+    end
+    C(:, masked) = 0;
+    planes = reshape(C, ia, ia, n);
+end
+end
+
+
+%% Linear index of the 3 x 3 points around the peaks (one column per peak). k: the peaks that are not at the border
+function [points, k] = points_around(peak, plane_nr, p)
+k = find(p.x(peak) > 1 & p.x(peak) < p.ia & p.y(peak) > 1 & p.y(peak) < p.ia)';
+points = p.neighbours + peak(k) + (plane_nr(k)-1)*p.ia^2;
+end
+
+
+%% Sub-pixel displacement of the peaks
+function [vector, sigma] = fit_peaks(planes, peak, plane_nr, p)
+planes = reshape(planes, p.ia, p.ia, []);
+if p.subpixfinder==1
+    [vector, sigma] = SUBPIXGAUSS(planes, p.center, p.x(peak), p.y(peak), plane_nr(:));
+elseif p.subpixfinder==2
+    [vector, sigma] = SUBPIX2DGAUSS(planes, p.center, p.x(peak), p.y(peak), plane_nr(:));
+end
+end
+
+
+%% Position of the second correlation peak
+function [peak2, plane_nr2] = find_second_peak(C, peak1, plane_nr, sigma, p)
+% C: correlation matrices (ia^2 x n), lowest value 0. Peak 1 (linear index peak1 in the matrices plane_nr, width sigma)
+% is suppressed with a Gaussian, 1-exp(-r^2/(2*sigma^2)), then the maximum is searched again.
+%
+% Peak 2 is always >= 3*sigma from peak 1, there the suppression is so weak that it has no effect on the sub-pixel
+% fit. So the fit can use the original matrix.
+%
+% Further than 6*sigma from peak 1, the suppression factor is exactly 1 in single precision. So for speed, only a disc
+% around peak 1 is multiplied. There are some fixed disc sizes, all other matrices are multiplied completely.
+sigma = double(sigma(:));
+sigma(~isfinite(sigma) | sigma <= 0) = floor(p.ia/2 - 1) / 3;
+two_s2 = 2 * sigma'.^2;
+x1 = p.x(peak1);
+y1 = p.y(peak1);
+
+disc_nr = zeros(numel(peak1), 1); % 0: no disc is suitable, or it is not completely inside the matrix
+for k = numel(p.radii):-1:1
+    r = p.radii(k);
+    disc_nr(6*sigma <= r & y1 > r & y1 <= p.ia-r & x1 > r & x1 <= p.ia-r) = k;
+end
+for k = 0:numel(p.radii)
+    i = find(disc_nr == k)';
+    if isempty(i)
+        continue
+    end
+    if k == 0
+        C(:,plane_nr(i)) = C(:,plane_nr(i)) .* (1 - exp(-((p.y - y1(i)').^2 + (p.x - x1(i)').^2) ./ two_s2(i)));
+    else
+        pixels = p.disc{k} + peak1(i) + (plane_nr(i)-1)*p.ia^2;
+        C(pixels) = C(pixels) .* (1 - exp(-p.disc_r2{k} ./ two_s2(i)));
+    end
+end
+if ~p.first_pass
+    C(p.border,:) = 0; % the sub-pixel fit needs all neighbours
+end
+[value, peak2] = max(C, [], 1);
+plane_nr2 = plane_nr(value(plane_nr) > 0); % matrices without a peak 1 (e.g. masked) have no peak 2
+peak2 = peak2(plane_nr2);
 end
 
 
