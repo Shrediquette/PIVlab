@@ -80,6 +80,9 @@ if capturing==0
         end
         %profile viewer
         axis (target_axis,'image');
+        % Fixed limits before anything is drawn on the image: with automatic limits, the axes grow with vectors that
+        % reach over the image border (as soon as the limits are read), and the vectors are not clipped.
+        set(target_axis,'XLim',target_axis.XLim,'YLim',target_axis.YLim)
         set(target_axis,'ytick',[])
         set(target_axis,'xtick',[])
         filename=gui.retr('filename');
@@ -163,7 +166,6 @@ if capturing==0
             piv.dispinterrog
         end
         plot.overlay_layout(target_axis) % the reference vector and the zoom are known now
-        set(target_axis,'YlimMode','manual');set(target_axis,'XlimMode','manual') %in r2014b, vectors are not clipped when set to auto... (?!?)
         drawnow;
     end
 end

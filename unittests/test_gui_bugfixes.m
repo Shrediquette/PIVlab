@@ -399,6 +399,29 @@ set(h.pass2_enable, 'Value', 0);
 testCase.verifyEqual(gui.checksettings, 1);
 end
 
+function test_vectors_are_clipped_at_the_image_border(testCase)
+% long vectors must not make the axes larger than the image, in the PIVlab window and in the axes of the image export
+helper_start_pivlab();
+helper_gui_load_images(helper_files('jet', 1));
+helper_gui_analyze();
+h = gui.gethand;
+set(h.autoscale_vec, 'Value', 0);
+set(h.vectorscale, 'String', '200');
+export_figure = figure('Visible', 'off');
+all_axes = [gui.retr('pivlab_axis'), axes(export_figure)];
+colours = [1, numel(get(h.valid_color, 'String'))]; % last entry: coloured by magnitude
+image_size = gui.retr('size_of_the_image');
+for k = 1:2
+    for c = 1:2
+        set(h.valid_color, 'Value', colours(c));
+        gui.sliderdisp(all_axes(k));
+        limits = [all_axes(k).XLim, all_axes(k).YLim];
+        testCase.verifyEqual(limits, [0.5, image_size(2) + 0.5, 0.5, image_size(1) + 0.5], 'AbsTol', 1e-9, sprintf('axes %d, colour %d', k, c));
+    end
+end
+close(export_figure);
+end
+
 %% ------------------------------------------------------------------ helpers
 
 function close_other_figures()
