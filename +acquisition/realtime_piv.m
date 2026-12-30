@@ -8,8 +8,9 @@ function rt = realtime_piv(rt, source, bits, enabled)
 %   enabled   false: stop the calculation and remove the overlay (rt = [])
 %   While it runs, it takes all frames out of the memory of the camera (instead of flushdata).
 %
-%   Every call returns at once: the newest image pair is analysed on a background worker
-%   (acquisition.realtime_calculate), one pair at a time, and shown by the first call after it is ready.
+%   Every call returns at once: the newest image pair is analysed in the background, one pair at a time, and shown by
+%   the first call after it is ready. Rust calculates (piv_rust.live_start). If that is not possible, MATLAB does it on a
+%   background worker (acquisition.realtime_calculate), with the graphics card or the processor.
 %   When the calculation of an image pair fails, the pair is skipped; 5 failures in a row stop the display of the
 %   displacement. Other errors stop it at once. The camera always goes on.
 if ~enabled
@@ -42,8 +43,9 @@ end
 end
 
 function rt = new_state(bits, with_synchronizer)
-rt = struct('bits', bits, 'use_gpu', double(piv.gpu_available && gui.get_preference('always_processor', 0) == 0), 'restarts', 0, 'laser_was_off', false, 'binning', [], ...
+rt = struct('bits', bits, 'use_rust', piv_rust.available, 'use_gpu', 0, 'restarts', 0, 'laser_was_off', false, 'binning', [], ...
     'job', [], 'background', true, 'result_times', [], 'overlay', [], 'history', [], 'average', [], 'text_time', -Inf, 'failures', 0, 'failure_shown', false, 'failed', '');
+rt.use_gpu = card_possible(rt.use_rust);
 rt.min_correlation = 0;
 if ~with_synchronizer
     rt.pulse_distance = []; % no pulse distance to suggest
@@ -61,6 +63,16 @@ if isempty(shortest)
 end
 rt.limits = [shortest, 1e6 / rt.frame_rate];
 rt.reader = acquisition.realtime_read_pair([], rt.frame_rate);
+end
+
+function possible = card_possible(use_rust)
+if gui.get_preference('always_processor', 0) == 1
+    possible = 0;
+elseif use_rust
+    possible = double(piv_rust.gpu_available);
+else
+    possible = double(piv.gpu_available);
+end
 end
 
 function rt = step_with_pair(rt, A, B)
@@ -118,7 +130,17 @@ end
 function [rt, r] = fetch_result(rt)
 % r: result of the background calculation, [] = not ready
 r = [];
-if ~isempty(rt.job) && strcmp(rt.job.State, 'finished')
+if isstruct(rt.job) % Rust
+    try
+        r = piv_rust.live_result(rt.job, rt.min_correlation);
+        if ~isempty(r)
+            rt.job = [];
+        end
+    catch ME
+        rt.job = [];
+        rt = rust_failed(rt, ME);
+    end
+elseif ~isempty(rt.job) && strcmp(rt.job.State, 'finished')
     job = rt.job;
     rt.job = [];
     try
@@ -128,6 +150,14 @@ if ~isempty(rt.job) && strcmp(rt.job.State, 'finished')
         rt = calculation_failed(rt, ME);
     end
 end
+end
+
+function rt = rust_failed(rt, ME)
+% MATLAB calculates from now on
+disp(['Displacement: the Rust version failed, MATLAB calculates. ' ME.message])
+rt.use_rust = false;
+rt.use_gpu = card_possible(false);
+rt.binning = [];
 end
 
 function rt = calculation_failed(rt, ME)
@@ -146,9 +176,18 @@ end
 end
 
 function [rt, r] = start_calculation(rt, A, B, r)
-% on a background worker; without one, the result r is ready at once
+% in the background; without a background worker, the result r is ready at once
 if isempty(rt.binning)
-    rt.binning = acquisition.realtime_binning([], size(A), rt.use_gpu);
+    rt.binning = acquisition.realtime_binning([], size(A), rt.use_rust || rt.use_gpu);
+end
+if rt.use_rust
+    try
+        rt.job = piv_rust.live_start(A, B, rt.binning.value, rt.use_gpu, rt.bits);
+        return
+    catch ME
+        rt = rust_failed(rt, ME);
+        rt.binning = acquisition.realtime_binning([], size(A), rt.use_gpu);
+    end
 end
 if rt.background
     try
@@ -171,7 +210,9 @@ end
 function rt = show_result(rt, r)
 if rt.use_gpu && ~r.use_gpu % the graphics card failed
     rt.use_gpu = 0;
-    rt.binning = [];
+    if ~rt.use_rust
+        rt.binning = [];
+    end
 elseif ~isempty(rt.result_times) && ~isempty(rt.binning) && r.binning == rt.binning.value % the first call takes longer (start of the graphics card)
     rt.binning = acquisition.realtime_binning(rt.binning, r.duration);
 end
@@ -186,9 +227,13 @@ end
 texts = [];
 if rt.result_times(end) - rt.text_time > 0.45 % new text about twice per second, readable by eye; new arrows with every result
     rt.text_time = rt.result_times(end);
-    where = 'processor';
-    if r.use_gpu
-        where = 'graphics card';
+    where = 'MATLAB, processor';
+    if rt.use_rust && r.use_gpu
+        where = 'Rust, graphics card';
+    elseif rt.use_rust
+        where = 'Rust, processor';
+    elseif r.use_gpu
+        where = 'MATLAB, graphics card';
     end
     texts.numbers = {number_line('u', average.u), number_line('v', average.v)};
     texts.status = {range_line('u', average.u), range_line('v', average.v), ...
@@ -218,7 +263,9 @@ end
 
 function rt = cancel_job(rt)
 if ~isempty(rt.job)
-    cancel(rt.job);
+    if ~isstruct(rt.job) % Rust: the result is not read, the next start gives it up
+        cancel(rt.job);
+    end
     rt.job = [];
 end
 end

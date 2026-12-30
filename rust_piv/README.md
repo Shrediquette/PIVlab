@@ -6,7 +6,7 @@ This folder: source code, build script, comparisons with MATLAB. What PIVlab nee
 PIVlab picks the version itself (`piv.uses_rust`): Rust if it runs on this computer and has all the options (`piv_rust.possible`), otherwise MATLAB.
 Command line: `Rust=false` forces the MATLAB version. The stereo-PIV disparity analysis does the same.
 Some small window sizes, e.g. 12, 20 or 40 px, are faster on the processor (`piv_rust.gpu_windows`). All other passes run on the graphics card.
-Always MATLAB: `piv.SuggestPIVsettings` (needs correlation matrices or repeated correlation), the displacement in the live preview, ensemble.
+Always MATLAB: `piv.SuggestPIVsettings` (needs correlation matrices or repeated correlation), ensemble.
 
 - `build_rust_mex` builds `+piv_rust/rust_mex.mexw64` (x86-64-v3). Close MATLAB first if the MEX file was used. Build files are in the temp folder.
 - `[ok, card, name, memory] = piv_rust.rust_mex()` checks the processor and looks for a graphics card (`piv_rust.available`, `piv_rust.gpu_available`).
@@ -148,3 +148,18 @@ function uses MATLAB as before.
 | 40 pairs of 26 MP, processor | 28.8 / 20.5 | 19.2 / 15.1 |
 
 Disparity, 8 pairs of 28 MP, one pass, graphics card: 30.7 / 9.5 s without parallel processing, 18.1 / 10.4 s with 8 workers.
+
+## Displacement in the PIV preview
+`src/live.rs`: binning, contrast and multipass FFT of one pair, as `acquisition.realtime_calculate`. MATLAB does not allow MEX files on its background
+workers, so the MEX file has its own background thread: `piv_rust.live_start` copies the images and returns, `piv_rust.live_result` gives the result when
+it is ready. If the graphics card fails, the same pair is calculated on the processor. After any other error, `acquisition.realtime_piv` continues with MATLAB.
+
+One pair of 8 bit images, in ms (i9-14900K, RTX 5060 Ti, 2026-12-30). The capture loop only waits for start and result, about 5 ms together at 1936 x 1216:
+
+| Image, binning | MATLAB processor | MATLAB graphics card | Rust processor | Rust graphics card |
+|---|---|---|---|---|
+| 1936 x 1216, 1 | 324 | 63 | 38 | 34 |
+| 1936 x 1216, 2 | 62 | 14 | 10 | 10 |
+| 2448 x 2048, 1 | 660 | 91 | 75 | 62 |
+| 5120 x 4096, 1 | 2823 | 406 | 306 | 252 |
+| 5120 x 4096, 2 | 539 | 63 | 59 | 56 |

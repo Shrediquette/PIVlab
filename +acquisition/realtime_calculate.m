@@ -16,7 +16,8 @@ function r = realtime_calculate(A, B, binning, use_gpu, bits, min_correlation)
 %     binning       as the input
 %     use_gpu       1: calculated on the graphics card
 %     duration      calculation time in s
-%   No access to the PIVlab window: runs on a background worker (acquisition.realtime_piv).
+%   No access to the PIVlab window: runs on a background worker (acquisition.realtime_piv). Only used if the much
+%   faster Rust version (piv_rust.live_start) is not possible.
 started = tic;
 if nargin < 6
     min_correlation = 0;
@@ -35,7 +36,6 @@ end
 if ~use_gpu
     r = calculate(A, B, binning, 0, bits, min_correlation);
 end
-r.binning = binning;
 r.use_gpu = use_gpu;
 r.duration = toc(started);
 end
@@ -43,38 +43,23 @@ end
 function r = calculate(A, B, binning, use_gpu, bits, min_correlation)
 A = bin_image(A, binning);
 B = bin_image(B, binning);
-% two passes find larger displacements and are more accurate; binned images reach far enough with one pass
-r.window = 32;
-if binning == 1 && min(size(A)) >= 128
-    r.window = [64 32];
-end
-grey_values = 2^bits / 256; % 1 for 8 bit
+[r.window, grey_values] = acquisition.realtime_settings(size(A), binning, bits);
 dark = std(A(:)) < 0.5 * grey_values || std(B(:)) < 0.5 * grey_values;
 if dark % no particles, e.g. a dark image: nothing to correlate
     [h, w] = size(A);
     [r.x, r.y] = meshgrid(single(17:16:w-15), single(17:16:h-15));
     r.u = nan(size(r.x), 'single');
     r.v = r.u;
+    correlation = r.u;
+    empty = true(size(r.u));
 else
     A = equalise_contrast(A, 3 * grey_values);
     B = equalise_contrast(B, 3 * grey_values);
-    [r.x, r.y, u, v, ~, correlation] = piv.piv_FFTmulti('image1', A, 'image2', B, 'interrogationarea', r.window(1), ...
+    [r.x, r.y, r.u, r.v, ~, correlation] = piv.piv_FFTmulti('image1', A, 'image2', B, 'interrogationarea', r.window(1), ...
         'step', r.window(1)/2, 'passes', numel(r.window), 'int2', 32, 'use_gpu', use_gpu, 'show_warnings', 0);
-    if min_correlation > 0 && numel(r.window) > 1 % the first pass moves the images: high coefficient = same structure
-        correlation(isnan(correlation)) = 0; % no structure at all
-        [u, v] = postproc.PIVlab_correlation_filter(u, v, min_correlation, correlation);
-    end
     empty = no_structure(A, r.x, r.y) | no_structure(B, r.x, r.y);
-    u(empty) = NaN;
-    v(empty) = NaN;
-    [r.u, r.v] = postproc.PIVlab_postproc('u', u, 'v', v, 'do_local_median', 1, 'neigh_thresh', 3);
 end
-r.valid = mean(~isnan(r.u(:)));
-% pixels of the camera image; the first interrogation area starts at pixel 1 with every binning
-r.x = (r.x - 1) * binning + 1;
-r.y = (r.y - 1) * binning + 1;
-r.u = r.u * binning;
-r.v = r.v * binning;
+r = acquisition.realtime_validate(r, correlation, empty, binning, min_correlation);
 end
 
 function out = bin_image(in, b)

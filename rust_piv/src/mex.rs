@@ -16,6 +16,13 @@
 //!   use_gpu          1: graphics card. If it fails, the error has the identifier PIVlab:graphicsCard
 //!   result           single, ny x nx x layers, see Output in piv.rs and lsm.rs
 //!   discarded        vectors that were discarded after the first pass [%]
+//! Live preview (live.rs). The calculation runs in the background, MATLAB goes on:
+//! rust_mex('live start', image1, image2, binning, grey, windows, use_gpu)
+//!   uint8 or uint16. grey: size of a grey value of an 8 bit image. use_gpu: 1 = graphics card, if it fails: processor
+//! [result, card, time] = rust_mex('live result')
+//!   result           [] = not ready. ny x nx x 6, see live::calculate
+//!   card             1: calculated on the graphics card
+//!   time             of the calculation [s]
 //! Images (pre-processing). The answer is [] if this image or file is not possible here, then PIVlab uses MATLAB:
 //! [lo hi] = rust_mex('limits', image, threads)                     stretchlim, uint8 or uint16
 //! image = rust_mex('clahe', image, [lo hi], tile, threads)         imadjust + adapthisteq, uint8 or uint16
@@ -24,11 +31,13 @@
 use crate::gpu::Card;
 use crate::grid::Grid;
 use crate::matlab::*;
-use crate::{lsm, piv, prepare, rectify, tiff};
+use crate::{live, lsm, piv, prepare, rectify, tiff};
 use rayon::prelude::*;
 use std::collections::HashMap;
 use std::ffi::{c_int, c_void};
+use std::sync::mpsc::{channel, Receiver, TryRecvError};
 use std::sync::{Arc, Mutex};
+use std::time::Instant;
 
 const LOGICAL: c_int = 3;
 const CHAR: c_int = 4;
@@ -38,6 +47,9 @@ static CARD: Mutex<Option<Card>> = Mutex::new(None);
 // start of the error messages of the graphics card
 const CARD_ERROR: &str = "Graphics card: ";
 
+/// Answer of the calculation for the live preview: layers, graphics card used, time in s
+type LiveResult = Result<(Vec<Grid>, bool, f64), String>;
+static LIVE: Mutex<Option<Receiver<LiveResult>>> = Mutex::new(None);
 static POOLS: Mutex<Option<HashMap<usize, Arc<rayon::ThreadPool>>>> = Mutex::new(None);
 
 /// This file is compiled for processors with AVX2 (x86-64-v3). An older one would end MATLAB with "illegal instruction".
@@ -142,9 +154,12 @@ unsafe fn threads(n: *const c_void) -> Result<Arc<rayon::ThreadPool>, String> {
     if !(1.0..=256.0).contains(&n) {
         return Err("The number of threads must be between 1 and 256.".into());
     }
+    pool(n as usize)
+}
+
+fn pool(n: usize) -> Result<Arc<rayon::ThreadPool>, String> {
     let mut pools = POOLS.lock().unwrap_or_else(|e| e.into_inner());
     let pools = pools.get_or_insert_with(HashMap::new);
-    let n = n as usize;
     if !pools.contains_key(&n) {
         pools.insert(n, Arc::new(rayon::ThreadPoolBuilder::new().num_threads(n).build().map_err(|e| e.to_string())?));
     }
@@ -304,14 +319,90 @@ unsafe fn run(n_in: c_int, input: *const *const c_void) -> Result<(Array, f32), 
         })
     };
     let (layers, discarded) = if use_gpu { with_card(|card| calculate(Some(card)))? } else { calculate(None)? };
+    Ok((all_layers(&layers), discarded))
+}
+
+unsafe fn all_layers(layers: &[Grid]) -> Array {
     let (ny, nx) = (layers[0].h, layers[0].w);
     let dims = [ny, nx, layers.len()];
     let result = mxCreateNumericArray_730(3, dims.as_ptr(), SINGLE, 0);
     let all = std::slice::from_raw_parts_mut(mxGetData(result) as *mut f32, ny * nx * layers.len());
-    for (o, g) in all.chunks_exact_mut(ny * nx).zip(&layers) {
+    for (o, g) in all.chunks_exact_mut(ny * nx).zip(layers) {
         o.copy_from_slice(&g.d);
     }
-    Ok((result, discarded))
+    result
+}
+
+/// Copies the images and starts the calculation in the background. No MATLAB function may be called there
+unsafe fn live_start(input: &[*const c_void]) -> Result<(), String> {
+    if text(input[0]) != "live start" {
+        return Err("Unknown command, or wrong number of inputs.".into());
+    }
+    let start = Instant::now();
+    let binning = number(input[3])? as usize;
+    let grey = number(input[4])?;
+    let windows: Vec<usize> = numbers(input[5])?.iter().map(|&v| v as usize).collect();
+    let use_gpu = number(input[6])? != 0.0;
+    let (h, w) = size(input[1]);
+    if !matches!(windows[..], [32] | [64, 32]) || !(1..=16).contains(&binning) || !(grey > 0.0) || (h, w) != size(input[2]) || h.min(w) / binning < 32 {
+        return Err("These images or settings are not possible.".into());
+    }
+    let pool = pool(std::thread::available_parallelism().map_or(4, |n| n.get()))?;
+    let binned = |a: *const c_void| -> Result<Grid, String> {
+        if mxIsComplex(a) || mxIsSparse(a) {
+            return Err("The images must be normal, real arrays.".into());
+        }
+        match mxGetClassID(a) {
+            UINT8 => { let v = values::<u8>(a); Ok(pool.install(|| live::bin(v, h, w, binning, |v| v as f32))) }
+            UINT16 => { let v = values::<u16>(a); Ok(pool.install(|| live::bin(v, h, w, binning, |v| v as f32))) }
+            _ => Err("The images must be uint8 or uint16.".into()),
+        }
+    };
+    let (a, b) = (binned(input[1])?, binned(input[2])?);
+    let (send, receive) = channel();
+    let work = move || {
+        let calculate = |card: Option<&mut Card>| pool.install(|| live::calculate(&a, &b, grey, windows.clone(), card));
+        let mut result = Err(String::new());
+        if use_gpu {
+            result = with_card(|card| calculate(Some(card)));
+        }
+        let on_card = result.is_ok();
+        if !on_card {
+            result = guarded(|| calculate(None));
+        }
+        let _ = send.send(result.map(|r| (r, on_card, start.elapsed().as_secs_f64())));
+    };
+    std::thread::Builder::new().spawn(work).map_err(|e| e.to_string())?;
+    // an older calculation that is still running: its result is not needed any more
+    *LIVE.lock().unwrap_or_else(|e| e.into_inner()) = Some(receive);
+    Ok(())
+}
+
+#[inline(never)]
+unsafe fn live(n_in: c_int, input: *const *const c_void) {
+    if let Err(text) = guarded(|| unsafe { live_start(std::slice::from_raw_parts(input, n_in as usize)) }) {
+        stop(text, c"PIVlab:rust_mex");
+    }
+}
+
+unsafe fn live_result(n_out: c_int, output: *mut Array) -> Result<(), String> {
+    let mut place = LIVE.lock().unwrap_or_else(|e| e.into_inner());
+    let answer = place.as_ref().ok_or("No calculation was started.")?.try_recv();
+    if let Err(TryRecvError::Empty) = answer {
+        for k in 0..n_out.max(1) as usize {
+            *output.add(k) = mxCreateNumericArray_730(2, [0usize, 0].as_ptr(), DOUBLE, 0);
+        }
+        return Ok(());
+    }
+    *place = None;
+    let (layers, on_card, time) = answer.map_err(|e| e.to_string())??;
+    *output = all_layers(&layers);
+    for (k, value) in [on_card as u8 as f64, time].into_iter().enumerate().take((n_out - 1).max(0) as usize) {
+        let a = mxCreateNumericArray_730(2, [1usize, 1].as_ptr(), DOUBLE, 0);
+        *(mxGetData(a) as *mut f64) = value;
+        *output.add(k + 1) = a;
+    }
+    Ok(())
 }
 
 unsafe fn scalar(value: f32, class: c_int) -> Array {
@@ -356,7 +447,9 @@ pub unsafe extern "C-unwind" fn mexFunction(n_out: c_int, output: *mut Array, n_
             card(ok, n_out, output);
         }
     } else if ok && n_in == 1 && mxGetClassID(*input) == CHAR {
-        command(*input, output);
+        command(*input, n_out, output);
+    } else if ok && n_in == 7 {
+        live(n_in, input);
     } else if ok && (3..=5).contains(&n_in) {
         prepare_image(output, n_in, input);
     } else if ok {
@@ -367,7 +460,7 @@ pub unsafe extern "C-unwind" fn mexFunction(n_out: c_int, output: *mut Array, n_
 }
 
 #[inline(never)]
-unsafe fn command(name: *const c_void, output: *mut Array) {
+unsafe fn command(name: *const c_void, n_out: c_int, output: *mut Array) {
     match text(name).as_str() {
         "release" => release(),
         "free memory" => {
@@ -375,6 +468,10 @@ unsafe fn command(name: *const c_void, output: *mut Array) {
             *output = mxCreateNumericArray_730(2, [1usize, 1].as_ptr(), DOUBLE, 0);
             *(mxGetData(*output) as *mut f64) = free as f64;
         }
+        "live result" => match live_result(n_out, output) {
+            Ok(()) => (),
+            Err(text) => stop(text, c"PIVlab:rust_mex"),
+        },
         _ => stop("Unknown command.".into(), c"PIVlab:rust_mex"),
     }
 }

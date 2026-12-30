@@ -69,6 +69,52 @@ verifyEqual(testCase, w.use_gpu, 1);
 verifyLessThan(testCase, max(abs(w.u(:) - r.u(:))), 0.1);
 end
 
+function test_rust(testCase)
+% same result as MATLAB on the processor, in the background
+assumeTrue(testCase, piv_rust.available, 'Rust does not run on this computer');
+for bits = [8 12]
+    [A, B] = particle_pair(bits, 1.5);
+    [C, D] = poor_pair;
+    C = uint16(C) * 2^(bits - 8);
+    D = uint16(D) * 2^(bits - 8);
+    pairs = {A, B; C, D; A(1:641, 1:803), B(1:641, 1:803); A(1:96, 1:96), B(1:96, 1:96)};
+    for k = 1:size(pairs, 1)
+        for binning = [1 2 4]
+            if k == 4 && binning > 2
+                continue % too small
+            end
+            for min_correlation = [0 0.5]
+                m = acquisition.realtime_calculate(pairs{k, 1}, pairs{k, 2}, binning, 0, bits, min_correlation);
+                for use_gpu = 0:piv_rust.gpu_available
+                    name = sprintf('%d bit, images %d, binning %d, card %d, %.1f', bits, k, binning, use_gpu, min_correlation);
+                    r = rust_result(pairs{k, 1}, pairs{k, 2}, binning, use_gpu, bits, min_correlation);
+                    verifyEqual(testCase, sort(fieldnames(r)), sort(fieldnames(m)), name);
+                    verifyEqual(testCase, {r.x, r.y, r.window, r.binning, r.use_gpu}, {m.x, m.y, m.window, m.binning, use_gpu}, name);
+                    difference = abs(r.u(:) - m.u(:));
+                    verifyLessThan(testCase, abs(r.valid - m.valid), 0.02, name);
+                    verifyLessThan(testCase, median(difference, 'omitnan'), 0.005 * binning, name);
+                    verifyLessThan(testCase, mean(difference > 0.1 * binning), 0.01, name);
+                end
+            end
+        end
+    end
+end
+end
+
+function test_rust_start_and_errors(testCase)
+% start returns at once, a new start gives the old calculation up, wrong images give an error
+assumeTrue(testCase, piv_rust.available, 'Rust does not run on this computer');
+[A, B] = particle_pair(8, 1.2);
+piv_rust.live_start(A, B, 1, 0, 8);
+job = piv_rust.live_start(A, A, 1, 0, 8);
+r = wait_for_rust(job, 0);
+verifyEqual(testCase, double(median(r.u(:), 'omitnan')), 0, 'AbsTol', 0.01, 'result of the second pair');
+verifyError(testCase, @() piv_rust.live_result(job, 0), 'PIVlab:rust_mex', 'nothing was started');
+verifyError(testCase, @() piv_rust.live_start(A, B(1:end-1, :), 1, 0, 8), 'PIVlab:rust_mex');
+verifyError(testCase, @() piv_rust.live_start(single(A), single(B), 1, 0, 8), 'PIVlab:rust_mex');
+verifyError(testCase, @() piv_rust.live_start(A(1:20, 1:20), B(1:20, 1:20), 1, 0, 8), 'PIVlab:rust_mex');
+end
+
 function test_no_particles(testCase)
 % dark images (laser off) and a very small region: no vectors, no error
 A = zeros(300, 400, 'uint8');
@@ -86,7 +132,7 @@ end
 
 function test_binning(testCase)
 sizes = [1216 1936; 2600 2600; 4512 4512; 5120 5120];
-expected = [1 1 2 2; 2 2 4 4]; % graphics card; processor
+expected = [1 1 2 2; 2 2 4 4]; % Rust or graphics card; MATLAB on the processor
 for k = 1:4
     for use_gpu = [1 0]
         b = acquisition.realtime_binning([], sizes(k, :), use_gpu);
@@ -294,13 +340,20 @@ noise_A = uint8(2 + 1.2 * randn(480, 640));
 noise_B = uint8(2 + 1.2 * randn(480, 640));
 pairs = {'noise', noise_A, noise_B; 'completely dark', dark, dark; 'mostly dark', part_A, part_B; ...
     'nearly everything dark', narrow_A, narrow_B; 'other image', A, rot90(A, 2)};
-for use_gpu = 0:piv.gpu_available
+versions = {'MATLAB, processor', 'MATLAB, graphics card', 'Rust, processor', 'Rust, graphics card'};
+possible = [true, piv.gpu_available, piv_rust.available, piv_rust.gpu_available];
+for version = find(possible)
+    use_gpu = double(version == 2 || version == 4);
     for k = 1:size(pairs, 1)
         for min_correlation = [0 0.5]
-            job = parfeval(backgroundPool, @acquisition.realtime_calculate, 1, pairs{k, 2}, pairs{k, 3}, 1, use_gpu, 8, min_correlation);
-            r = fetchOutputs(job);
-            name = sprintf('%s, graphics card %d, smallest correlation %.1f', pairs{k, 1}, use_gpu, min_correlation);
-            verifyEmpty(testCase, strfind(job.Diary, 'WARNING'), name);
+            name = sprintf('%s, %s, smallest correlation %.1f', pairs{k, 1}, versions{version}, min_correlation);
+            if version <= 2
+                job = parfeval(backgroundPool, @acquisition.realtime_calculate, 1, pairs{k, 2}, pairs{k, 3}, 1, use_gpu, 8, min_correlation);
+                r = fetchOutputs(job);
+                verifyEmpty(testCase, strfind(job.Diary, 'WARNING'), name);
+            else
+                r = rust_result(pairs{k, 2}, pairs{k, 3}, 1, use_gpu, 8, min_correlation);
+            end
             if min_correlation > 0 && k == 3
                 verifyEqual(testCase, double(median(r.u(r.x < 80), 'omitnan')), 3, 'AbsTol', 0.1, name);
             end
@@ -424,7 +477,7 @@ f = figure('Visible', 'off');
 testCase.addTeardown(@delete, f);
 texts.numbers = {'u mean: +2.92 px', 'v mean: -0.88 px'};
 texts.status = {'u: min -1.01, max +3.10, std 0.41 px', 'v: min -1.01, max +3.10, std 0.41 px', ...
-    'Binning 1, interrogation area 64 + 32 px', '100 % valid, 6.8 updates/s (graphics card)'};
+    'Binning 1, interrogation area 64 + 32 px', '100 % valid, 6.8 updates/s (MATLAB, graphics card)'};
 texts.hint = struct('state', 'ok', 'text', 'Fastest flow 3.2 px: pulse distance could be increased, e.g. 1000 us');
 sizes = [640 480; 1936 1216; 400 1216; 1936 400; 1936 200];
 for k = 1:size(sizes, 1)
@@ -564,6 +617,60 @@ verifyNumElements(testCase, dir(fullfile(folder, 'PIVlab_*_B.tif')), 3);
 rmdir(folder, 's');
 end
 
+function test_which_version_calculates(testCase)
+% Rust, then MATLAB on the graphics card, then MATLAB on the processor; the live image shows which one
+start_webcam_gui(testCase);
+gui.set_preference('always_processor', 0); % 1 in all other tests
+testCase.addTeardown(@gui.set_preference, 'always_processor', 1);
+[A, B] = particle_pair(8, 1.2);
+target_axis = gui.retr('pivlab_axis');
+imagesc(A, 'Parent', target_axis);
+axis(target_axis, 'image');
+rt = acquisition.realtime_piv([], {A, B}, 8, true);
+testCase.addTeardown(@acquisition.realtime_piv, rt, {A, B}, 8, false);
+matlab_version = 'MATLAB, processor';
+if piv.gpu_available
+    matlab_version = 'MATLAB, graphics card';
+end
+if piv_rust.available
+    rust_version = 'Rust, processor';
+    if piv_rust.gpu_available
+        rust_version = 'Rust, graphics card';
+    end
+    [rt, shown] = run_until_text(rt, A, B);
+    verifySubstring(testCase, shown, rust_version);
+    rt.use_gpu = 0;
+    [rt, shown] = run_until_text(rt, A, B);
+    verifySubstring(testCase, shown, 'Rust, processor');
+    % Rust fails: the result of a calculation that was not started
+    while ~isempty(rt.job)
+        rt = acquisition.realtime_piv(rt, {A, A}, 8, true); % equal images: nothing new is started
+    end
+    rt.job = struct('binning', 1, 'window', 32);
+end
+[rt, shown] = run_until_text(rt, A, B);
+verifySubstring(testCase, shown, matlab_version);
+verifyFalse(testCase, rt.use_rust);
+rt.use_gpu = 0;
+[rt, shown] = run_until_text(rt, A, B);
+verifySubstring(testCase, shown, 'MATLAB, processor');
+verifyEmpty(testCase, rt.failed);
+end
+
+function [rt, shown] = run_until_text(rt, A, B)
+% new results for 1.5 s, then the text in the live image (a new text appears twice per second)
+started = tic;
+rt.result_times = [];
+while (toc(started) < 1.5 || numel(rt.result_times) < 3) && toc(started) < 30
+    rt = acquisition.realtime_piv(rt, {A, B}, 8, true);
+    drawnow
+    pause(0.02)
+end
+text_object = findall(getappdata(0, 'hgui'), 'Tag', 'realtime_piv_status');
+shown = strjoin(cellstr(text_object(1).String), ' | ');
+fprintf('%s\n', shown);
+end
+
 function test_hint_without_synchronizer(testCase)
 % webcam: no pulse distance is suggested, also with few vectors in the image
 u = nan(29, 39, 'single');
@@ -605,6 +712,20 @@ verifyEqual(testCase, get(h.ac_realtime_PIV, 'Enable'), 'off', 'other camera');
 end
 
 % -------------------------------------------------------------------------
+
+function r = rust_result(A, B, binning, use_gpu, bits, min_correlation)
+job = piv_rust.live_start(A, B, binning, use_gpu, bits);
+r = wait_for_rust(job, min_correlation);
+end
+
+function r = wait_for_rust(job, min_correlation)
+r = [];
+started = tic;
+while isempty(r) && toc(started) < 20
+    r = piv_rust.live_result(job, min_correlation);
+    pause(0.001)
+end
+end
 
 function verify_vectors(testCase, seen, name)
 name = [name ' (' seen.numbers ' | ' seen.text ')'];
