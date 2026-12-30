@@ -1,4 +1,4 @@
-%% Tests of piv.piv_FFTlsm_rust (piv.lsm_mex): same results as piv.piv_FFTlsm, no crash with unusual inputs, no GUI
+%% Tests of piv.piv_FFTlsm_rust (piv.rust_mex): same results as piv.piv_FFTlsm, no crash with unusual inputs, no GUI
 %
 % Run with:
 %   runtests('unittests/test_core_piv_fftlsm_rust.m')
@@ -19,7 +19,7 @@ testCase.TestData.B = out.B{1};
 end
 
 function setup(testCase)
-testCase.assumeTrue(piv.rust_available, 'piv.lsm_mex does not run on this computer');
+testCase.assumeTrue(piv.rust_available, 'piv.rust_mex does not run on this computer');
 end
 
 function test_same_result_as_matlab(testCase)
@@ -93,15 +93,15 @@ function test_wrong_inputs(testCase)
 D = testCase.TestData;
 testCase.verifyEqual(helper_error_id('piv.piv_FFTlsm_rust', 'image1', D.A(1:80,1:80), 'image2', D.B(1:80,1:80), ...
 	'interrogationarea', 64, 'step', 32, 'passes', 2, 'int2', 32), 'PIVlab:areaTooSmall');
-good = {D.A, D.B, [], [64 32], 32, 0, 2, 4, 0};
-wrong = {1, 'text'; 1, D.A(1:100, :); 1, []; 1, complex(double(D.A)); 1, sparse(double(D.A)); 3, true(3); 3, double(D.A); ...
-	4, [64 31]; 4, []; 4, NaN; 4, [64 32 16 16 16]; 4, 1024; 5, 0; 5, 1.5; 5, NaN; 5, 'a'; 5, 5000; 7, 0; 8, 0; 8, []; 9, []};
+good = {'lsm', D.A, D.B, [], [64 32], 32, [0 2], 4, 0};
+wrong = {1, 'text'; 1, 1; 1, 'fft'; 2, 'text'; 2, D.A(1:100, :); 2, []; 2, complex(double(D.A)); 2, sparse(double(D.A)); 4, true(3); 4, double(D.A); ...
+	5, [64 31]; 5, []; 5, NaN; 5, [64 32 16 16 16]; 5, 1024; 6, 0; 6, 1.5; 6, NaN; 6, 'a'; 6, 5000; 7, [0 0]; 7, 0; 7, []; 8, 0; 8, []; 9, []};
 for k = 1:size(wrong, 1)
 	inputs = good;
 	inputs{wrong{k, 1}} = wrong{k, 2};
-	testCase.verifyEqual(helper_error_id('piv.lsm_mex', inputs{:}), 'PIVlab:lsm_mex', sprintf('wrong input %d', k));
+	testCase.verifyEqual(helper_error_id('piv.rust_mex', inputs{:}), 'PIVlab:rust_mex', sprintf('wrong input %d', k));
 end
-testCase.verifyEqual(helper_error_id('piv.lsm_mex', 1), 'PIVlab:lsm_mex');
+testCase.verifyEqual(helper_error_id('piv.rust_mex', 1), 'PIVlab:rust_mex');
 end
 
 function test_large_images_and_change_of_size(testCase)

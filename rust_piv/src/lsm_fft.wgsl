@@ -1,5 +1,5 @@
 // FFT passes of the least squares matching (lsm.rs). One interrogation window per workgroup: correlation, first and second peak.
-// N, LOG, NN (window size, log2(N), N*N) are added in front by gpu_lsm.rs
+// N, LOG, NN (window size, log2(N), N*N) are added in front by gpu.rs
 struct Pass {
     step: u32, ny: u32, nx: u32, ay: u32, ax: u32, ah: u32,
     by: u32, bx: u32, bh: u32, first: u32, last: u32, weighted: u32,
@@ -66,7 +66,7 @@ fn plane(i: u32) -> f32 {
     return z[rev(y) + rev(x) * N].x;
 }
 
-const NONE: f32 = 1e30; // = no result, NaN in gpu_lsm.rs
+const NONE: f32 = 1e30; // = no result, NaN in gpu.rs
 struct Fit { x: f32, y: f32, width: f32 }
 
 // 3-point Gauss fit; f: values at the centre, above, below, left, right

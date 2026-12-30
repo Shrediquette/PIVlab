@@ -1,4 +1,4 @@
-"""Writes +piv/lsm_mex_licenses.txt: licence texts of all packages inside of lsm_mex. Run after a change of Cargo.toml:
+"""Writes +piv/rust_mex_licenses.txt: licence texts of all packages inside of rust_mex. Run after a change of Cargo.toml:
 cargo tree --prefix none -e normal --format "{p}|{l}" > tree.txt
 python make_licenses.py tree.txt"""
 import glob, os, re, sys
@@ -25,8 +25,8 @@ for name, version, licence in sorted(packages):
     texts.setdefault(text, []).append(name + '-' + version)
 
 line = '=' * 80
-with open(os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', '+piv', 'lsm_mex_licenses.txt'), 'w', encoding='utf-8', newline='\n') as f:
-    f.write('lsm_mex contains these open-source Rust packages (licence texts below), and the Rust standard library\n'
+with open(os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', '+piv', 'rust_mex_licenses.txt'), 'w', encoding='utf-8', newline='\n') as f:
+    f.write('rust_mex contains these open-source Rust packages (licence texts below), and the Rust standard library\n'
             '(MIT or Apache-2.0 license, Copyright (c) The Rust Project Contributors, https://www.rust-lang.org).\n')
     for text, names in sorted(texts.items(), key=lambda t: t[1][0]):
         f.write('\n' + line + '\n' + ', '.join(names) + '\n' + line + '\n' + text + '\n')

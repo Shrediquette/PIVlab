@@ -12,7 +12,7 @@ end
 
 %% PIV settings
 algorithm = get(handles.algorithm_selection, 'Value');
-is_fft = algorithm == 1;
+is_fft = algorithm == 1 || algorithm == 7;               % 7: Rust version
 is_ensemble = algorithm == 2;
 is_ofv = algorithm == 4;
 is_lsm = algorithm == 5 || algorithm == 6;               % FFT + adaptive least squares matching, 6: Rust version

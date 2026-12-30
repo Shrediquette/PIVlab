@@ -1,33 +1,50 @@
 //! The passes of piv.piv_FFTmulti: deform image 2, correlate all windows, find the peaks.
-use crate::gpu::Gpu;
+use crate::gpu::Card;
 use crate::grid::Grid;
 use crate::vectors;
 use rayon::prelude::*;
 use rustfft::{num_complex::Complex32, Fft, FftPlanner};
 use std::sync::Arc;
 
+/// See the inputs of piv.piv_FFTmulti
 pub struct Settings {
-    /// window size of every pass
+    /// window size of every pass (even numbers, the first one is the largest)
     pub windows: Vec<usize>,
     /// step of the first pass (later passes: half of the window)
     pub step: usize,
-    /// true: accurate interpolation in the last pass (PIVlab default), false: linear
+    /// accurate interpolation (true) or linear, in the passes before the last one
+    pub spline: bool,
     pub spline_last: bool,
+    /// last pass: zeros around the windows
+    pub linear_correlation: bool,
+    /// last pass: product of the correlation matrices of 5 shifted windows
+    pub repeat: bool,
+    /// repeat the last pass until the vectors change less than this
+    pub repeat_last_pass: Option<f64>,
+    pub mask_auto: bool,
+    /// passes after the first one: search the peak only in the centre
+    pub limited: bool,
+    /// 2D Gauss fit instead of 2x3 points
+    pub gauss_2d: bool,
 }
 
+impl Settings {
+    /// PIVlab defaults
+    pub fn new(windows: Vec<usize>, step: usize) -> Settings {
+        Settings { windows, step, spline: false, spline_last: true, linear_correlation: false, repeat: false,
+            repeat_last_pass: None, mask_auto: false, limited: true, gauss_2d: false }
+    }
+}
+
+pub const LAYERS: usize = 8;
 pub struct Output {
-    pub x: Grid,
-    pub y: Grid,
-    pub u: Grid,
-    pub v: Grid,
-    /// correlation coefficient
-    pub corr: Grid,
-    /// displacement of the second peak
-    pub u2: Grid,
-    pub v2: Grid,
+    /// x, y, u, v, typevector, correlation coefficient, u and v of the second peak
+    pub layers: [Grid; LAYERS],
+    /// vectors that were discarded after the first pass [%]
+    pub discarded: f32,
 }
 
-/// Position and size of the vector grid of one pass
+/// Position of the windows of one pass
 pub struct Layout {
     pub ia: usize,
     pub step: usize,
@@ -41,8 +58,8 @@ pub struct Layout {
 pub fn layout(ia: usize, step: usize, h: usize, w: usize, pad: usize) -> Layout {
     let one = |n: usize| {
         let first = 1 + pad;
-        let last = step * ((n - 2 * pad) / step) + pad + 1 - ia;
-        let count = (last - first) / step + 1;
+        let last = (step * ((n - 2 * pad) / step) + pad + 1).saturating_sub(ia);
+        let count = last.saturating_sub(first) / step + 1;
         let shift = (n.saturating_sub(last).saturating_sub(first).saturating_sub(ia) + 1) / 2; // centre the grid
         (count, first + shift - 1)
     };
@@ -130,8 +147,8 @@ pub fn cubic(t: f32) -> [f32; 4] {
     [0.5 * (-t3 + 2.0 * t2 - t), 0.5 * (3.0 * t3 - 5.0 * t2 + 2.0), 0.5 * (-3.0 * t3 + 4.0 * t2 + t), 0.5 * (t3 - t2)]
 }
 
-/// Image 2 at the positions of the windows, moved by the displacement u, v (one value per vector)
-fn deform(img: &Grid, big: Option<&Grid>, l: &Layout, u: &Grid, v: &Grid) -> Grid {
+/// Image 2 at the positions of the windows, moved by the displacement u, v (one value per vector) and by shift (y, x)
+fn deform(img: &Grid, big: Option<&Grid>, l: &Layout, u: &Grid, v: &Grid, shift: (isize, isize)) -> Grid {
     let (h, w) = ((l.ny + 1) * l.step, (l.nx + 1) * l.step);
     let mut out = Grid::new(h, w);
     // displacement in one pixel column, one more vector at every side (the same value as at the edge)
@@ -152,19 +169,20 @@ fn deform(img: &Grid, big: Option<&Grid>, l: &Layout, u: &Grid, v: &Grid) -> Gri
         }
     };
     let (ih, iw) = (img.h, img.w);
+    let (y0, x0) = (l.y0 as f32 + shift.0 as f32, l.x0 as f32 + shift.1 as f32);
     out.d.par_chunks_mut(h).enumerate().for_each_init(
         || (vec![0.0f32; h], vec![0.0f32; h]),
         |(du, dv), (x, col)| {
             column(u, x, du);
             column(v, x, dv);
-            let px = (l.x0 + x) as f32;
+            let px = x0 + x as f32;
             if let Some(big) = big {
                 // piv.sample_enlarged: cubic interpolation in the enlarged image; outside: value at the edge (max / min also catch NaN)
                 let (bh, m) = (big.h, MARGIN as f32);
                 let data = &big.d[..];
                 for y in 0..h {
                     let qx = 2.0 * ((px + du[y]).max(0.0).min((iw - 1) as f32) + m);
-                    let qy = 2.0 * (((l.y0 + y) as f32 + dv[y]).max(0.0).min((ih - 1) as f32) + m);
+                    let qy = 2.0 * ((y0 + y as f32 + dv[y]).max(0.0).min((ih - 1) as f32) + m);
                     let (bx, by) = (qx as i32, qy as i32);
                     let (cx, cy) = (cubic(qx - bx as f32), cubic(qy - by as f32));
                     let o = (by as usize - 1) + (bx as usize - 1) * bh;
@@ -181,7 +199,7 @@ fn deform(img: &Grid, big: Option<&Grid>, l: &Layout, u: &Grid, v: &Grid) -> Gri
             } else {
                 let data = &img.d[..];
                 for y in 0..h {
-                    let (qx, qy) = (px + du[y], (l.y0 + y) as f32 + dv[y]);
+                    let (qx, qy) = (px + du[y], y0 + y as f32 + dv[y]);
                     if !(qx >= 0.0 && qy >= 0.0 && qx <= (iw - 1) as f32 && qy <= (ih - 1) as f32) {
                         col[y] = f32::NAN; // outside of the image, as interp2
                         continue;
@@ -200,11 +218,27 @@ fn deform(img: &Grid, big: Option<&Grid>, l: &Layout, u: &Grid, v: &Grid) -> Gri
     out
 }
 
-/// Limited peak search area: share of every pixel that is inside of a disk with radius ia/3 (fspecial 'disk')
-pub fn disk_weight(ia: usize) -> Option<Vec<f32>> {
-    if ia / 3 < 3 { None } else { Some(disk(ia, ia / 3)) }
+/// Weights for the search of the first peak, displacement 0 in the centre
+fn search_weight(ia: usize, first: bool, set: &Settings) -> Option<Vec<f32>> {
+    if first {
+        return if set.mask_auto { Some(centre_weight(ia)) } else { None };
+    }
+    if !set.limited || ia / 3 < 3 { None } else { Some(disk(ia, if set.mask_auto { 4 } else { ia / 3 })) }
 }
 
+/// Suppress the autocorrelation: weight 0 in the centre, higher around it (3 x 3 points)
+pub fn centre_weight(ia: usize) -> Vec<f32> {
+    let mut weight = vec![1.0; ia * ia];
+    for y in 0..3usize {
+        for x in 0..3usize {
+            let d = (y as f64 - 1.0).powi(2) + (x as f64 - 1.0).powi(2);
+            weight[ia / 2 - 1 + y + (ia / 2 - 1 + x) * ia] = (1.0 - (-d / (2.0 * 1.5 * 1.5)).exp()) as f32;
+        }
+    }
+    weight
+}
+
+/// Share of every pixel that is inside of a disk (fspecial 'disk'), 1 = completely
 pub fn disk(ia: usize, r: usize) -> Vec<f32> {
     let mut out = vec![0.0f32; ia * ia];
     let c = ia / 2;
@@ -240,12 +274,11 @@ pub struct Workspace {
 
 /// Correlation matrices of windows with ia x ia pixels
 pub struct Planes {
-    pub ia: usize,
-    /// true: bring all windows to the same brightness first. Then, the rounding errors of a bright window cannot disturb
-    /// a dark one in the same FFT. The height of the correlation matrix changes, the peak positions stay the same
-    pub scaled: bool,
-    pub forward: Arc<dyn Fft<f32>>,
-    pub inverse: Arc<dyn Fft<f32>>,
+    ia: usize,
+    /// size of the FFT: ia, or larger with zeros around the windows (linear correlation)
+    size: usize,
+    forward: Arc<dyn Fft<f32>>,
+    inverse: Arc<dyn Fft<f32>>,
 }
 
 struct Correlator<'a> {
@@ -253,13 +286,15 @@ struct Correlator<'a> {
     weight: Option<&'a [f32]>,
     last: bool,
     first: bool,
+    gauss_2d: bool,
 }
 
-fn transpose(from: &[Complex32], to: &mut [Complex32], n: usize) {
+/// The first columns of a matrix with n x n values become rows
+fn transpose(from: &[Complex32], to: &mut [Complex32], n: usize, columns: usize) {
     const B: usize = 8;
-    for x0 in (0..n).step_by(B) {
+    for x0 in (0..columns).step_by(B) {
         for y0 in (0..n).step_by(B) {
-            for x in x0..(x0 + B).min(n) {
+            for x in x0..(x0 + B).min(columns) {
                 for y in y0..(y0 + B).min(n) {
                     to[x + y * n] = from[y + x * n];
                 }
@@ -285,56 +320,79 @@ pub fn range(a: &[f32]) -> (f32, f32) {
 }
 
 impl Planes {
+    pub fn new(planner: &mut FftPlanner<f32>, ia: usize, linear: bool) -> Planes {
+        let mut size = ia;
+        if linear {
+            // only displacements up to ia / 2 are needed: 1.5 x the size is enough. Sizes 2^a * 3^b are fast
+            let fast = |n: &usize| {
+                let mut n = *n;
+                while n % 2 == 0 { n /= 2 }
+                while n % 3 == 0 { n /= 3 }
+                n == 1
+            };
+            size = (3 * ia / 2..).find(fast).unwrap();
+        }
+        Planes { ia, size, forward: planner.plan_fft_forward(size), inverse: planner.plan_fft_inverse(size) }
+    }
+
     pub fn workspace(&self) -> Workspace {
+        let z = vec![Complex32::default(); self.size * self.size];
         let n = self.ia * self.ia;
-        let z = vec![Complex32::default(); n];
         let len = self.forward.get_inplace_scratch_len().max(self.inverse.get_inplace_scratch_len());
         Workspace { f: z.clone(), s: z.clone(), t: z, scratch: vec![Complex32::default(); len], plane: vec![0.0; n], limited: vec![0.0; n] }
     }
 
-    /// Correlate two pairs of windows. a, b: image and index of the first pixel
-    /// found: gets the number of the pair and its correlation matrix (displacement 0 in the centre), and a buffer of the same size.
-    /// Without a result (only one grey value): not called
+    /// Correlate two pairs of windows. a, b: image and index of the first pixel.
+    /// All windows are brought to the same brightness first (mean 0, standard deviation 1). Then, the rounding errors of a
+    /// bright window cannot disturb a dark one in the same FFT. This changes only the height of the correlation matrix.
+    /// found: gets the number of the pair, its correlation matrix (largest possible value 1, displacement 0 in the centre),
+    /// a buffer of the same size, and the value that the mean grey values would add to the matrix.
+    /// Without a result (only one grey value, or outside of the image): not called
     pub fn two_windows(&self, a: &Grid, b: &Grid, at: &[(usize, usize)], ws: &mut Workspace,
-        mut coefficients: Option<&mut [f32; 2]>, mut found: impl FnMut(usize, &[f32], &mut [f32])) {
-        let n = self.ia;
+        mut coefficients: Option<&mut [f32; 2]>, mut found: impl FnMut(usize, &[f32], &mut [f32], f32)) {
+        let (n, m) = (self.ia, self.size);
         ws.s.fill(Complex32::default());
         let mut empty = [false; 2];
+        let mut offset = [0.0; 2];
         for (k, &(oa, ob)) in at.iter().enumerate() {
             // both windows in one complex FFT: a = real part, b = imaginary part
+            let f = &mut ws.f[..n * n];
             for x in 0..n {
                 let ca = &a.d[oa + x * a.h..oa + x * a.h + n];
                 let cb = &b.d[ob + x * b.h..ob + x * b.h + n];
-                for ((f, &p), &q) in ws.f[x * n..(x + 1) * n].iter_mut().zip(ca).zip(cb) {
+                for ((f, &p), &q) in f[x * n..(x + 1) * n].iter_mut().zip(ca).zip(cb) {
                     *f = Complex32::new(p, q);
                 }
             }
             if let Some(c) = coefficients.as_deref_mut() {
-                c[k] = coefficient(&ws.f);
+                c[k] = coefficient(f);
             }
-            if !has_structure(&ws.f) {
+            if !has_structure(f) || is_stripe(f, n) {
                 empty[k] = true; // no vector
                 continue;
             }
-            if self.scaled {
-                if is_stripe(&ws.f, n) {
-                    empty[k] = true;
-                    continue;
+            let mean = scale(f);
+            if m > n {
+                for x in (0..n).rev() {
+                    ws.f.copy_within(x * n..(x + 1) * n, x * m);
+                    ws.f[x * m + n..(x + 1) * m].fill(Complex32::default());
                 }
-                scale(&mut ws.f);
+                ws.t.fill(Complex32::default());
+            } else {
+                offset[k] = mean; // the linear correlation is calculated without the mean values
             }
-            self.forward.process_with_scratch(&mut ws.f, &mut ws.scratch);
-            transpose(&ws.f, &mut ws.t, n);
+            self.forward.process_with_scratch(&mut ws.f[..n * m], &mut ws.scratch);
+            transpose(&ws.f, &mut ws.t, m, n);
             self.forward.process_with_scratch(&mut ws.t, &mut ws.scratch);
             // conj(A) * B from the combined spectrum; second pair: times i
-            for y in 0..n {
-                let my = (n - y) % n;
-                for x in 0..n {
-                    let z = ws.t[x + y * n];
-                    let m = ws.t[(n - x) % n + my * n].conj();
-                    let (p, q) = (z + m, z - m); // 2 A, 2i B
+            for y in 0..m {
+                let my = (m - y) % m;
+                for x in 0..m {
+                    let z = ws.t[x + y * m];
+                    let w = ws.t[(m - x) % m + my * m].conj();
+                    let (p, q) = (z + w, z - w); // 2 A, 2i B
                     let r = p.conj() * q; // 4i conj(A) B
-                    let s = &mut ws.s[x + y * n];
+                    let s = &mut ws.s[x + y * m];
                     if k == 0 {
                         s.re += r.im;
                         s.im -= r.re;
@@ -344,37 +402,81 @@ impl Planes {
                 }
             }
         }
+        if empty[..at.len()].iter().all(|&e| e) {
+            return;
+        }
         self.inverse.process_with_scratch(&mut ws.s, &mut ws.scratch);
-        transpose(&ws.s, &mut ws.t, n);
-        self.inverse.process_with_scratch(&mut ws.t, &mut ws.scratch);
+        transpose(&ws.s, &mut ws.t, m, m);
         let half = n / 2;
+        self.inverse.process_with_scratch(&mut ws.t[..half * m], &mut ws.scratch);
+        self.inverse.process_with_scratch(&mut ws.t[(m - half) * m..], &mut ws.scratch);
+        let factor = 1.0 / (4 * m * m * n * n) as f32;
         for k in (0..at.len()).filter(|&k| !empty[k]) {
             for x in 0..n {
-                let from = &ws.t[(x + half) % n * n..][..n];
+                let from = &ws.t[(x + m - half) % m * m..][..m];
                 let to = &mut ws.plane[x * n..(x + 1) * n];
-                for (part, source) in [(0, half), (half, 0)] {
+                for (part, source) in [(0, m - half), (half, 0)] {
                     let (t, f) = (&mut to[part..part + half], &from[source..source + half]);
                     if k == 0 {
-                        for (t, f) in t.iter_mut().zip(f) { *t = f.re }
+                        for (t, f) in t.iter_mut().zip(f) { *t = f.re * factor }
                     } else {
-                        for (t, f) in t.iter_mut().zip(f) { *t = f.im }
+                        for (t, f) in t.iter_mut().zip(f) { *t = f.im * factor }
                     }
                 }
             }
-            found(k, &ws.plane, &mut ws.limited);
+            found(k, &ws.plane, &mut ws.limited, offset[k]);
         }
     }
 }
 
 impl Correlator<'_> {
-    fn peaks(&self, plane: &[f32], limited: &mut [f32], out: &mut Vector) {
+    /// a, b: images. deformed: image 2 at the positions of the windows, for every shift (empty in the first pass)
+    fn all_windows(&self, a: &Grid, b: &Grid, deformed: &[Grid], l: &Layout, shifts: &[(isize, isize)], found: &mut [Vector]) {
+        let n = l.ia * l.ia;
+        found.par_chunks_mut(2).enumerate().with_min_len(16).for_each_init(
+            || (self.planes.workspace(), vec![0.0f32; if shifts.len() > 1 { 2 * n } else { 0 }]),
+            |(ws, product), (pair, out)| {
+                let mut coefficients = [f32::NAN; 2];
+                let mut results = [0; 2];
+                for (s, &(dy, dx)) in shifts.iter().enumerate() {
+                    let second = deformed.get(s).unwrap_or(b);
+                    let mut at = [(0, 0); 2];
+                    for (k, p) in at[..out.len()].iter_mut().enumerate() {
+                        let (iy, ix) = ((2 * pair + k) % l.ny * l.step, (2 * pair + k) / l.ny * l.step);
+                        let first = |h: usize| (l.y0 + iy).wrapping_add_signed(dy) + (l.x0 + ix).wrapping_add_signed(dx) * h;
+                        *p = (first(a.h), if deformed.is_empty() { first(b.h) } else { iy + ix * second.h });
+                    }
+                    let coefficients = if s == 0 && self.last { Some(&mut coefficients) } else { None };
+                    self.planes.two_windows(a, second, &at[..out.len()], ws, coefficients, |k, plane, buffer, offset| {
+                        if shifts.len() == 1 {
+                            return self.peaks(plane, buffer, offset, &mut out[k]);
+                        }
+                        results[k] += 1;
+                        for (p, &v) in product[k * n..(k + 1) * n].iter_mut().zip(plane) {
+                            *p = if s == 0 { v } else { *p * v };
+                        }
+                    });
+                }
+                for (k, o) in out.iter_mut().enumerate() {
+                    if shifts.len() > 1 && results[k] == shifts.len() {
+                        self.peaks(&product[k * n..(k + 1) * n], &mut ws.limited, 0.0, o);
+                    }
+                    o[4] = coefficients[k];
+                }
+            },
+        );
+    }
+
+    /// offset: see Planes::two_windows
+    fn peaks(&self, plane: &[f32], limited: &mut [f32], offset: f32, out: &mut Vector) {
         let n = self.planes.ia;
         out[..4].fill(f32::NAN);
         let source: &[f32] = match self.weight {
             Some(w) => {
-                let mean = plane.iter().map(|&v| v as f64).sum::<f64>() as f32 / (n * n) as f32;
+                // outside of the search area: mean value. First pass (weights against the autocorrelation): 0 - offset
+                let rest = if self.first { -offset } else { plane.iter().map(|&v| v as f64).sum::<f64>() as f32 / (n * n) as f32 };
                 for ((l, &p), &w) in limited.iter_mut().zip(plane).zip(w) {
-                    *l = p * w + mean * (1.0 - w);
+                    *l = p * w + rest * (1.0 - w);
                 }
                 limited
             }
@@ -386,14 +488,15 @@ impl Correlator<'_> {
         }
         let scaled = |v: f32| (v - lo) / (hi - lo) * 255.0;
         let i = source.iter().position(|&v| v == hi || scaled(v) == 255.0).unwrap();
-        let (px, py, sigma) = fit(n, i, |i| scaled(source[i]));
+        let (px, py, sigma) = fit(n, i, self.gauss_2d, |i| scaled(source[i]));
         (out[0], out[1]) = (px, py);
         if !self.last {
             return;
         }
         // second peak: remove the first one, search again (without the limited search area)
         let sigma = if sigma.is_finite() && sigma > 0.0 { sigma } else { (n / 2 - 1) as f32 / 3.0 };
-        let (lo, hi) = if self.weight.is_some() { range(plane) } else { (lo, hi) };
+        let plane = if self.first { source } else { plane };
+        let (lo, hi) = if self.weight.is_some() && !self.first { range(plane) } else { (lo, hi) };
         let scaled = |v: f32| (v - lo) / (hi - lo) * 255.0;
         let (cy, cx) = ((i % n) as f32, (i / n) as f32);
         let mut g = [0.0f32; 256];
@@ -430,25 +533,46 @@ impl Correlator<'_> {
                 let v = (plane[y + at * n] - lo) * (1.0 - gx * g[y]);
                 if v > best.0 { best = (v, y) }
             }
-            let (px, py, _) = fit(n, best.1 + at * n, |i| scaled(plane[i]));
+            let (px, py, _) = fit(n, best.1 + at * n, self.gauss_2d, |i| scaled(plane[i]));
             (out[2], out[3]) = (px, py);
         }
     }
 }
 
-/// Gauss fit through 3 points in x and y. Peaks at the edge of the matrix: NaN
-fn fit(n: usize, i: usize, value: impl Fn(usize) -> f32) -> (f32, f32, f32) {
+/// Gauss fit around the point i: displacement x, y and width. Peaks at the edge of the matrix: NaN
+fn fit(n: usize, i: usize, two_d: bool, value: impl Fn(usize) -> f32) -> (f32, f32, f32) {
     let (y, x) = (i % n, i / n);
     if y == 0 || x == 0 || y == n - 1 || x == n - 1 {
         return (f32::NAN, f32::NAN, f32::NAN);
     }
-    let centre = (n / 2) as f32;
+    let limit = n as f32 / 2.0;
+    let place = |p: usize, d: f32| {
+        let d = p as f32 + d - limit;
+        if d > limit { f32::NAN } else { d }
+    };
+    if two_d {
+        // Nobach & Honkanen (2005), Experiments in Fluids 38: 511-515
+        let (mut c10, mut c01, mut c11, mut c20, mut c02) = (0.0f32, 0.0f32, 0.0f32, 0.0f32, 0.0f32);
+        for a in 0..3usize {
+            for b in 0..3usize {
+                let l = value(i + a * n + b - n - 1).ln();
+                let (p, q) = (a as f32 - 1.0, b as f32 - 1.0); // x, y
+                c10 += p * l / 6.0;
+                c01 += q * l / 6.0;
+                c11 += p * q * l / 4.0;
+                c20 += (3.0 * p * p - 2.0) * l / 6.0;
+                c02 += (3.0 * q * q - 2.0) * l / 6.0;
+            }
+        }
+        let d = 4.0 * c20 * c02 - c11 * c11;
+        let width = |c: f32| (-1.0 / (2.0 * c)).max(0.0).sqrt();
+        return (place(x, (c11 * c01 - 2.0 * c10 * c02) / d), place(y, (c11 * c10 - 2.0 * c01 * c20) / d), width(c20).max(width(c02)));
+    }
     let f0 = value(i).ln();
     let one = |p: usize, a: f32, b: f32| {
         let (f1, f2) = (a.ln(), b.ln());
         let c = 2.0 * f1 - 4.0 * f0 + 2.0 * f2;
-        let d = p as f32 + (f1 - f2) / c - centre;
-        (if d > n as f32 / 2.0 { f32::NAN } else { d }, c)
+        (place(p, (f1 - f2) / c), c)
     };
     let (dy, c) = one(y, value(i - 1), value(i + 1));
     let (dx, _) = one(x, value(i - n), value(i + n));
@@ -484,8 +608,9 @@ fn is_stripe(f: &[Complex32], n: usize) -> bool {
     })
 }
 
-/// Subtract the mean and divide by the standard deviation, for both windows (real and imaginary part)
-fn scale(f: &mut [Complex32]) {
+/// Subtract the mean and divide by the standard deviation, for both windows (real and imaginary part).
+/// Result: product of the two mean values, in the new unit
+fn scale(f: &mut [Complex32]) -> f32 {
     let n = f.len() as f32;
     let mean = f.iter().fold([0.0f64; 2], |s, c| [s[0] + c.re as f64, s[1] + c.im as f64]).map(|s| (s / n as f64) as f32);
     let (mut a, mut b) = (0.0f64, 0.0f64);
@@ -498,10 +623,14 @@ fn scale(f: &mut [Complex32]) {
     for c in f.iter_mut() {
         *c = Complex32::new(c.re * a, c.im * b);
     }
+    mean[0] * a * mean[1] * b
 }
 
-/// piv.clear_constant_windows: is there more than one grey value in both windows?
+/// piv.clear_constant_windows: is there more than one grey value in both windows? And no NaN (outside of the image)
 fn has_structure(f: &[Complex32]) -> bool {
+    if !f.iter().fold([0.0f32; 2], |s, c| [s[0] + c.re, s[1] + c.im]).iter().all(|s| s.is_finite()) {
+        return false;
+    }
     let (mut lo, mut hi) = ([f32::INFINITY; 16], [f32::NEG_INFINITY; 16]);
     for c in f.chunks_exact(8) {
         for i in 0..8 {
@@ -518,29 +647,40 @@ fn has_structure(f: &[Complex32]) -> bool {
     })
 }
 
-/// piv.piv_FFTmulti. gpu: graphics card, None = processor
-pub fn analyse(image1: &Grid, image2: &Grid, set: &Settings, mut gpu: Option<&mut Gpu>) -> Output {
+/// piv.piv_FFTmulti. masked: size of the images. card: graphics card, None = processor. Errors come only from the graphics card
+pub fn analyse(image1: &Grid, image2: &Grid, masked: Option<&[bool]>, set: &Settings, mut card: Option<&mut Card>) -> Result<Output, String> {
+    const MAX_REPETITIONS: usize = 6;
     let passes = set.windows.len();
     let pad = set.windows[0].div_ceil(2);
     let (low, _) = range(&image1.d);
     let a = add_margin(image1, pad, low);
     let b = add_margin(image2, pad, low);
-    if let Some(g) = gpu.as_deref_mut() {
-        g.load(&a, &b);
+    let spline = |last: bool| if last { set.spline_last } else { set.spline };
+    if let Some(card) = card.as_deref_mut() {
+        let enlarged = (1..passes).any(|p| spline(p + 1 == passes));
+        card.load(&a, &b, enlarged, crate::gpu::memory_needed_fft(a.h, a.w, set.repeat))?;
     }
+    let mut big = Grid::default(); // enlarged image 2
     let mut planner = FftPlanner::new();
     let mut old: Option<Layout> = None;
     let (mut u, mut v) = (Grid::default(), Grid::default());
-    let mut result = None;
+    let mut discarded = 0.0;
     let mut no_vectors = false; // e.g. black images: nothing to start the next pass with, all results are NaN
-    for pass in 0..passes {
+    let mut out: Vec<bool> = Vec::new(); // masked vectors
+    let (mut pass, mut repetition, mut old_change) = (0, 0, 1.0f64);
+    loop {
         let last = pass + 1 == passes;
         let ia = set.windows[pass];
         let l = layout(ia, if pass == 0 { set.step } else { ia / 2 }, a.h, a.w, pad);
-        let deformed;
-        let (second, y0, x0) = if let Some(o) = &old {
+        let n = l.ny * l.nx;
+        let previous = if last && repetition > 0 { (u.clone(), v.clone()) } else { Default::default() };
+        if let Some(o) = &old {
             vectors::validate(&mut u, &mut v);
-            no_vectors |= u.d.iter().all(|a| a.is_nan());
+            let lost = u.d.iter().filter(|a| a.is_nan()).count();
+            if pass == 1 && repetition == 0 {
+                discarded = (lost - out.iter().filter(|&&m| m).count().min(lost)) as f32 / u.d.len() as f32 * 100.0;
+            }
+            no_vectors |= lost == u.d.len();
             let s = if last { None } else { Some(4.0) };
             // vector positions of the new grid, in units of the old grid
             let position = |n: usize, new0: usize, old0: usize| -> Vec<f64> {
@@ -549,75 +689,76 @@ pub fn analyse(image1: &Grid, image2: &Grid, set: &Settings, mut gpu: Option<&mu
             let (qy, qx) = (position(l.ny, l.y0, o.y0), position(l.nx, l.x0, o.x0));
             let next = |g: &Grid| vectors::refine(&vectors::smooth(&vectors::inpaint(g, 4), s), &qy, &qx);
             (u, v) = rayon::join(|| next(&u), || next(&v));
-            if gpu.is_some() || no_vectors {
-                (&b, 0, 0) // the graphics card does the deformation
-            } else {
-            let big = if last && set.spline_last { Some(enlarge(&b)) } else { None };
-            deformed = deform(&b, big.as_ref(), &l, &u, &v);
-            (&deformed, 0, 0)
-            }
         } else {
             u = Grid::new(l.ny, l.nx);
             v = Grid::new(l.ny, l.nx);
-            (&b, l.y0, l.x0)
-        };
-        let weight = if pass > 0 { disk_weight(ia) } else { None };
-        let found: Vec<Vector> = if no_vectors {
-            vec![[f32::NAN; 5]; l.ny * l.nx]
-        } else if let Some(g) = gpu.as_deref_mut() {
-            let shift = if pass > 0 { Some((&u, &v)) } else { None };
-            g.pass(&l, (a.h, a.w), shift, last && set.spline_last, weight.as_deref(), last)
+        }
+        // repeated correlation: 4 more correlations with shifted windows (y, x)
+        let ms = (l.step as isize + 2) / 4;
+        let shifts = [(0, 0), (ms, -ms), (ms, ms), (-ms, -ms), (-ms, ms)];
+        let shifts = &shifts[..if last && set.repeat { 5 } else { 1 }];
+        let linear = last && set.linear_correlation;
+        let weight = search_weight(ia, pass == 0, set);
+        let field = if pass > 0 { Some((&u, &v)) } else { None };
+        let mut found: Vec<Vector> = vec![[f32::NAN; 5]; n];
+        if no_vectors {
+        } else if let Some(card) = card.as_deref_mut().filter(|c| c.supports_fft(ia, linear, shifts.len())) {
+            found = card.fft_multi_pass(&l, field, spline(last), weight.as_deref(), last, linear, set.gauss_2d, shifts)?;
         } else {
-        let correlator = Correlator {
-            planes: Planes { ia, scaled: false, forward: planner.plan_fft_forward(ia), inverse: planner.plan_fft_inverse(ia) },
-            weight: weight.as_deref(),
-            last,
-            first: pass == 0,
-        };
-        let mut found: Vec<Vector> = vec![[f32::NAN; 5]; l.ny * l.nx];
-        found.par_chunks_mut(2).enumerate().with_min_len(16).for_each_init(
-            || correlator.planes.workspace(),
-            |ws, (pair, out)| {
-                let mut at = [(0, 0); 2];
-                for (k, p) in at[..out.len()].iter_mut().enumerate() {
-                    let (iy, ix) = ((2 * pair + k) % l.ny, (2 * pair + k) / l.ny);
-                    *p = (l.y0 + iy * l.step + (l.x0 + ix * l.step) * a.h, y0 + iy * l.step + (x0 + ix * l.step) * second.h);
-                }
-                let n = out.len();
-                let mut coefficients = [f32::NAN; 2];
-                correlator.planes.two_windows(&a, second, &at[..n], ws, if last { Some(&mut coefficients) } else { None },
-                    |k, plane, limited| correlator.peaks(plane, limited, &mut out[k]));
-                for (o, c) in out.iter_mut().zip(coefficients) {
-                    o[4] = c;
-                }
-            },
-        );
-        found
-        };
-        if last {
-            let field = |k: usize, add: Option<&Grid>| Grid {
-                h: l.ny,
-                w: l.nx,
-                d: found.iter().enumerate().map(|(i, f)| f[k] + add.map_or(0.0, |g| g.d[i])).collect(),
-            };
-            let (mut x, mut y) = (Grid::new(l.ny, l.nx), Grid::new(l.ny, l.nx));
-            for i in 0..l.ny * l.nx {
-                y.d[i] = (l.y0 + 1 - pad + ia / 2 + i % l.ny * l.step) as f32;
-                x.d[i] = (l.x0 + 1 - pad + ia / 2 + i / l.ny * l.step) as f32;
+            if pass > 0 && spline(last) && big.d.is_empty() {
+                big = enlarge(&b);
             }
-            result = Some(Output {
-                x, y,
-                u: field(0, Some(&u)), v: field(1, Some(&v)),
-                corr: field(4, None),
-                u2: field(2, Some(&u)), v2: field(3, Some(&v)),
-            });
-        } else {
-            for (i, f) in found.iter().enumerate() {
-                u.d[i] += f[0];
-                v.d[i] += f[1];
+            let deformed: Vec<Grid> = if pass == 0 { Vec::new() } else {
+                shifts.iter().map(|&s| deform(&b, if spline(last) { Some(&big) } else { None }, &l, &u, &v, s)).collect()
+            };
+            let correlator = Correlator { planes: Planes::new(&mut planner, ia, linear), weight: weight.as_deref(), last, first: pass == 0, gauss_2d: set.gauss_2d };
+            correlator.all_windows(&a, &b, &deformed, &l, shifts, &mut found);
+        }
+        out = vec![false; n];
+        if let Some(m) = masked {
+            for (i, out) in out.iter_mut().enumerate() {
+                let (y, x) = (l.y0 + i % l.ny * l.step + ia / 2, l.x0 + i / l.ny * l.step + ia / 2);
+                *out = y >= pad && x >= pad && y < pad + image1.h && x < pad + image1.w && m[y - pad + (x - pad) * image1.h];
+                if *out {
+                    found[i] = [f32::NAN, f32::NAN, f32::NAN, f32::NAN, 0.0];
+                }
             }
         }
-        old = Some(l);
+        if last { // no first peak: no second one
+            found.iter_mut().for_each(|f| for k in 0..2 { if f[k].is_nan() { f[k + 2] = f32::NAN } });
+        }
+        let field = |k: usize, add: &Grid| Grid { h: l.ny, w: l.nx, d: found.iter().zip(&add.d).map(|(f, a)| f[k] + a).collect() };
+        let second = if last { (field(2, &u), field(3, &v)) } else { Default::default() };
+        (u, v) = (field(0, &u), field(1, &v));
+        if !last {
+            old = Some(l);
+            pass += 1;
+            continue;
+        }
+        repetition += 1;
+        if let Some(limit) = set.repeat_last_pass.filter(|_| passes > 1 && repetition < MAX_REPETITIONS && !no_vectors) {
+            // did the last repetition change the vectors less than the one before?
+            let mut change = 0.0;
+            if repetition > 1 {
+                let all: Vec<f64> = (0..n).map(|i| ((previous.0.d[i] - u.d[i]).abs() + (previous.1.d[i] - v.d[i]).abs()) as f64).filter(|d| !d.is_nan()).collect();
+                change = all.iter().sum::<f64>() / all.len() as f64;
+            } else {
+                old_change = 1.0;
+            }
+            let difference = (old_change - change).abs();
+            old_change = change;
+            if difference > limit {
+                old = Some(l);
+                continue;
+            }
+        }
+        let (mut x, mut y, mut kind, mut corr) = (Grid::new(l.ny, l.nx), Grid::new(l.ny, l.nx), Grid::new(l.ny, l.nx), Grid::new(l.ny, l.nx));
+        for i in 0..n {
+            y.d[i] = (l.y0 + 1 + ia / 2 + i % l.ny * l.step) as f32 - pad as f32;
+            x.d[i] = (l.x0 + 1 + ia / 2 + i / l.ny * l.step) as f32 - pad as f32;
+            kind.d[i] = if out[i] { 0.0 } else { 1.0 };
+            corr.d[i] = found[i][4];
+        }
+        return Ok(Output { layers: [x, y, u, v, kind, corr, second.0, second.1], discarded });
     }
-    result.unwrap()
 }

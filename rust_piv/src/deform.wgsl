@@ -1,12 +1,12 @@
 // Image 2 enlarged to twice the size (piv.enlarge_image), and read at the displaced positions
 struct Deform {
     step: u32, ny: u32, nx: u32, y0: u32, x0: u32, ih: u32, iw: u32, spline: u32,
-    h: u32, w: u32, r0: u32, r1: u32, kernel: array<vec4<f32>, 2>,
+    h: u32, w: u32, start: u32, unused: u32, kernel: array<vec4<f32>, 2>,
 }
 @group(0) @binding(0) var<uniform> p: Deform;
 @group(0) @binding(1) var<storage, read> source: array<f32>; // image 2, or the enlarged image
 @group(0) @binding(2) var<storage, read> uv: array<vec2<f32>>;
-@group(0) @binding(3) var<storage, read_write> target_image: array<f32>;
+@group(0) @binding(3) var<storage, read_write> target_image: array<f32>; // displace: from p.start on
 
 const M: i32 = 10; // margin of the enlarged image
 
@@ -53,7 +53,7 @@ fn cubic(t: f32) -> vec4<f32> {
 }
 
 @compute @workgroup_size(8, 8)
-fn deform(@builtin(global_invocation_id) id: vec3<u32>) {
+fn displace(@builtin(global_invocation_id) id: vec3<u32>) {
     if (id.x >= p.h || id.y >= p.w) { return; }
     let r = id.x / p.step; let c = id.y / p.step;
     let t = vec2<f32>(id.xy % p.step) / f32(p.step);
@@ -94,5 +94,5 @@ fn deform(@builtin(global_invocation_id) id: vec3<u32>) {
             v = mix(mix(source[k], source[k + 1u], f.y), mix(source[k + p.ih], source[k + p.ih + 1u], f.y), f.x);
         }
     }
-    target_image[id.x + id.y * p.h] = v;
+    target_image[p.start + id.x + id.y * p.h] = v;
 }

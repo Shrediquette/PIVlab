@@ -1,180 +1,316 @@
-//! MATLAB interface. Help: piv_rust.m
-//! result = piv_rust_mex(image1, image2, windows, step, spline, gpu, threads, prepare)
-//!   image1, image2   h x w x number of pairs
-//!   result           single, ny x nx x 7 (x, y, u, v, correlation, u2, v2) x number of pairs
-use crate::{gpu::Gpu, grid::Grid, piv, prepare};
+//! MATLAB interface of the Rust algorithms, called by piv.piv_FFTmulti_rust and piv.piv_FFTlsm_rust
+//! [ok, card, name, memory] = rust_mex()
+//!   ok               1: this processor can run the calculation
+//!   card             0: no graphics card, 1: graphics card, 2: only a graphics chip without own memory (slower than the processor)
+//!   name, memory     of the graphics card that is used [bytes]
+//! bytes = rust_mex('free memory')
+//!   memory of the graphics card that no program is using now
+//! rust_mex('release')
+//!   gives the memory of the graphics card back. The next calculation takes it again
+//! [result, discarded] = rust_mex(algorithm, image1, image2, masked, windows, step, options, threads, use_gpu)
+//!   algorithm        'fft': piv.rs, 'lsm': lsm.rs
+//!   image1, image2   h x w, uint8, uint16, single or double
+//!   masked           h x w logical, or []
+//!   options          double. fft: [spline, spline_last, linear_correlation, repeat, repeat_last_pass, delta_diff_min,
+//!                    mask_auto, limited, gauss_2d], lsm: [mask_auto, matching_passes]
+//!   use_gpu          1: graphics card. If it fails, the error has the identifier PIVlab:graphicsCard
+//!   result           single, ny x nx x layers, see Output in piv.rs and lsm.rs
+//!   discarded        vectors that were discarded after the first pass [%]
+use crate::gpu::Card;
+use crate::grid::Grid;
+use crate::matlab::*;
+use crate::{lsm, piv};
+use rayon::prelude::*;
 use std::collections::HashMap;
 use std::ffi::{c_int, c_void};
-use std::sync::atomic::{AtomicUsize, Ordering::Relaxed};
 use std::sync::{Arc, Mutex};
 
-use crate::matlab::*;
+const LOGICAL: c_int = 3;
+const CHAR: c_int = 4;
 
-// kept between the calls: starting threads and the graphics card takes time
-static CARDS: Mutex<Vec<Gpu>> = Mutex::new(Vec::new());
+// kept between the calls, because starting them takes time: the graphics card with its memory, and the threads
+static CARD: Mutex<Option<Card>> = Mutex::new(None);
+// start of the error messages of the graphics card
+const CARD_ERROR: &str = "Graphics card: ";
+
 static POOLS: Mutex<Option<HashMap<usize, Arc<rayon::ThreadPool>>>> = Mutex::new(None);
 
-enum Pixels<'a> {
-    Byte(&'a [u8]),
-    Word(&'a [u16]),
-    Single(&'a [f32]),
-    Double(&'a [f64]),
-}
-
-struct Stack<'a> {
-    h: usize,
-    w: usize,
-    n: usize,
-    d: Pixels<'a>,
-}
-
-impl Stack<'_> {
-    unsafe fn new(a: *const c_void) -> Result<Self, String> {
-        if mxIsComplex(a) || mxIsSparse(a) {
-            return Err("The images must be normal, real arrays.".into());
+/// This file is compiled for processors with AVX2 (x86-64-v3). An older one would end MATLAB with "illegal instruction".
+/// is_x86_feature_detected! cannot be used: with this setting, its answer is always "yes".
+#[cfg(target_arch = "x86_64")]
+fn processor_ok() -> bool {
+    use std::arch::x86_64::{__cpuid, __cpuid_count};
+    #[allow(unused_unsafe)]
+    unsafe {
+        let has = |register: u32, bits: &[u32]| bits.iter().all(|b| register >> b & 1 == 1);
+        if __cpuid(0).eax < 7 || __cpuid(0x8000_0000).eax < 0x8000_0001 {
+            return false;
         }
-        let dims = std::slice::from_raw_parts(mxGetDimensions_730(a), mxGetNumberOfDimensions_730(a));
-        let (h, w, n) = (dims[0], dims[1], dims[2..].iter().product::<usize>());
-        let len = h * w * n;
-        if len == 0 {
-            return Err("The images are empty.".into());
+        // SSE3, SSSE3, FMA, CX16, SSE4.1, SSE4.2, MOVBE, POPCNT, OSXSAVE, AVX, F16C
+        if !has(__cpuid(1).ecx, &[0, 9, 12, 13, 19, 20, 22, 23, 27, 28, 29]) {
+            return false;
         }
-        let p = mxGetData(a);
-        let d = match mxGetClassID(a) {
-            UINT8 => Pixels::Byte(std::slice::from_raw_parts(p.cast(), len)),
-            UINT16 => Pixels::Word(std::slice::from_raw_parts(p.cast(), len)),
-            SINGLE => Pixels::Single(std::slice::from_raw_parts(p.cast(), len)),
-            DOUBLE => Pixels::Double(std::slice::from_raw_parts(p.cast(), len)),
-            _ => return Err("The images must be uint8, uint16, single or double.".into()),
-        };
-        Ok(Stack { h, w, n, d })
-    }
-
-    fn image(&self, i: usize, prepared: bool) -> Grid {
-        let (h, w) = (self.h, self.w);
-        let part = i * h * w..(i + 1) * h * w;
-        let d = match self.d {
-            Pixels::Byte(d) if prepared => return prepare::prepare_image(prepare::Image { h, w, d: d[part].to_vec() }),
-            Pixels::Byte(d) => d[part].iter().map(|&v| v as f32 / 255.0).collect(),
-            Pixels::Word(d) => d[part].iter().map(|&v| v as f32 / 65535.0).collect(),
-            Pixels::Single(d) => d[part].to_vec(),
-            Pixels::Double(d) => d[part].iter().map(|&v| v as f32).collect(),
-        };
-        Grid { h, w, d }
+        // BMI1, AVX2, BMI2; LZCNT
+        if !has(__cpuid_count(7, 0).ebx, &[3, 5, 8]) || !has(__cpuid(0x8000_0001).ecx, &[5]) {
+            return false;
+        }
+        // does Windows save the large registers?
+        let state: u32;
+        std::arch::asm!("xgetbv", in("ecx") 0, out("eax") state, out("edx") _);
+        state & 6 == 6
     }
 }
+#[cfg(not(target_arch = "x86_64"))]
+fn processor_ok() -> bool {
+    true
+}
 
-unsafe fn run(n_in: c_int, input: *const *const c_void) -> Result<Array, String> {
-    if n_in != 8 {
-        return Err("8 inputs are needed, see piv_rust.m".into());
+unsafe fn size(a: *const c_void) -> (usize, usize) {
+    let dims = std::slice::from_raw_parts(mxGetDimensions_730(a), mxGetNumberOfDimensions_730(a));
+    (dims[0], dims[1..].iter().product())
+}
+
+unsafe fn image(a: *const c_void) -> Result<Grid, String> {
+    if mxIsComplex(a) || mxIsSparse(a) {
+        return Err("The images must be normal, real arrays.".into());
     }
-    let input = std::slice::from_raw_parts(input, 8);
-    let (a, b) = (Stack::new(input[0])?, Stack::new(input[1])?);
-    if (a.h, a.w, a.n) != (b.h, b.w, b.n) {
-        return Err("Image 1 and image 2 must have the same size.".into());
+    let (h, w) = size(a);
+    let n = h * w;
+    if n == 0 {
+        return Err("The images are empty.".into());
     }
-    if mxGetClassID(input[2]) != DOUBLE || mxIsSparse(input[2]) || mxIsComplex(input[2]) {
-        return Err("The window sizes must be double.".into());
+    let p = mxGetData(a);
+    let d = match mxGetClassID(a) {
+        UINT8 => std::slice::from_raw_parts(p as *const u8, n).par_iter().with_min_len(65536).map(|&v| v as f32 / 255.0).collect(),
+        UINT16 => std::slice::from_raw_parts(p as *const u16, n).par_iter().with_min_len(65536).map(|&v| v as f32 / 65535.0).collect(),
+        SINGLE => std::slice::from_raw_parts(p as *const f32, n).to_vec(),
+        DOUBLE => std::slice::from_raw_parts(p as *const f64, n).par_iter().with_min_len(65536).map(|&v| v as f32).collect(),
+        _ => return Err("The images must be uint8, uint16, single or double.".into()),
+    };
+    Ok(Grid { h, w, d })
+}
+
+/// Do something with the graphics card. After an error (e.g. not enough memory), it is started again the next time
+fn with_card<T>(f: impl FnOnce(&mut Card) -> Result<T, String>) -> Result<T, String> {
+    let mut place = CARD.lock().unwrap_or_else(|e| e.into_inner());
+    let mut card = place.take();
+    let result = guarded(|| {
+        if card.is_none() {
+            card = Some(Card::new(None)?);
+        }
+        f(card.as_mut().unwrap())
+    });
+    if result.is_ok() {
+        *place = card;
+    } else {
+        let _ = guarded(|| {
+            drop(card);
+            Ok(())
+        });
     }
-    let count = mxGetNumberOfElements(input[2]);
-    if !(1..=4).contains(&count) {
-        return Err("1 to 4 window sizes are needed.".into());
+    result.map_err(|e| format!("{CARD_ERROR}{e}"))
+}
+
+unsafe fn text(a: *const c_void) -> String {
+    if mxGetClassID(a) != CHAR {
+        return String::new();
     }
-    let sizes = std::slice::from_raw_parts(mxGetData(input[2]) as *const f64, count);
-    let on_card = number(input[5])? != 0.0;
-    let largest = if on_card { 64.0 } else { 128.0 };
-    let windows: Vec<usize> = sizes.iter().map(|&v| if (8.0..=largest).contains(&v) { v as usize } else { 0 }).collect();
-    if windows.iter().zip(sizes).any(|(&w, &v)| w as f64 != v || !w.is_power_of_two()) || windows.iter().any(|&w| w > windows[0]) {
-        return Err(format!("The window sizes must be 8, 16, 32 ... {largest}, the first one is the largest."));
+    String::from_utf16_lossy(std::slice::from_raw_parts(mxGetData(a) as *const u16, mxGetNumberOfElements(a)))
+}
+
+unsafe fn numbers<'a>(a: *const c_void) -> Result<&'a [f64], String> {
+    if mxGetClassID(a) != DOUBLE || mxIsSparse(a) || mxIsComplex(a) {
+        return Err("The window sizes and the options must be double.".into());
     }
-    let step = number(input[3])?;
-    if !(1.0..=windows[0] as f64).contains(&step) || step.fract() != 0.0 {
-        return Err("The step must be a whole number between 1 and the window size.".into());
+    let n = mxGetNumberOfElements(a);
+    Ok(if n == 0 { &[] } else { std::slice::from_raw_parts(mxGetData(a) as *const f64, n) })
+}
+
+enum Algorithm {
+    Fft(piv::Settings),
+    Lsm(lsm::Settings),
+}
+
+unsafe fn run(n_in: c_int, input: *const *const c_void) -> Result<(Array, f32), String> {
+    if n_in != 9 {
+        return Err("9 inputs are needed, see rust_piv/src/mex.rs".into());
     }
-    let step = step as usize;
-    if a.h.min(a.w) < windows[0] + step {
-        return Err("The images are too small for this window size.".into());
-    }
-    let spline = number(input[4])? != 0.0;
+    let input = std::slice::from_raw_parts(input, 9);
+    let name = text(input[0]);
+    let input = &input[1..];
     let threads = number(input[6])?;
     if !(1.0..=256.0).contains(&threads) {
         return Err("The number of threads must be between 1 and 256.".into());
     }
-    let threads = threads as usize;
-    let prepared = number(input[7])? != 0.0;
-    if prepared && !matches!((&a.d, &b.d), (Pixels::Byte(_), Pixels::Byte(_))) {
-        return Err("The pre-processing needs uint8 images.".into());
+    let (h, w) = size(input[0]);
+    if (h, w) != size(input[1]) {
+        return Err("Image 1 and image 2 must have the same size.".into());
     }
-
-    let l = {
-        let mut l = piv::layout(windows[0], step, a.h + windows[0], a.w + windows[0], windows[0] / 2);
-        if count > 1 {
-            let ia = windows[count - 1];
-            l = piv::layout(ia, ia / 2, a.h + windows[0], a.w + windows[0], windows[0] / 2);
-        }
-        l
-    };
-    let set = piv::Settings { windows, step, spline_last: spline };
-    let size = l.ny * l.nx * 7;
-    let dims = [l.ny, l.nx, 7, a.n];
-    let result = mxCreateNumericArray_730(4, dims.as_ptr(), SINGLE, 0);
-    let all = std::slice::from_raw_parts_mut(mxGetData(result) as *mut f32, size * a.n);
-
-    let analyse = |i: usize, card: &mut Option<Gpu>, out: &mut [f32]| {
-        let (p, q) = rayon::join(|| a.image(i, prepared), || b.image(i, prepared));
-        let r = piv::analyse(&p, &q, &set, card.as_mut());
-        for (o, g) in out.chunks_exact_mut(size / 7).zip([&r.x, &r.y, &r.u, &r.v, &r.corr, &r.u2, &r.v2]) {
-            o.copy_from_slice(&g.d);
-        }
-    };
-    let take_card = || -> Result<Option<Gpu>, String> {
-        if !on_card {
-            return Ok(None);
-        }
-        let kept = CARDS.lock().unwrap_or_else(|e| e.into_inner()).pop();
-        kept.or_else(Gpu::new).map(Some).ok_or("No graphics card with Vulkan found.".into())
-    };
-    let give_back = |card: Option<Gpu>| CARDS.lock().unwrap_or_else(|e| e.into_inner()).extend(card);
-    if a.n == 1 {
-        // one pair: all threads calculate parts of it
-        let pool = {
-            let mut pools = POOLS.lock().unwrap_or_else(|e| e.into_inner());
-            let pools = pools.get_or_insert_with(HashMap::new);
-            if !pools.contains_key(&threads) {
-                pools.insert(threads, Arc::new(rayon::ThreadPoolBuilder::new().num_threads(threads).build().map_err(|e| e.to_string())?));
-            }
-            pools[&threads].clone()
-        };
-        let mut card = take_card()?;
-        pool.install(|| analyse(0, &mut card, all));
-        give_back(card);
+    let masked = if mxGetNumberOfElements(input[2]) == 0 {
+        None
+    } else if mxGetClassID(input[2]) != LOGICAL || mxIsSparse(input[2]) || size(input[2]) != (h, w) {
+        return Err("The mask must be logical and as large as the images.".into());
     } else {
-        // several pairs: every thread calculates its own pairs
-        let next = AtomicUsize::new(0);
-        let parts: Vec<Mutex<&mut [f32]>> = all.chunks_exact_mut(size).map(Mutex::new).collect();
-        std::thread::scope(|s| {
-            let running: Vec<_> = (0..threads.min(a.n)).map(|_| s.spawn(|| -> Result<(), String> {
-                let one = rayon::ThreadPoolBuilder::new().num_threads(1).build().map_err(|e| e.to_string())?;
-                let mut card = take_card()?;
-                one.install(|| loop {
-                    let i = next.fetch_add(1, Relaxed);
-                    if i >= parts.len() { break }
-                    analyse(i, &mut card, &mut parts[i].lock().unwrap());
-                });
-                give_back(card);
-                Ok(())
-            })).collect();
-            running.into_iter().map(|r| r.join().map_err(|_| "The calculation failed.".to_string())?).collect::<Result<(), String>>()
-        })?;
+        let bytes = std::slice::from_raw_parts(mxGetData(input[2]) as *const u8, h * w);
+        Some(bytes.iter().map(|&b| b != 0).collect::<Vec<bool>>())
+    };
+    let sizes = numbers(input[3])?;
+    let count = sizes.len();
+    if !(1..=4).contains(&count) {
+        return Err("1 to 4 window sizes are needed.".into());
     }
-    Ok(result)
+    if sizes.iter().any(|&v| !(4.0..=4096.0).contains(&v) || v % 2.0 != 0.0) {
+        return Err("The window sizes must be even numbers, at least 4.".into());
+    }
+    let windows: Vec<usize> = sizes.iter().map(|&v| v as usize).collect();
+    let step = number(input[4])?;
+    if !(1.0..=4096.0).contains(&step) || step.fract() != 0.0 {
+        return Err("The step must be a whole number, at least 1.".into());
+    }
+    let step = step as usize;
+    let largest = *windows.iter().max().unwrap();
+    let small = h.min(w);
+    let mut too_small = small < largest + if count > 1 { step } else { 0 };
+    let options = numbers(input[5])?;
+    let algorithm = match (name.as_str(), options) {
+        ("fft", &[spline, spline_last, linear, repeat, repeat_last_pass, change, mask_auto, limited, gauss_2d]) => {
+            if windows.iter().any(|&w| w > windows[0]) || step > windows[0] {
+                return Err("The first window must be the largest one, and the step must not be larger.".into());
+            }
+            if repeat != 0.0 && linear == 0.0 {
+                return Err("The repeated correlation is only possible together with the linear correlation.".into());
+            }
+            Algorithm::Fft(piv::Settings {
+                windows, step,
+                spline: spline != 0.0,
+                spline_last: spline_last != 0.0,
+                linear_correlation: linear != 0.0,
+                repeat: repeat != 0.0,
+                repeat_last_pass: if repeat_last_pass != 0.0 { Some(change) } else { None },
+                mask_auto: mask_auto != 0.0,
+                limited: limited != 0.0,
+                gauss_2d: gauss_2d != 0.0,
+            })
+        }
+        ("lsm", &[mask_auto, matching_passes]) => {
+            too_small |= small < largest + if count > 1 { largest / 2 } else { 0 } || small < 16 || small / step * step < largest + 1;
+            if !(1.0..=20.0).contains(&matching_passes) {
+                return Err("The number of matching passes must be between 1 and 20.".into());
+            }
+            Algorithm::Lsm(lsm::Settings { windows, step, mask_auto: mask_auto != 0.0, matching_passes: matching_passes as usize })
+        }
+        _ => return Err("Unknown algorithm, or wrong number of options.".into()),
+    };
+    if too_small {
+        return Err("The images are too small for this window size.".into());
+    }
+    let use_gpu = number(input[7])? != 0.0;
+    let pool = {
+        let mut pools = POOLS.lock().unwrap_or_else(|e| e.into_inner());
+        let pools = pools.get_or_insert_with(HashMap::new);
+        let threads = threads as usize;
+        if !pools.contains_key(&threads) {
+            pools.insert(threads, Arc::new(rayon::ThreadPoolBuilder::new().num_threads(threads).build().map_err(|e| e.to_string())?));
+        }
+        pools[&threads].clone()
+    };
+    let (a, b) = (image(input[0])?, image(input[1])?);
+    let calculate = |card: Option<&mut Card>| -> Result<(Vec<Grid>, f32), String> {
+        pool.install(|| match &algorithm {
+            Algorithm::Fft(set) => piv::analyse(&a, &b, masked.as_deref(), set, card).map(|r| (r.layers.into(), r.discarded)),
+            Algorithm::Lsm(set) => lsm::analyse(&a, &b, masked.as_deref(), set, card).map(|r| (r.layers.into(), r.discarded)),
+        })
+    };
+    let (layers, discarded) = if use_gpu { with_card(|card| calculate(Some(card)))? } else { calculate(None)? };
+    let (ny, nx) = (layers[0].h, layers[0].w);
+    let dims = [ny, nx, layers.len()];
+    let result = mxCreateNumericArray_730(3, dims.as_ptr(), SINGLE, 0);
+    let all = std::slice::from_raw_parts_mut(mxGetData(result) as *mut f32, ny * nx * layers.len());
+    for (o, g) in all.chunks_exact_mut(ny * nx).zip(&layers) {
+        o.copy_from_slice(&g.d);
+    }
+    Ok((result, discarded))
 }
 
-/// Called by MATLAB
-#[no_mangle]
-pub unsafe extern "C-unwind" fn mexFunction(_n_out: c_int, output: *mut Array, n_in: c_int, input: *const *const c_void) {
+unsafe fn scalar(value: f32, class: c_int) -> Array {
+    let a = mxCreateNumericArray_730(2, [1usize, 1].as_ptr(), class, 0);
+    *(mxGetData(a) as *mut f32) = value;
+    a
+}
+
+#[inline(never)]
+unsafe fn calculate(n_out: c_int, output: *mut Array, n_in: c_int, input: *const *const c_void) {
     match guarded(|| unsafe { run(n_in, input) }) {
-        Ok(a) => *output = a,
-        Err(text) => stop(text, c"piv_rust:error"),
+        Ok((a, discarded)) => {
+            *output = a;
+            if n_out > 1 {
+                *output.add(1) = scalar(discarded, SINGLE);
+            }
+        }
+        Err(text) => {
+            let id = if text.contains(CARD_ERROR) { c"PIVlab:graphicsCard" } else { c"PIVlab:rust_mex" };
+            stop(text, id)
+        }
     }
+}
+
+/// Called by MATLAB. Nothing here may need a new processor before the check
+#[no_mangle]
+pub unsafe extern "C-unwind" fn mexFunction(n_out: c_int, output: *mut Array, n_in: c_int, input: *const *const c_void) {
+    let ok = processor_ok();
+    if n_in == 0 {
+        *output = answer(ok as u8);
+        if n_out > 1 {
+            card(ok, n_out, output);
+        }
+    } else if ok && n_in == 1 && mxGetClassID(*input) == CHAR {
+        command(*input, output);
+    } else if ok {
+        calculate(n_out, output, n_in, input);
+    } else {
+        mexErrMsgIdAndTxt(c"PIVlab:rust_mex".as_ptr(), c"This processor is too old (AVX2 is needed).".as_ptr());
+    }
+}
+
+#[inline(never)]
+unsafe fn command(name: *const c_void, output: *mut Array) {
+    match text(name).as_str() {
+        "release" => release(),
+        "free memory" => {
+            let free = guarded(|| Ok(Card::find())).unwrap_or(None).map_or(0, |i| i.free);
+            *output = mxCreateNumericArray_730(2, [1usize, 1].as_ptr(), DOUBLE, 0);
+            *(mxGetData(*output) as *mut f64) = free as f64;
+        }
+        _ => stop("Unknown command.".into(), c"PIVlab:rust_mex"),
+    }
+}
+
+fn release() {
+    let card = CARD.lock().unwrap_or_else(|e| e.into_inner()).take();
+    let _ = guarded(|| {
+        drop(card);
+        Ok(())
+    });
+}
+
+/// Outputs 2 to 4 of rust_mex()
+#[inline(never)]
+unsafe fn card(ok: bool, n_out: c_int, output: *mut Array) {
+    let info = if ok { guarded(|| Ok(Card::find())).unwrap_or(None) } else { None };
+    *output.add(1) = answer(info.as_ref().map_or(0, |i| 1 + i.integrated as u8));
+    if n_out > 2 {
+        let name = info.as_ref().map_or(String::new(), |i| i.name.replace('\0', ""));
+        *output.add(2) = mxCreateString(std::ffi::CString::new(name).unwrap().as_ptr());
+    }
+    if n_out > 3 {
+        *output.add(3) = mxCreateNumericArray_730(2, [1usize, 1].as_ptr(), DOUBLE, 0);
+        *(mxGetData(*output.add(3)) as *mut f64) = info.map_or(0.0, |i| i.memory as f64);
+    }
+}
+
+#[inline(never)]
+unsafe fn answer(value: u8) -> Array {
+    let a = mxCreateNumericArray_730(2, [1usize, 1].as_ptr(), UINT8, 0);
+    *(mxGetData(a) as *mut u8) = value;
+    a
 }

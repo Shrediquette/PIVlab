@@ -19,11 +19,11 @@ switch algorithm
         else
             reason = 'needs a supported NVIDIA card';
         end
-    case 'lsm_rust'
+    case {'lsm_rust', 'fft_rust'}
         [ok, name, memory, integrated] = piv.rust_gpu_available;
         needed = 0;
         if ~isempty(image_size)
-            needed = piv.rust_gpu_memory(image_size);
+            needed = piv.rust_gpu_memory(algorithm, image_size);
         end
         if gui.get_preference('always_processor', 0) == 1
             reason = 'switched off in the preferences';

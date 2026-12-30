@@ -1,4 +1,4 @@
-//! MATLAB functions, and what both MEX files need
+//! MATLAB functions, and what the MEX file (mex.rs) needs
 use std::ffi::{c_char, c_int, c_void, CStr, CString};
 
 pub type Array = *mut c_void;

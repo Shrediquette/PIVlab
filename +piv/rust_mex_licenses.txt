@@ -1,4 +1,4 @@
-lsm_mex contains these open-source Rust packages (licence texts below), and the Rust standard library
+rust_mex contains these open-source Rust packages (licence texts below), and the Rust standard library
 (MIT or Apache-2.0 license, Copyright (c) The Rust Project Contributors, https://www.rust-lang.org).
 
 ================================================================================

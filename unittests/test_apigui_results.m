@@ -120,7 +120,7 @@ end
 end
 
 function test_least_squares_matching_rust_gui_equals_api(testCase)
-% Rust version of the least squares matching: last entry of the algorithm list
+% Rust version of the least squares matching: sixth entry of the algorithm list
 J = helper_files('jet', 2);
 helper_start_pivlab();
 helper_gui_load_images(J);
@@ -153,6 +153,55 @@ for use_gpu = 0:1
     for k = 1:2
         testCase.verifyEqual(res.px.u_raw(:,:,k), rl{use_gpu+1}{3,k}, sprintf('u, pair %d, graphics card %d: API vs GUI', k, use_gpu));
         testCase.verifyEqual(res.px.v_raw(:,:,k), rl{use_gpu+1}{4,k}, sprintf('v, pair %d, graphics card %d: API vs GUI', k, use_gpu));
+    end
+end
+end
+
+function test_fft_rust_gui_equals_api(testCase)
+% Rust version of the FFT algorithm: last entry of the algorithm list, same controls as the FFT algorithm
+J = helper_files('jet', 2);
+helper_start_pivlab();
+helper_gui_load_images(J);
+h = gui.gethand;
+gui.quick4_Callback([],[]);
+set(h.algorithm_selection,'Value',1); piv.algorithm_selection_Callback(h.algorithm_selection,[],[]);
+controls = {'uipanel42', 'subpixel_estimator', 'repeat_last_enable', 'pass2_enable', 'pass3_enable'};
+visible = get_all(h, controls, 'Visible');
+enabled = get_all(h, controls, 'Enable');
+set(h.algorithm_selection,'Value',7); piv.algorithm_selection_Callback(h.algorithm_selection,[],[]);
+selected = get(h.algorithm_selection,'Value');
+if piv.rust_available
+    testCase.verifyEqual(selected, 7);
+else % message, then the MATLAB version
+    testCase.verifyEqual(selected, 1);
+end
+testCase.verifyEqual(get_all(h, controls, 'Visible'), visible);
+testCase.verifyEqual(get_all(h, controls, 'Enable'), enabled);
+testCase.addTeardown(@switch_card, 0);
+rl = cell(1, 2);
+for use_gpu = 0:1
+    switch_card(use_gpu)
+    piv.update_gpu_status
+    testCase.verifyEqual(contains(get(h.gpu_status,'String'), ': used'), use_gpu && piv.rust_gpu_available);
+    helper_gui_analyze();
+    rl{use_gpu+1} = gui.retr('resultslist');
+end
+helper_close_pivlab();
+imgs = pivlab.preprocess(pivlab.readImages(J, "pairwise"), Verbose=false);
+for use_gpu = 0:1
+    res = pivlab.analyze(imgs, Algorithm="fft_rust", GPU=use_gpu==1, Verbose=false);
+    for k = 1:2
+        testCase.verifyEqual(res.px.u_raw(:,:,k), rl{use_gpu+1}{3,k}, sprintf('u, pair %d, graphics card %d: API vs GUI', k, use_gpu));
+        testCase.verifyEqual(res.px.v_raw(:,:,k), rl{use_gpu+1}{4,k}, sprintf('v, pair %d, graphics card %d: API vs GUI', k, use_gpu));
+    end
+end
+end
+
+function values = get_all(h, controls, property)
+values = cell(1, numel(controls));
+for k = 1:numel(controls)
+    if isprop(h.(controls{k}), property)
+        values{k} = char(get(h.(controls{k}), property));
     end
 end
 end

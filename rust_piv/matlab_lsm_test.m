@@ -2,7 +2,7 @@
 here = fileparts(mfilename('fullpath'));
 root = fileparts(here);
 addpath(root);
-assert(piv.rust_available, 'piv.lsm_mex does not run here')
+assert(piv.rust_available, 'piv.rust_mex does not run here')
 folder = fullfile(root, 'Example_data');
 images = {};
 for i = 1:3

@@ -1,6 +1,6 @@
 //! Least squares matching: difference between processor and graphics card, and time (simulated particles).
 //! cargo run --release --example lsm_card
-use rust_piv::{gpu_lsm::Card, grid::{read_raw, Grid}, lsm};
+use rust_piv::{gpu::Card, grid::{read_raw, Grid}, lsm};
 use std::time::Instant;
 
 /// Particle images with a known displacement (sine waves)
@@ -35,7 +35,7 @@ fn main() {
     // number of the graphics card, without: the one that PIVlab uses
     let index = std::env::args().nth(1).map(|a| a.parse().unwrap());
     let mut card = Card::new(index).unwrap();
-    println!("{}, integrated: {}, {:.1} GB", card.info.name, card.info.integrated, card.info.memory as f64 / 1e9);
+    println!("{}, integrated: {}, {:.1} GB, {:.1} GB free", card.info.name, card.info.integrated, card.info.memory as f64 / 1e9, card.info.free as f64 / 1e9);
     let mut images: Vec<(String, Grid, Grid)> = Vec::new();
     for k in 1..=2 {
         let read = |c: &str| read_raw(&format!("data/jet{k}{c}.bin")).remove(0);

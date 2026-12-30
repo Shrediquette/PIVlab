@@ -8,6 +8,12 @@ if s.use_gpu == 1
             ok = piv.gpu_available;
         case 'lsm_rust'
             ok = piv.rust_gpu_available;
+        case 'fft_rust'
+            if piv.rust_fft_possible(s)
+                ok = piv.rust_gpu_available;
+            else % calculated by the MATLAB version
+                ok = piv.gpu_available;
+            end
     end
 end
 end

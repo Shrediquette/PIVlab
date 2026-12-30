@@ -5,17 +5,18 @@ function R = analyze_pairs_gpu(src, pairs, cam, bg, masks, s, hbar)
 %   src, cam, bg  see import.read_frame
 %   pairs         numbers of the image pairs
 %   masks         cell, the mask of every pair in pairs (see piv.analyze_pair)
-%   s             settings struct of piv.analyze_pair, with s.algorithm = 'fft', 'lsm' or 'lsm_rust' and s.use_gpu = 1
+%   s             settings struct of piv.analyze_pair, with s.algorithm = 'fft', 'fft_rust', 'lsm' or 'lsm_rust' and s.use_gpu = 1
 %   hbar          gui.pivprogress of the PIVlab window, or [] (command line). With the window, the
 %                 Cancel button stops the analysis: the remaining cells of R are empty.
 %   R             cell with the results of piv.analyze_pair
 %
 %   Needs an open parallel pool. Only this MATLAB uses the graphics card: several workers would share its memory.
-%   Exception: 'lsm_rust' with images that are not too large (see piv.gpu_workers). There, the workers do everything.
+%   Exception: 'lsm_rust' and 'fft_rust' with images that are not too large (see piv.gpu_workers). There, the workers do everything.
 n = numel(pairs);
 R = cell(1, n);
 pool = gcp('nocreate');
-if strcmp(s.algorithm, 'lsm_rust')
+rust = ismember(s.algorithm, {'lsm_rust', 'fft_rust'});
+if rust
     image1 = import.read_frame(src, 2*pairs(1)-1, cam, bg);
     workers = piv.gpu_workers(s, size(image1, [1 2]));
     if workers > 0
@@ -52,7 +53,7 @@ catch ME
     rethrow(ME)
 end
 stop_jobs(jobs)
-if strcmp(s.algorithm, 'lsm_rust')
+if rust
     piv.release_gpu % other algorithms need the memory, too
 end
 end
@@ -60,7 +61,6 @@ end
 function R = all_on_the_workers(src, pairs, cam, bg, masks, s, hbar, workers)
 % several workers read, prepare and calculate, all on the same graphics card
 R = cell(1, numel(pairs));
-piv.release_gpu % the workers need the memory
 window = ~isempty(hbar);
 parfor (i = 1:numel(pairs), workers)
     if window && exist(fullfile(userpath, 'cancel_piv'), 'file')

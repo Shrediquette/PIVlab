@@ -7,10 +7,10 @@ edition = "2021"
 crate-type = ["rlib", "cdylib"]
 
 [features]
-mex_lsm = [] # MATLAB interface of the least squares matching, see build_lsm_mex.m
-mex = [] # MATLAB interface of the FFT speed comparison, see build_mex.m
+mex = [] # MATLAB interface, see build_rust_mex.m
 
 [dependencies]
+ash = { version = "0.38", default-features = false }
 rustfft = "6"
 rayon = "1"
 wgpu = { version = "31.0.1", default-features = false, features = ["std", "vulkan", "wgsl"] }

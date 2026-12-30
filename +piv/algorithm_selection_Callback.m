@@ -5,9 +5,13 @@ batchModeActive=gui.retr('batchModeActive');
 if isempty (batchModeActive)
 	batchModeActive = 0;
 end
-if selection ==6 && ~piv.rust_available
-	selection=5;
-	set(hObject,'Value',5)
+if (selection ==6 || selection ==7) && ~piv.rust_available
+	if selection ==6
+		selection=5;
+	else
+		selection=1;
+	end
+	set(hObject,'Value',selection)
 	if ~batchModeActive
 		gui.custom_msgbox('warn',getappdata(0,'hgui'),'Rust version not available','The Rust version does not run on this computer. It needs Windows and a processor with AVX2 (Intel since 2013, AMD since 2015). The MATLAB version is selected instead, it gives the same results.','modal');
 	end

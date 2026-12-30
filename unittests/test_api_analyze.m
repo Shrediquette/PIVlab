@@ -308,6 +308,28 @@ if piv.rust_gpu_available
 end
 end
 
+function test_analyze_fft_rust(testCase)
+% Rust version of the FFT algorithm: same result, serial, parallel and with the graphics card (if there is one)
+imgs = testCase.TestData.Imgs;
+s = {'Verbose', false, 'Passes', 3, 'PassSizes', [32 16]};
+m = pivlab.analyze(imgs, 'Algorithm', "fft", s{:});
+r = pivlab.analyze(imgs, 'Algorithm', "fft_rust", s{:});
+testCase.verifyEqual(r.settings.analysis.Algorithm, "fft_rust");
+testCase.verifyEqual(r.px.x, m.px.x);
+d = abs(double(r.px.u_raw(:)) - double(m.px.u_raw(:)));
+testCase.verifyLessThan(median(d, 'omitnan'), 1e-4);
+testCase.verifyLessThan(mean(d > 0.01), 0.01);
+p = pivlab.analyze(imgs, 'Algorithm', "fft_rust", 'Parallel', true, s{:});
+d = abs(double(r.px.u_raw(:)) - double(p.px.u_raw(:)));
+testCase.verifyLessThan(mean(d > 1e-3), 0.01);
+g = pivlab.analyze(imgs, 'Algorithm', "fft_rust", 'GPU', true, s{:});
+d = abs(double(r.px.u_raw(:)) - double(g.px.u_raw(:)));
+testCase.verifyLessThan(median(d, 'omitnan'), 1e-4);
+testCase.verifyLessThan(mean(d > 0.01), 0.01);
+p = pivlab.analyze(imgs, 'Algorithm', "fft_rust", 'GPU', true, 'Parallel', true, s{:});
+testCase.verifyEqual(p.px.u_raw, g.px.u_raw);
+end
+
 function test_analyze_dcc(testCase)
 imgs = testCase.TestData.Imgs;
 r = pivlab.analyze(imgs, Algorithm="dcc", Pairs=1, Verbose=false);

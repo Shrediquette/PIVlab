@@ -1,8 +1,8 @@
 //! piv.piv_FFTlsm: FFT passes, then adaptive least squares matching. Same steps and names as in the MATLAB file,
 //! where the method is explained. Positions are pixels, 0 = centre of the first pixel (MATLAB: 1).
-use crate::gpu_lsm::{Card, Windows};
+use crate::gpu::{memory_needed, Card};
 use crate::grid::Grid;
-use crate::piv::{cubic, disk, enlarge, range, Planes, MARGIN};
+use crate::piv::{centre_weight, cubic, disk, enlarge, range, Layout, Planes, MARGIN};
 use crate::vectors;
 use rayon::prelude::*;
 use rustfft::FftPlanner;
@@ -63,7 +63,7 @@ pub fn analyse(image1: &Grid, image2: &Grid, masked: Option<&[bool]>, set: &Sett
     // for the last FFT pass and the matching
     let mut big = Grid::default();
     if let Some(card) = card.as_deref_mut() {
-        card.load(image1, image2)?;
+        card.load(image1, image2, true, memory_needed(h, w))?;
     }
     if card.as_ref().is_none_or(|c| set.windows.len() > 1 && !c.supports(*set.windows.last().unwrap())) {
         big = enlarge(image2);
@@ -106,11 +106,11 @@ pub fn analyse(image1: &Grid, image2: &Grid, masked: Option<&[bool]>, set: &Sett
             (&deformed, 0, 0)
         };
         (ay, ax) = (new_y, new_x);
-        let planes = Planes { ia, scaled: true, forward: planner.plan_fft_forward(ia), inverse: planner.plan_fft_inverse(ia) };
+        let planes = Planes::new(&mut planner, ia, false);
         let search = Search { ia, weight: correlation_weight(ia, p == 0, set.mask_auto), first: p == 0, last };
         let mut found = vec![[f32::NAN; 4]; ny * nx];
         if let Some(card) = on_card.as_deref_mut() {
-            found = card.fft_pass(&Windows { ia, step, ny, nx, y0, x0 }, field.as_ref(), search.weight.as_deref(), last);
+            found = card.fft_pass(&Layout { ia, step, ny, nx, y0, x0 }, field.as_ref(), search.weight.as_deref(), last);
         } else {
         found.par_chunks_mut(2).enumerate().with_min_len(16).for_each_init(
             || planes.workspace(),
@@ -121,7 +121,7 @@ pub fn analyse(image1: &Grid, image2: &Grid, masked: Option<&[bool]>, set: &Sett
                     *o = (y0 + iy * step + (x0 + ix * step) * h, by + iy * step + (bx + ix * step) * second.h);
                 }
                 planes.two_windows(image1, second, &at[..result.len()], ws, None,
-                    |k, plane, buffer| result[k] = search.peaks(plane, buffer));
+                    |k, plane, buffer, _| result[k] = search.peaks(plane, buffer));
             },
         );
         }
@@ -225,17 +225,7 @@ fn correlation_weight(ia: usize, first: bool, mask_auto: bool) -> Option<Vec<f32
     if !first {
         return if ia / 3 < 3 { None } else { Some(disk(ia, if mask_auto { 4 } else { ia / 3 })) };
     }
-    if !mask_auto {
-        return None;
-    }
-    let mut weight = vec![1.0; ia * ia];
-    for y in 0..3usize {
-        for x in 0..3usize {
-            let d = (y as f64 - 1.0).powi(2) + (x as f64 - 1.0).powi(2);
-            weight[ia / 2 - 1 + y + (ia / 2 - 1 + x) * ia] = (1.0 - (-d / (2.0 * 1.5 * 1.5)).exp()) as f32;
-        }
-    }
-    Some(weight)
+    if mask_auto { Some(centre_weight(ia)) } else { None }
 }
 
 struct Search {
