@@ -278,6 +278,36 @@ out = helper_warning_message('pivlab:analyze:noEffect', 'pivlab.analyze', imgs, 
 testCase.verifySubstring(out, 'GPU has no effect');
 end
 
+function test_analyze_lsm_rust(testCase)
+% Rust version of the least squares matching: same result, serial, parallel and with the graphics card (if there is one)
+imgs = testCase.TestData.Imgs;
+m = pivlab.analyze(imgs, Algorithm="lsm", Verbose=false);
+r = pivlab.analyze(imgs, Algorithm="lsm_rust", Verbose=false);
+testCase.verifyEqual(r.settings.analysis.Algorithm, "lsm_rust");
+testCase.verifyEqual(r.px.x, m.px.x);
+d = abs(double(r.px.u_raw(:)) - double(m.px.u_raw(:)));
+testCase.verifyLessThan(median(d, 'omitnan'), 1e-4);
+testCase.verifyLessThan(mean(d > 0.01), 0.01);
+p = pivlab.analyze(imgs, Algorithm="lsm_rust", Parallel=true, Verbose=false);
+d = abs(double(r.px.u_raw(:)) - double(p.px.u_raw(:)));
+testCase.verifyLessThan(mean(d > 1e-3), 0.01);
+g = pivlab.analyze(imgs, Algorithm="lsm_rust", GPU=true, Verbose=false);
+testCase.verifyEqual(g.px.x, r.px.x);
+d = abs(double(r.px.u_raw(:)) - double(g.px.u_raw(:)));
+testCase.verifyLessThan(median(d, 'omitnan'), 1e-4);
+testCase.verifyLessThan(mean(d > 0.01), 0.01);
+p = pivlab.analyze(imgs, Algorithm="lsm_rust", GPU=true, Parallel=true, Verbose=false);
+testCase.verifyEqual(p.px.u_raw, g.px.u_raw);
+% small images: several workers use the graphics card, large ones: only one MATLAB
+if piv.rust_gpu_available
+    pool = gcp('nocreate');
+    small = piv.gpu_workers(struct('algorithm', 'lsm_rust'), [1000 1000]);
+    testCase.verifyLessThanOrEqual(small, pool.NumWorkers);
+    testCase.verifyEqual(piv.gpu_workers(struct('algorithm', 'lsm_rust'), [60000 60000]), 0);
+    testCase.verifyEqual(piv.gpu_workers(struct('algorithm', 'lsm'), [1000 1000]), 0);
+end
+end
+
 function test_analyze_dcc(testCase)
 imgs = testCase.TestData.Imgs;
 r = pivlab.analyze(imgs, Algorithm="dcc", Pairs=1, Verbose=false);

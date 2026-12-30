@@ -58,7 +58,6 @@ end
 s.analysis.RepeatLastPass          = get_flag(A,'repeat_last_enable',s.analysis.RepeatLastPass);
 s.analysis.RepeatLastPassThreshold = get_num(A,'repeat_last_threshold',s.analysis.RepeatLastPassThreshold);
 s.analysis.Uncertainty             = get_flag(A,'uncertainty_enable',s.analysis.Uncertainty);
-s.analysis.GPU                     = get_flag(A,'use_gpu',s.analysis.GPU);
 % optical flow (popup menus: pyramid levels '5' '4' '3' '2' '1', median filter 'Off' '3x3' '5x5' '9x9')
 s.analysis.OFVSmoothness = get_num(A,'ofv_eta',s.analysis.OFVSmoothness);
 if isfield(A,'ofv_pyramid_levels') && ~isempty(A.ofv_pyramid_levels)

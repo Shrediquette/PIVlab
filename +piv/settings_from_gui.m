@@ -41,6 +41,6 @@ s.corr_quality = get(handles.correlation_robustness,'Value');
 s.repeat_last_pass = get(handles.repeat_last_enable,'Value');
 s.delta_diff_min = str2double(get(handles.repeat_last_threshold,'String'));
 s.compute_uncertainty = get(handles.uncertainty_enable,'Value');
-s.use_gpu = get(handles.use_gpu,'Value');
+s.use_gpu = double(piv.gpu_status(s.algorithm, gui.retr('expected_image_size')));
 s.do_correlation_matrices = 0;
 end

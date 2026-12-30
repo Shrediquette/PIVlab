@@ -77,6 +77,7 @@ cases = {
     {'algorithm_selection', 3}
     {'algorithm_selection', 4}
     {'algorithm_selection', 5}
+    {'algorithm_selection', 6}
     {'pass4_enable', 1}
     {'pass2_enable', 0}
     {'pass3_enable', 1, 'repeat_last_enable', 1}

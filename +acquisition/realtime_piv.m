@@ -42,7 +42,7 @@ end
 end
 
 function rt = new_state(bits, with_synchronizer)
-rt = struct('bits', bits, 'use_gpu', double(piv.gpu_available), 'restarts', 0, 'laser_was_off', false, 'binning', [], ...
+rt = struct('bits', bits, 'use_gpu', double(piv.gpu_available && gui.get_preference('always_processor', 0) == 0), 'restarts', 0, 'laser_was_off', false, 'binning', [], ...
     'job', [], 'background', true, 'result_times', [], 'overlay', [], 'history', [], 'average', [], 'text_time', -Inf, 'failures', 0, 'failure_shown', false, 'failed', '');
 rt.min_correlation = 0;
 if ~with_synchronizer

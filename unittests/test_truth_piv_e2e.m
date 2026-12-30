@@ -30,6 +30,8 @@ testCase.TestData.Res.fft = pivlab.analyze(imgs, Algorithm="fft", InterrogationA
     Passes=2, PassSizes=24, Verbose=false);
 testCase.TestData.Res.lsm = pivlab.analyze(imgs, Algorithm="lsm", InterrogationArea=48, Step=16, ...
     Passes=2, PassSizes=24, Verbose=false);
+testCase.TestData.Res.lsm_rust = pivlab.analyze(imgs, Algorithm="lsm_rust", InterrogationArea=48, Step=16, ...
+    Passes=2, PassSizes=24, Verbose=false);
 testCase.TestData.Res.ensemble = pivlab.analyze(imgs, Algorithm="ensemble", InterrogationArea=48, Step=16, ...
     Passes=2, PassSizes=24, Verbose=false);
 testCase.TestData.Res.dcc = pivlab.analyze(imgs, Algorithm="dcc", InterrogationArea=32, Step=16, Verbose=false);
@@ -54,6 +56,10 @@ end
 
 function test_least_squares_matching(testCase)
 check_algorithm(testCase, "lsm", 4);
+end
+
+function test_least_squares_matching_rust(testCase)
+check_algorithm(testCase, "lsm_rust", 4);
 end
 
 function test_ensemble(testCase)

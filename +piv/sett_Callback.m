@@ -5,6 +5,7 @@ drawnow;drawnow;
 piv.dispinterrog
 piv.overlappercent
 handles=gui.gethand;
+piv.update_gpu_status(handles)
 if gui.retr('parallel')==0
 	set (handles.text_parallelpatches,'visible','off')
 	set (handles.ofv_parallelpatches,'visible','off')
