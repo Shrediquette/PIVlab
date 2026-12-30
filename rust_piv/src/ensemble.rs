@@ -154,18 +154,20 @@ impl Ensemble {
         Ok(())
     }
 
-    /// u, v (NaN without a peak) and the mean correlation coefficient of all windows. weight: for the correlation matrix
+    /// u, v (NaN without a peak) and the mean correlation coefficient of all windows. weight: for the correlation matrix. In the
+    /// first pass against the autocorrelation, later they limit the search area: outside of it, the matrix gets its mean value
     pub fn result(&self, weight: Option<&[f32]>, gauss_2d: bool, card: Option<&mut Card>) -> Result<Vec<[f32; 3]>, String> {
         let l = &self.set.layout;
         let (n, count) = (l.ia * l.ia, l.ny * l.nx);
+        let limited = self.set.field.is_some();
         if !self.on_card {
-            return Ok(peaks(l.ia, &self.total, &self.sums, weight, gauss_2d));
+            return Ok(peaks(l.ia, &self.total, &self.sums, weight, limited, gauss_2d));
         }
         let card = card.ok_or("the graphics card is missing")?;
         let part = ((64 << 20) / (4 * n)).max(1);
         let mut all = Vec::with_capacity(count);
         for first in (0..count).step_by(part) {
-            all.extend(card.ensemble_read(first, part.min(count - first), n, |total, sums| peaks(l.ia, total, sums, weight, gauss_2d))?);
+            all.extend(card.ensemble_read(first, part.min(count - first), n, |total, sums| peaks(l.ia, total, sums, weight, limited, gauss_2d))?);
         }
         Ok(all)
     }
@@ -180,13 +182,14 @@ impl Ensemble {
     }
 }
 
-fn peaks(ia: usize, total: &[f32], sums: &[Sums], weight: Option<&[f32]>, gauss_2d: bool) -> Vec<[f32; 3]> {
+fn peaks(ia: usize, total: &[f32], sums: &[Sums], weight: Option<&[f32]>, limited: bool, gauss_2d: bool) -> Vec<[f32; 3]> {
     let n = ia * ia;
     total.par_chunks(n).zip(sums).with_min_len(64).map_init(|| vec![0.0f32; n], |weighted, (matrix, sums)| {
         let mut matrix = &matrix[..n];
         if let Some(w) = weight {
+            let add = if limited { -matrix.iter().map(|&v| v as f64).sum::<f64>() as f32 / n as f32 } else { sums[0] };
             for ((o, &m), &w) in weighted.iter_mut().zip(matrix).zip(w) {
-                *o = (m + sums[0]) * w;
+                *o = (m + add) * w;
             }
             matrix = weighted;
         }

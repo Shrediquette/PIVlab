@@ -229,6 +229,34 @@ end
 end
 
 % -------------------------------------------------------------------------
+% One image pair: same result as the regular multipass
+% -------------------------------------------------------------------------
+
+function test_one_pair_equals_multipass(testCase)
+[X, Y] = meshgrid(1:4:388, 1:4:388);
+[A, B] = simulate.gui_images(X, Y, 3 + 2*sin(Y/60), 1.5*cos(X/50), ImageSize=[384 384], Particles=6000, Diameter=2.5, Noise=0.001, Seed=1);
+files = {fullfile(testCase.TestData.folder, 'one_A.tif'); fullfile(testCase.TestData.folder, 'one_B.tif')};
+imwrite(A, files{1});
+imwrite(B, files{2});
+o = {'interrogationarea', 64, 'step', 32, 'passes', 3};
+settings = {{}, {'mask_auto', 1}, {'imdeform', '*spline', 'do_pad', 1}};
+for k = 1:numel(settings)
+    s = settings{k};
+    s(strcmp(s, 'do_pad')) = {'do_linear_correlation'};
+    [~,~,u,v] = piv.piv_FFTmulti('image1', A, 'image2', B, o{:}, s{:}, 'show_warnings', 0);
+    for use_rust = 0:double(piv_rust.available)
+        [~,~,u2,v2] = piv.piv_FFTensemble('filepath', files, 'clahe', 0, 'use_gui', false, 'verbose', false, ...
+            o{:}, settings{k}{:}, 'use_rust', use_rust);
+        difference = hypot(double(u) - u2, double(v) - v2);
+        name = sprintf('settings %d, Rust %d', k, use_rust);
+        testCase.verifyEqual(isnan(u2), isnan(u), name);
+        testCase.verifyLessThan(median(difference(:), 'omitnan'), 1e-4, name);
+        testCase.verifyLessThan(mean(difference(:) > 0.05), 0.002, name);
+    end
+end
+end
+
+% -------------------------------------------------------------------------
 % Errors of the version before 2026-12-30
 % -------------------------------------------------------------------------
 

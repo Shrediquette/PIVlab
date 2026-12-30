@@ -14,6 +14,8 @@ function [xtable, ytable, utable, vtable, typevector, correlation_map] = piv_FFT
 %     half of the free memory, the remaining images are prepared again in every pass (same result, but slower).
 %   - The spectra (FFT) of all pairs are added up, and only the sum is transformed back to a correlation matrix. This
 %     gives the same result as adding up the correlation matrices.
+%   - Between the passes, the vectors are validated and smoothed as in piv.piv_FFTmulti, and later passes search the peak
+%     only near the displacement of the previous pass. An ensemble of one pair gives the result of piv.piv_FFTmulti.
 %   - Repeated correlation (repeat = 1) multiplies 5 correlation matrices per pair. Here every pair must be
 %     transformed back, and the matrices are added up.
 %   - use_rust = 1: image deformation and correlation in Rust (rust_piv/src/ensemble.rs), practically the same result but
@@ -386,10 +388,8 @@ if pass_nr > 1
 end
 
 p.centre = floor(p.ia/2) + 1; % displacement 0
-p.weight = [];
-if opts.mask_auto == 1
-    p.weight = autocorrelation_weight(p.ia, p.centre, pass_nr);
-end
+p.weight = search_weight(p.ia, p.centre, pass_nr, opts.mask_auto == 1);
+p.limited = pass_nr > 1; % the weights limit the search area
 if p.use_rust
     return % all other settings: rust_piv/src/ensemble.rs
 end
@@ -470,25 +470,32 @@ if last_pass
     u = misc.smoothn(u); % weaker smoothing for the last pass
     v = misc.smoothn(v);
 else
-    u = misc.smoothn(u, 0.6);
-    v = misc.smoothn(v, 0.6);
+    u = misc.smoothn(u, 4); % same as piv_FFTmulti
+    v = misc.smoothn(v, 4);
 end
 warning(warning_state);
 end
 
 
-function weight = autocorrelation_weight(ia, centre, pass_nr)
-% Weights for the correlation matrix (one column) that suppress the auto-correlation
+function weight = search_weight(ia, centre, pass_nr, mask_auto)
+% Weights for the correlation matrix (one column), the same as in piv_FFTmulti. [] = no weights
 weight = [];
-if pass_nr == 1 % suppress displacement 0
+if pass_nr == 1
+    if ~mask_auto
+        return
+    end
     h = fspecial('gaussian', 3, 1.5);
-    weight = ones(ia);
+    weight = ones(ia); % suppress displacement 0 (auto-correlation)
     weight(centre + (-1:1), centre + (-1:1)) = 1 - h / h(2,2);
-elseif ia > 8 % only small changes of the displacement of the previous pass
-    h = fspecial('disk', 4);
+elseif ia > 8 % only small changes of the displacement of the previous pass, it is more reliable (larger windows)
+    r = floor(ia / 3);
+    if mask_auto
+        r = 4;
+    end
+    h = fspecial('disk', r);
     weight = zeros(ia);
-    weight(centre + (-4:4), centre + (-4:4)) = h / max(h(:));
-else
+    weight(centre + (-r:r), centre + (-r:r)) = h / max(h(:));
+elseif mask_auto
     disp('All interrogation areas must be larger than 8 pixels for disabling auto correlation successfully.')
 end
 weight = weight(:);
@@ -644,6 +651,9 @@ for first = 1:p.batch:p.windows
         matrix = to_matrix(total(:,nr), p);
     end
     if ~isempty(p.weight)
+        if p.limited % outside of the search area: mean value of the matrix
+            matrix = matrix - mean(matrix, 1);
+        end
         matrix = matrix .* p.weight;
     end
     lowest = double(gather(min(matrix, [], 1)));
