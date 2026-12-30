@@ -1,6 +1,12 @@
 function image_data = imread_wrapper(filename,layernr,rows)
 [~,~,ext] = fileparts(filename);
 if strcmpi(ext,'.tif') || strcmpi(ext,'.tiff') %for a tiff file, imread accepts a layer index as additional argument, for other files not, WTF!!!
+    if layernr == 1
+        image_data = piv_rust.image_step('tiff', char(filename), double(rows));
+        if ~isempty(image_data)
+            return
+        end
+    end
     if isempty(rows)
         image_data=imread(filename,layernr);
     else

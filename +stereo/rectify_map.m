@@ -10,6 +10,10 @@ if size(img, 3) > 1
     img = rgb2gray(img);
 end
 if isinteger(img)
+    out = piv_rust.image_step('rectify', img, map.x, map.y);
+    if ~isempty(out)
+        return
+    end
     out = im2uint16(interp2(im2single(img), map.x, map.y, 'cubic', 0));
 else
     out = cast(interp2(single(img), map.x, map.y, 'cubic', 0), 'like', img);

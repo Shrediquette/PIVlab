@@ -127,3 +127,24 @@ Learned:
 - Windows whose grey values change only in x or only in y have no peak, only a ridge. MATLAB gives NaN there because of exact zeros. In Rust this must be tested (`is_stripe`), rounding errors looked like a peak.
 - Two windows share one FFT: all windows are scaled first, otherwise a bright one disturbs a dark one.
 - `smoothn` continues with the last smoothing parameter that `fminbnd` tested, not with the best one. The Rust version does the same.
+
+## Reading and pre-processing
+`piv_rust.image_step` does single steps and gives `[]` if a step is not possible (no Rust on this computer, other image or file type). Then the calling
+function uses MATLAB as before.
+
+- `src/prepare.rs`: `stretchlim`, `imadjust` + `adapthisteq` for uint8 and uint16, same grey values as MATLAB. Called by `piv.prepare_image` and `preproc.PIVlab_preproc`.
+  Always MATLAB: high-pass, Wiener filter, everything with intensity capping, images with decimal numbers
+- `src/rectify.rs`: `stereo.rectify_map`, at most 1 of 65535 grey levels different
+- `src/tiff.rs`: first image of uncompressed grey TIFF files with 8 or 16 bit. Called by `import.imread_wrapper`. All others: `imread`
+- Unit test: `unittests/test_core_piv_rust_images.m`
+
+`pivlab.analyze`, FFT 64/32/16, everything included, in s (before / now, 2026-12-30):
+
+| | 8 workers | 20 workers |
+|---|---|---|
+| 200 pairs of 2.4 MP, graphics card | 5.4 / 3.4 | 4.4 / 3.2 |
+| 200 pairs of 2.4 MP, processor | 11.2 / 8.9 | 6.6 / 5.5 |
+| 40 pairs of 26 MP, graphics card | 23.4 / 10.3 | 23.5 / 10.4 |
+| 40 pairs of 26 MP, processor | 28.8 / 20.5 | 19.2 / 15.1 |
+
+Disparity, 8 pairs of 28 MP, one pass, graphics card: 30.7 / 9.5 s without parallel processing, 18.1 / 10.4 s with 8 workers.

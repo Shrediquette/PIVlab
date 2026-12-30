@@ -44,8 +44,18 @@ end
 %roi (x,y,width,height)
 in_roi=in(y:y+height,x:x+width);
 
-%histogramm anpassen, bei 8bit und 16 bit
-in_roi = imadjust(in_roi, [minintens;maxintens],[]); %wenn defaults= 0 und 1, dann kein Effekt
+%contrast and CLAHE in one step, if the Rust version is possible
+fast = [];
+if clahe == 1 && intenscap ~= 1
+    fast = piv_rust.image_step('clahe', in_roi, double([minintens maxintens]), double(clahesize));
+end
+if ~isempty(fast)
+    in_roi = fast;
+    clahe = 0;
+else
+    %histogramm anpassen, bei 8bit und 16 bit
+    in_roi = imadjust(in_roi, [minintens;maxintens],[]); %wenn defaults= 0 und 1, dann kein Effekt
+end
 
 if intenscap == 1
     %Intensity Capping: a simple method to improve cross-correlation PIV results

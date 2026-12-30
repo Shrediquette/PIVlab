@@ -14,6 +14,7 @@ extern "C-unwind" {
     pub fn mxGetNumberOfDimensions_730(a: *const c_void) -> usize;
     pub fn mxGetDimensions_730(a: *const c_void) -> *const usize;
     pub fn mxCreateString(text: *const c_char) -> Array;
+    pub fn mxCreateUninitNumericArray(n: usize, dims: *const usize, class: c_int, complex: c_int) -> Array;
     pub fn mxCreateNumericArray_730(n: usize, dims: *const usize, class: c_int, complex: c_int) -> Array;
 }
 #[link(name = "libmex")]

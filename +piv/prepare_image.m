@@ -5,8 +5,10 @@ function img = prepare_image(img, s)
 %   determined from the image itself (stretchlim), otherwise s.minintens / s.maxintens are used.
 if s.autolimit == 1
     if size(img,3)>1
-        stretcher = stretchlim(rgb2gray(img));
-    else
+        img = rgb2gray(img);
+    end
+    stretcher = piv_rust.image_step('limits', img);
+    if isempty(stretcher)
         stretcher = stretchlim(img);
     end
 else

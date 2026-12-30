@@ -16,10 +16,15 @@
 //!   use_gpu          1: graphics card. If it fails, the error has the identifier PIVlab:graphicsCard
 //!   result           single, ny x nx x layers, see Output in piv.rs and lsm.rs
 //!   discarded        vectors that were discarded after the first pass [%]
+//! Images (pre-processing). The answer is [] if this image or file is not possible here, then PIVlab uses MATLAB:
+//! [lo hi] = rust_mex('limits', image, threads)                     stretchlim, uint8 or uint16
+//! image = rust_mex('clahe', image, [lo hi], tile, threads)         imadjust + adapthisteq, uint8 or uint16
+//! image = rust_mex('rectify', image, x, y, threads)                stereo.rectify_map, x, y: single, result uint16
+//! image = rust_mex('tiff', file name, [first last], threads)       lines first to last, [] = all
 use crate::gpu::Card;
 use crate::grid::Grid;
 use crate::matlab::*;
-use crate::{lsm, piv};
+use crate::{lsm, piv, prepare, rectify, tiff};
 use rayon::prelude::*;
 use std::collections::HashMap;
 use std::ffi::{c_int, c_void};
@@ -131,6 +136,95 @@ enum Algorithm {
     Lsm(lsm::Settings),
 }
 
+/// The threads for the calculation
+unsafe fn threads(n: *const c_void) -> Result<Arc<rayon::ThreadPool>, String> {
+    let n = number(n)?;
+    if !(1.0..=256.0).contains(&n) {
+        return Err("The number of threads must be between 1 and 256.".into());
+    }
+    let mut pools = POOLS.lock().unwrap_or_else(|e| e.into_inner());
+    let pools = pools.get_or_insert_with(HashMap::new);
+    let n = n as usize;
+    if !pools.contains_key(&n) {
+        pools.insert(n, Arc::new(rayon::ThreadPoolBuilder::new().num_threads(n).build().map_err(|e| e.to_string())?));
+    }
+    Ok(pools[&n].clone())
+}
+
+unsafe fn values<'a, T>(a: *const c_void) -> &'a [T] {
+    let n = mxGetNumberOfElements(a);
+    if n == 0 { &[] } else { std::slice::from_raw_parts(mxGetData(a) as *const T, n) }
+}
+
+/// New image without values
+unsafe fn new_image<'a, T: prepare::Pixel>(h: usize, w: usize) -> (Array, &'a mut [T]) {
+    let a = mxCreateUninitNumericArray(2, [h, w].as_ptr(), if T::TOP == 255 { UINT8 } else { UINT16 }, 0);
+    (a, std::slice::from_raw_parts_mut(mxGetData(a) as *mut T, h * w))
+}
+
+unsafe fn clahe<T: prepare::Pixel>(a: *const c_void, limits: [f64; 2], tile: f64, pool: &rayon::ThreadPool) -> Option<Array> {
+    let ((h, w), img) = (size(a), values::<T>(a));
+    let (result, out) = new_image::<T>(h, w);
+    pool.install(|| prepare::contrast_clahe(img, h, w, limits, tile, out)).then_some(result)
+}
+
+unsafe fn rectified<T: prepare::Pixel>(a: *const c_void, x: *const c_void, y: *const c_void, pool: &rayon::ThreadPool) -> Array {
+    let ((h, w), (oh, ow)) = (size(a), size(x));
+    let (result, out) = new_image::<u16>(oh, ow);
+    let (img, x, y) = (values::<T>(a), values(x), values(y));
+    pool.install(|| rectify::rectify(img, h, w, x, y, out));
+    result
+}
+
+unsafe fn lines<T: prepare::Pixel>(from: &[u8], h: usize, w: usize, pool: &rayon::ThreadPool) -> Array {
+    let (result, out) = new_image::<T>(h, w);
+    pool.install(|| tiff::turn(from, out, h, w));
+    result
+}
+
+/// Reading and pre-processing of images. None: not possible here
+unsafe fn images(name: &str, input: &[*const c_void]) -> Result<Option<Array>, String> {
+    let pool = threads(*input.last().unwrap())?;
+    if let ("tiff", [file, part, _]) = (name, input) {
+        let part = numbers(*part)?;
+        let Some(mut t) = tiff::open(&text(*file)) else { return Ok(None) };
+        let (first, last) = match *part {
+            [] => (1, t.h),
+            [first, last] if first >= 1.0 && first <= last && last <= t.h as f64 && first.fract() == 0.0 && last.fract() == 0.0 => (first as usize, last as usize),
+            _ => return Ok(None),
+        };
+        let h = last + 1 - first;
+        let Some(bytes) = t.lines(first - 1, h) else { return Ok(None) };
+        return Ok(Some(if t.bits == 8 { lines::<u8>(&bytes, h, t.w, &pool) } else { lines::<u16>(&bytes, h, t.w, &pool) }));
+    }
+    let a = input[0];
+    let class = mxGetClassID(a);
+    let (h, w) = size(a);
+    if !(class == UINT8 || class == UINT16) || mxIsComplex(a) || mxGetNumberOfDimensions_730(a) != 2 || h < 4 || w < 4 {
+        return Ok(None);
+    }
+    match (name, input) {
+        ("limits", [_, _]) => {
+            let limits = if class == UINT8 { let v = values::<u8>(a); pool.install(|| prepare::limits(v)) } else { let v = values::<u16>(a); pool.install(|| prepare::limits(v)) };
+            let result = mxCreateNumericArray_730(2, [2usize, 1].as_ptr(), DOUBLE, 0);
+            std::slice::from_raw_parts_mut(mxGetData(result) as *mut f64, 2).copy_from_slice(&limits);
+            Ok(Some(result))
+        }
+        ("clahe", [_, limits, tile, _]) => {
+            let &[lo, hi] = numbers(*limits)? else { return Ok(None) };
+            let tile = number(*tile)?;
+            Ok(if class == UINT8 { clahe::<u8>(a, [lo, hi], tile, &pool) } else { clahe::<u16>(a, [lo, hi], tile, &pool) })
+        }
+        ("rectify", &[_, x, y, _]) => {
+            if mxGetClassID(x) != SINGLE || mxGetClassID(y) != SINGLE || size(x) != size(y) || mxGetNumberOfElements(x) == 0 {
+                return Ok(None);
+            }
+            Ok(Some(if class == UINT8 { rectified::<u8>(a, x, y, &pool) } else { rectified::<u16>(a, x, y, &pool) }))
+        }
+        _ => Err("Unknown command, or wrong number of inputs.".into()),
+    }
+}
+
 unsafe fn run(n_in: c_int, input: *const *const c_void) -> Result<(Array, f32), String> {
     if n_in != 9 {
         return Err("9 inputs are needed, see rust_piv/src/mex.rs".into());
@@ -138,10 +232,7 @@ unsafe fn run(n_in: c_int, input: *const *const c_void) -> Result<(Array, f32), 
     let input = std::slice::from_raw_parts(input, 9);
     let name = text(input[0]);
     let input = &input[1..];
-    let threads = number(input[6])?;
-    if !(1.0..=256.0).contains(&threads) {
-        return Err("The number of threads must be between 1 and 256.".into());
-    }
+    let pool = threads(input[6])?;
     let (h, w) = size(input[0]);
     if (h, w) != size(input[1]) {
         return Err("Image 1 and image 2 must have the same size.".into());
@@ -205,15 +296,6 @@ unsafe fn run(n_in: c_int, input: *const *const c_void) -> Result<(Array, f32), 
         return Err("The images are too small for this window size.".into());
     }
     let use_gpu = number(input[7])? != 0.0;
-    let pool = {
-        let mut pools = POOLS.lock().unwrap_or_else(|e| e.into_inner());
-        let pools = pools.get_or_insert_with(HashMap::new);
-        let threads = threads as usize;
-        if !pools.contains_key(&threads) {
-            pools.insert(threads, Arc::new(rayon::ThreadPoolBuilder::new().num_threads(threads).build().map_err(|e| e.to_string())?));
-        }
-        pools[&threads].clone()
-    };
     let (a, b) = (image(input[0])?, image(input[1])?);
     let calculate = |card: Option<&mut Card>| -> Result<(Vec<Grid>, f32), String> {
         pool.install(|| match &algorithm {
@@ -254,6 +336,16 @@ unsafe fn calculate(n_out: c_int, output: *mut Array, n_in: c_int, input: *const
     }
 }
 
+#[inline(never)]
+unsafe fn prepare_image(output: *mut Array, n_in: c_int, input: *const *const c_void) {
+    let input = std::slice::from_raw_parts(input, n_in as usize);
+    match guarded(|| unsafe { images(&text(input[0]), &input[1..]) }) {
+        Ok(Some(a)) => *output = a,
+        Ok(None) => *output = mxCreateNumericArray_730(2, [0usize, 0].as_ptr(), DOUBLE, 0),
+        Err(text) => stop(text, c"PIVlab:rust_mex"),
+    }
+}
+
 /// Called by MATLAB. Nothing here may need a new processor before the check
 #[no_mangle]
 pub unsafe extern "C-unwind" fn mexFunction(n_out: c_int, output: *mut Array, n_in: c_int, input: *const *const c_void) {
@@ -265,6 +357,8 @@ pub unsafe extern "C-unwind" fn mexFunction(n_out: c_int, output: *mut Array, n_
         }
     } else if ok && n_in == 1 && mxGetClassID(*input) == CHAR {
         command(*input, output);
+    } else if ok && (3..=5).contains(&n_in) {
+        prepare_image(output, n_in, input);
     } else if ok {
         calculate(n_out, output, n_in, input);
     } else {
