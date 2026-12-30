@@ -6,7 +6,8 @@ function helper_setup_once(testCase)
 %   - the warning state of MATLAB is kept (PIVlab_GUI switches all warnings off;
 %     helper_close_pivlab switches them back)
 %   - the user's PIVlab preferences are saved and removed, so the tests start like a first start
-%     of PIVlab (helper_teardown_once brings them back)
+%     of PIVlab (helper_teardown_once brings them back). Only the graphics card is switched off: the
+%     same results on every computer
 root = helper_root();
 addpath(root);
 testCase.TestData.Root = root;
@@ -15,4 +16,5 @@ mkdir(testCase.TestData.Dir);
 setappdata(0, 'PIVlabTestMode', true);
 setappdata(0, 'pivlab_test_warning_state', warning);
 testCase.TestData.Preferences = helper_save_preferences();
+gui.set_preference('always_processor', 1);
 end

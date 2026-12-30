@@ -7,6 +7,8 @@ function res = analyze(imgs, opts)
 %   Name=value options (empty = value from Settings, or the PIVlab default)
 %   Algorithm               "fft"      multipass FFT window deformation (default)
 %                           "lsm"      FFT + adaptive least squares matching
+%                           "lsm_rust" the same as "lsm", much faster (Windows; on other
+%                                      computers, "lsm" is used)
 %                           "ensemble" ensemble correlation (one result for all pairs)
 %                           "dcc"      single pass direct cross-correlation
 %                           "ofv"      wavelet-based optical flow
@@ -20,11 +22,12 @@ function res = analyze(imgs, opts)
 %   RepeatLastPass          true/false, repeat the last pass until the result converges
 %   RepeatLastPassThreshold stop criterion for RepeatLastPass (default 0.025)
 %   Uncertainty             true/false, compute the uncertainty map (fft only)
-%   GPU                     true/false, calculate on the graphics card (fft and lsm; without a supported
-%                           graphics card or Parallel Computing Toolbox, the processor is used).
+%   GPU                     true/false, calculate on the graphics card (fft, lsm, lsm_rust). fft and lsm need
+%                           an NVIDIA graphics card and the Parallel Computing Toolbox. Without a suitable
+%                           graphics card, the processor is used.
 %                           Fastest with Parallel=true: the workers prepare the images for the graphics card
 %   OFVSmoothness, OFVPyramidLevels, OFVMedianFilter   optical flow parameters
-%   Parallel                true/false, use a parallel pool (Parallel Computing Toolbox; fft, lsm, dcc)
+%   Parallel                true/false, use a parallel pool (Parallel Computing Toolbox; fft, lsm, lsm_rust, dcc)
 %   Pairs                   indices of the image pairs to analyze (default: all)
 %   Verbose                 true (default) / false: print progress messages
 %   Settings                settings struct from pivlab.defaults or pivlab.loadSettings
@@ -79,7 +82,7 @@ s.preprocess = imgs.preprocess;
 s.preprocess.Mask = [];
 ana.Algorithm = lower(string(ana.Algorithm));
 if ~ismember(ana.Algorithm, piv.algorithm_names)
-    error('pivlab:analyze:algorithm','Algorithm must be "fft", "lsm", "ensemble", "dcc" or "ofv".');
+    error('pivlab:analyze:algorithm','Algorithm must be "fft", "lsm", "lsm_rust", "ensemble", "dcc" or "ofv".');
 end
 warn_options_without_effect(opts, ana.Algorithm);
 ana.PassSizes = [ana.PassSizes(:)' repmat(ana.PassSizes(end), 1, 3-numel(ana.PassSizes))];
@@ -94,7 +97,7 @@ end
 
 t0 = tic;
 switch ana.Algorithm
-    case {"fft","dcc","lsm"}
+    case {"fft","dcc","lsm","lsm_rust"}
         R = run_pairs(imgs, pairs, k, logical(ana.Parallel), verbose);
     case "ensemble"
         R = run_ensemble(imgs, pairs, k, verbose);
@@ -120,21 +123,21 @@ function warn_options_without_effect(opts, algorithm)
 % Column 2: the algorithms that use the option. Column 3: a value that does nothing anyway
 % (no warning for it, e.g. Parallel=false).
 rules = {
-    'InterrogationArea',       ["fft","ensemble","dcc","lsm"], []
-    'Step',                    ["fft","ensemble","dcc","lsm"], []
-    'Passes',                  ["fft","ensemble","lsm"], 1
-    'PassSizes',               ["fft","ensemble","lsm"], []
+    'InterrogationArea',       ["fft","ensemble","dcc","lsm","lsm_rust"], []
+    'Step',                    ["fft","ensemble","dcc","lsm","lsm_rust"], []
+    'Passes',                  ["fft","ensemble","lsm","lsm_rust"], 1
+    'PassSizes',               ["fft","ensemble","lsm","lsm_rust"], []
     'SubpixelFinder',          ["fft","ensemble","dcc"], []
-    'DisableAutocorrelation',  ["fft","ensemble","lsm"], false
+    'DisableAutocorrelation',  ["fft","ensemble","lsm","lsm_rust"], false
     'Robustness',              ["fft","ensemble"],       "standard"
     'RepeatLastPass',          "fft",                    false
     'RepeatLastPassThreshold', "fft",                    []
     'Uncertainty',             "fft",                    false
-    'GPU',                     ["fft","lsm"],            false
+    'GPU',                     ["fft","lsm","lsm_rust"], false
     'OFVSmoothness',           "ofv",                    []
     'OFVPyramidLevels',        "ofv",                    []
     'OFVMedianFilter',         "ofv",                    []
-    'Parallel',                ["fft","dcc","lsm"],      false
+    'Parallel',                ["fft","dcc","lsm","lsm_rust"],      false
     };
 for k = 1:size(rules,1)
     name = rules{k,1};

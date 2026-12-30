@@ -6,7 +6,7 @@ function r = analyze_pair(image1, image2, mask_positions, s)
 %   mask_positions  PIVlab mask objects of this pair (cell, see mask.convert_masks_to_binary),
 %                   or a logical mask image (true = masked), or [] / {} for no mask
 %   s               settings struct, see piv.settings_from_gui (GUI) or pivlab.defaults (API):
-%                   algorithm ('fft' | 'lsm' | 'dcc'), use_gpu ('fft' and 'lsm'), autolimit, minintens, maxintens, roirect,
+%                   algorithm ('fft' | 'lsm' | 'lsm_rust' | 'dcc'), use_gpu ('fft', 'lsm', 'lsm_rust'), autolimit, minintens, maxintens, roirect,
 %                   clahe, clahesize, highp, highpsize, intenscap, wienerwurst, wienerwurstsize,
 %                   interrogationarea, step, subpixfinder, passes, int2, int3, int4, mask_auto,
 %                   imdeform, repeat, do_pad, repeat_last_pass, delta_diff_min,

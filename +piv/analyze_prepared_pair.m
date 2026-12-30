@@ -29,14 +29,18 @@ switch s.algorithm
             'compute_uncertainty', s.compute_uncertainty};
         [x, y, u, v, typevector,correlation_map,correlation_matrices,all_xy_tables,u2,v2,umap] = ...
             run_with_fallback(@piv.piv_FFTmulti, settings, s.use_gpu);
-    case 'lsm'
+    case {'lsm', 'lsm_rust'}
         settings = {'image1', image1, 'image2', image2, 'interrogationarea', s.interrogationarea, 'step', s.step, ...
             'mask_inpt', converted_mask, 'roi_inpt', s.roirect, ...
             'passes', s.passes, 'int2', s.int2, 'int3', s.int3, 'int4', s.int4, 'mask_auto', s.mask_auto};
-        [x, y, u, v, typevector, correlation_map, u2, v2] = run_with_fallback(@piv.piv_FFTlsm, settings, s.use_gpu);
+        if strcmp(s.algorithm, 'lsm')
+            [x, y, u, v, typevector, correlation_map, u2, v2] = run_with_fallback(@piv.piv_FFTlsm, settings, s.use_gpu);
+        else
+            [x, y, u, v, typevector, correlation_map, u2, v2] = run_with_fallback(@piv.piv_FFTlsm_rust, settings, s.use_gpu);
+        end
         correlation_matrices=[]; all_xy_tables=[];
     otherwise
-        error('piv:analyze_pair:algorithm','Unknown algorithm "%s" (use ''fft'', ''lsm'' or ''dcc'').', s.algorithm)
+        error('piv:analyze_pair:algorithm','Unknown algorithm "%s" (use ''fft'', ''lsm'', ''lsm_rust'' or ''dcc'').', s.algorithm)
 end
 r = struct('x',x,'y',y,'u',u,'v',v,'typevector',typevector,'correlation_map',correlation_map, ...
     'u2',u2,'v2',v2,'umap',umap);
@@ -53,10 +57,10 @@ try
     [varargout{1:nargout}] = algorithm(settings{:}, 'use_gpu', use_gpu);
 catch ME
     warning(warning_state);
-    if use_gpu ~= 1 || ~startsWith(ME.identifier, 'parallel:gpu')
+    if use_gpu ~= 1 || ~(startsWith(ME.identifier, 'parallel:gpu') || strcmp(ME.identifier, 'PIVlab:graphicsCard'))
         rethrow(ME)
     end
-    disp(['Graphics card: ' ME.message ' Using the processor for this image pair.'])
+    disp(['Graphics card: ' erase(ME.message, 'Graphics card: ') ' Using the processor for this image pair.'])
     [varargout{1:nargout}] = algorithm(settings{:});
 end
 end

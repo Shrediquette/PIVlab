@@ -861,21 +861,20 @@ item=[parentitem(3)/4 item(2)+margin/2 parentitem(3)/1.85 1.5];
 gui.ui_button(handles.multip04, pos(parentitem,item,margin), 'Suggest settings', @piv.SuggestPIVsettings, ...
     'Tag','SuggestSettings', 'TooltipString','Suggest PIV settings based on image data in current frame');
 
-item=[0 item(2)+item(4)+margin/3 parentitem(3) 5.5];
+item=[0 item(2)+item(4)+margin/3 parentitem(3) 6];
 handles.uipanel35 = gui.ui_panel(handles.multip04, pos(parentitem,item,margin), 'PIV algorithm');
 
 parentitem=get(handles.uipanel35, 'Position');
 item=[0 0 0 0];
 item=[0 item(2)+item(4)+margin/4 parentitem(3) 1.5];
 gui.ui_setting(handles.uipanel35, 'popupmenu', pos(parentitem,item,margin), default.analysis, 'algorithm_selection', ...
-    'String',{'Multipass FFT window deformation','Ensemble multipass FFT window deformation','Single pass direct cross-correlation (DCC)', 'Optical flow (wavelet-based)','FFT + adaptive least squares matching'}, ...
-    'TooltipString',sprintf('* Multipass FFT window deformation is the standard algorithm, suitable for most cases.\n* Ensemble correlation is for sparsely seeded flows (e.g. micro-piv). \n* DCC is the first algorithm that was implemented in PIVlab. \n* Optical flow can yield higher resolution with appropriate image data (but is slower), implemented by Schmidt et al. from case.edu\n* FFT + adaptive least squares matching starts with the multipass FFT analysis. Then it compares the grey values of both images directly, with the best window size for every vector. More accurate, can use the graphics card.'), ...
+    'String',{'Multipass FFT window deformation','Ensemble multipass FFT window deformation','Single pass direct cross-correlation (DCC)', 'Optical flow (wavelet-based)','FFT + adaptive least squares matching','Least squares matching (fast, Rust)'}, ...
+    'TooltipString',sprintf('* Multipass FFT window deformation is the standard algorithm, suitable for most cases.\n* Ensemble correlation is for sparsely seeded flows (e.g. micro-piv). \n* DCC is the first algorithm that was implemented in PIVlab. \n* Optical flow can yield higher resolution with appropriate image data (but is slower), implemented by Schmidt et al. from case.edu\n* FFT + adaptive least squares matching starts with the multipass FFT analysis. Then it compares the grey values of both images directly, with the best window size for every vector. More accurate, can use the graphics card.\n* The (fast, Rust) version gives the same results, but is much faster.'), ...
     'Callback',@piv.algorithm_selection_Callback);
 
-item=[0 item(2)+item(4)+margin/4 parentitem(3) 1.5];
-gui.ui_setting(handles.uipanel35, 'checkbox', pos(parentitem,item,margin), default.analysis, 'use_gpu', ...
-    'String','Use graphics card', 'Visible','off', 'Callback',@piv.use_gpu_Callback, ...
-    'TooltipString','Calculate on the graphics card (much faster). Needs an NVIDIA graphics card and the Parallel Computing Toolbox. Otherwise, the processor is used.');
+item=[0 item(2)+item(4)+margin/4 parentitem(3) 2];
+gui.ui_text(handles.uipanel35, pos(parentitem,item,margin), 'Graphics card:', 'Tag','gpu_status', ...
+    'TooltipString',sprintf('Multipass FFT and least squares matching need an NVIDIA graphics card and the Parallel Computing Toolbox.\nThe (fast, Rust) algorithm works with most graphics cards.\nThe graphics card can be switched off in File -> Preferences.'));
 
 parentitem=get(handles.multip04, 'Position');
 item=[0 0 0 0];
@@ -2172,6 +2171,11 @@ if ~verLessThan('Matlab','25')
         set( handles.matlab_theme,'Value',2);
     end
 end
+
+item=[0 item(2)+item(4)+margin/2 parentitem(3) 1.5];
+gui.ui(handles.multip21, 'checkbox', pos(parentitem,item,margin), 'String','Never use the graphics card', ...
+    'Value',gui.get_preference('always_processor', 0), 'Tag','always_processor', 'UserData','not_a_setting', ...
+    'TooltipString','All calculations run on the processor', 'Callback',@gui.always_processor_Callback);
 
 item=[0 item(2)+item(4)+margin parentitem(3) 1];
 gui.ui_text(handles.multip21, pos(parentitem,item,margin), 'Width of the panels');

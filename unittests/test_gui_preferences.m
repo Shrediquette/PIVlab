@@ -40,6 +40,31 @@ helper_close_pivlab();
 testCase.verifyFalse(ispref('PIVlab','ui_mode'), 'nothing stored without a change');
 end
 
+function test_never_use_the_graphics_card(testCase)
+if ispref('PIVlab'), rmpref('PIVlab'); end
+[used, text] = piv.gpu_status('lsm_rust', [1000 1000]);
+testCase.verifyEqual(used, piv.rust_gpu_available);
+testCase.verifySubstring(text, 'Graphics card: ');
+testCase.verifyFalse(piv.gpu_status('lsm_rust', [60000 60000]), 'too little memory');
+testCase.verifyFalse(piv.gpu_status('dcc', [1000 1000]));
+helper_start_pivlab();
+h = gui.gethand;
+testCase.verifyEqual(get(h.always_processor,'Value'), 0);
+set(h.always_processor,'Value',1); gui.always_processor_Callback(h.always_processor,[],[]);
+piv.sett_Callback
+algorithms = piv.algorithm_names;
+for k = 1:numel(algorithms)
+    set(h.algorithm_selection,'Value',k); gui.update_dependent_controls;
+    testCase.verifyEqual(piv.settings_from_gui(h).use_gpu, 0);
+    testCase.verifySubstring(get(h.gpu_status,'String'), 'not used');
+end
+helper_start_pivlab();
+h = gui.gethand;
+testCase.verifyEqual(get(h.always_processor,'Value'), 1, 'remembered');
+helper_close_pivlab();
+rmpref('PIVlab');
+end
+
 function test_colours_follow_the_matlab_theme(testCase)
 % without a theme chosen in PIVlab, the PIVlab colours follow a change of the MATLAB theme (as the
 % system theme, which the first window of a MATLAB session without desktop gets only some seconds

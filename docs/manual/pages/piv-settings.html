@@ -64,6 +64,11 @@
         <td>More accurate than multipass FFT, especially with velocity gradients. Takes two to three
         times as long on the processor, but runs much faster on a suitable graphics card.</td>
       </tr>
+      <tr>
+        <td>Least squares matching (fast, Rust)</td>
+        <td>Gives the same results as the entry above, but is much faster. Needs Windows and a
+        processor with AVX2 (Intel since 2013, AMD since 2015).</td>
+      </tr>
     </table>
 
     <p>Picking an algorithm changes which controls are shown below it — described per algorithm
@@ -194,11 +199,14 @@
         Roughly doubles analysis time. It is always calculated on the processor.</td>
       </tr>
       <tr>
-        <td>Use graphics card</td>
+        <td>Graphics card</td>
         <td>FFT, Least squares matching</td>
-        <td>Calculates on an NVIDIA graphics card (needs the Parallel Computing Toolbox). The vectors are
-        the same as with the processor. It is fastest with parallel processing switched on: the processor
-        then prepares the next images while the graphics card is calculating.</td>
+        <td>This line below the algorithm shows if the graphics card is used, and why not. FFT and
+        Least squares matching need an NVIDIA graphics card and the Parallel Computing Toolbox. The
+        (fast, Rust) algorithm works with any graphics card that supports Vulkan and has its own memory. The
+        vectors are practically the same as with the processor. It is fastest with parallel processing
+        switched on. To calculate on the processor, tick <span class="ui">Never use the graphics card</span>
+        in <span class="ui">File → Preferences</span>.</td>
       </tr>
     </table>
 

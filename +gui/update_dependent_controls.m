@@ -15,7 +15,7 @@ algorithm = get(handles.algorithm_selection, 'Value');
 is_fft = algorithm == 1;
 is_ensemble = algorithm == 2;
 is_ofv = algorithm == 4;
-is_lsm = algorithm == 5;                                 % FFT + adaptive least squares matching
+is_lsm = algorithm == 5 || algorithm == 6;               % FFT + adaptive least squares matching, 6: Rust version
 show(handles.uipanel42, is_fft || is_ensemble || is_lsm); % passes 2-4
 show(handles.uipanel41, ~is_ofv);                        % pass 1
 show(handles.correlation_robustness, is_fft || is_ensemble);
@@ -25,7 +25,6 @@ show(handles.AnalyzeSingle, ~is_ensemble);
 show(handles.Settings_Apply_current, ~is_ensemble);
 show(handles.text14, ~is_ofv && ~is_lsm);
 show(handles.subpixel_estimator, ~is_ofv && ~is_lsm);
-show(handles.use_gpu, is_fft || is_lsm);
 show(handles.uipanel_ofv1, is_ofv);
 show(handles.uipanel_ofv2, is_ofv);
 show(handles.textSuggest, ~is_ofv);
@@ -44,6 +43,9 @@ set(handles.pass2_step, 'String', half_of(handles.pass2_size));
 set(handles.pass3_step, 'String', half_of(handles.pass3_size));
 set(handles.pass4_step, 'String', half_of(handles.pass4_size));
 piv.overlappercent % overlap of the pass 1 windows in %
+if strcmp(get(handles.multip04, 'Visible'), 'on')    % looking for the graphics card takes a moment: not at the start of PIVlab
+    piv.update_gpu_status(handles)
+end
 
 %% Vector validation
 set([handles.interpol_missing2 handles.interpol_missing3], 'Value', get(handles.interpol_missing, 'Value')); % show the same setting
