@@ -1,4 +1,4 @@
-//! MATLAB interface of the Rust algorithms, called by piv.piv_FFTmulti_rust and piv.piv_FFTlsm_rust
+//! MATLAB interface of the Rust algorithms, called by piv_rust.piv_FFTmulti and piv_rust.piv_FFTlsm
 //! [ok, card, name, memory] = rust_mex()
 //!   ok               1: this processor can run the calculation
 //!   card             0: no graphics card, 1: graphics card, 2: only a graphics chip without own memory (slower than the processor)

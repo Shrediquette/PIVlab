@@ -1,4 +1,4 @@
-% piv.piv_FFTlsm_rust and piv.piv_FFTlsm with 5120 x 5120 px (simulated particles, known displacement): time, error, memory. Run it alone.
+% piv_rust.piv_FFTlsm and piv.piv_FFTlsm with 5120 x 5120 px (simulated particles, known displacement): time, error, memory. Run it alone.
 root = fileparts(fileparts(mfilename('fullpath')));
 addpath(root);
 n = 5120;
@@ -13,13 +13,13 @@ fprintf('images %s, %.0f s to simulate\n', class(A), toc)
 clear X Y U V o
 for passes = [2 3]
     s = {'image1', A, 'image2', B, 'interrogationarea', 64, 'step', 32, 'passes', passes, 'int2', 32, 'int3', 16};
-    [~, ~, ~, ~] = piv.piv_FFTlsm_rust(s{:});
+    [~, ~, ~, ~] = piv_rust.piv_FFTlsm(s{:});
     t = zeros(1, 5);
-    for k = 1:5, tic; [x, y, u, v] = piv.piv_FFTlsm_rust(s{:}); t(k) = toc; end
+    for k = 1:5, tic; [x, y, u, v] = piv_rust.piv_FFTlsm(s{:}); t(k) = toc; end
     show('Rust', passes, median(t), x, y, u, v)
-    [~, ~, ~, ~] = piv.piv_FFTlsm_rust(s{:}, 'use_gpu', 1);
+    [~, ~, ~, ~] = piv_rust.piv_FFTlsm(s{:}, 'use_gpu', 1);
     t = zeros(1, 5);
-    for k = 1:5, tic; [x, y, uc, vc] = piv.piv_FFTlsm_rust(s{:}, 'use_gpu', 1); t(k) = toc; end
+    for k = 1:5, tic; [x, y, uc, vc] = piv_rust.piv_FFTlsm(s{:}, 'use_gpu', 1); t(k) = toc; end
     show('Rust card', passes, median(t), x, y, uc, vc)
     tic; [x, y, um, vm] = piv.piv_FFTlsm(s{:}); show('MATLAB', passes, toc, x, y, um, vm)
     difference('Rust - MATLAB', u, v, um, vm)

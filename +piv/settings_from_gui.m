@@ -1,6 +1,7 @@
-function s = settings_from_gui(handles)
+function [s, status] = settings_from_gui(handles)
 %SETTINGS_FROM_GUI Collect the pre-processing and PIV settings from the PIVlab GUI controls.
 %   s = piv.settings_from_gui(handles) returns the settings struct used by piv.analyze_pair.
+%   [s, status] = ... also returns the text about version and graphics card, see piv.calculation_status.
 if nargin < 1
     handles=gui.gethand;
 end
@@ -38,9 +39,11 @@ s.int4=str2num(get(handles.pass4_size,'string')); %#ok<ST2NM>
 s.mask_auto = get(handles.disable_autocorrelation,'value');
 s.corr_quality = get(handles.correlation_robustness,'Value');
 [s.imdeform, s.repeat, s.do_pad] = piv.corr_quality_params(s.corr_quality);
-s.repeat_last_pass = get(handles.repeat_last_enable,'Value');
-s.delta_diff_min = str2double(get(handles.repeat_last_threshold,'String'));
+s.repeat_last_pass = 0; % only on the command line (pivlab.analyze, RepeatLastPass)
+s.delta_diff_min = 0;
 s.compute_uncertainty = get(handles.uncertainty_enable,'Value');
-s.use_gpu = double(piv.gpu_status(s.algorithm, gui.retr('expected_image_size')));
 s.do_correlation_matrices = 0;
+s.use_rust = 1;
+[use_gpu, status] = piv.calculation_status(s, gui.retr('expected_image_size'));
+s.use_gpu = double(use_gpu);
 end

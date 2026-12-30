@@ -1,7 +1,9 @@
 function helper_teardown_once(testCase)
 %HELPER_TEARDOWN_ONCE Common end of a test file (call it in teardownOnce), see helper_setup_once.
 helper_close_pivlab();
-helper_restore_preferences(testCase.TestData.Preferences);
+if isappdata(0, 'PIVlab_test_preferences')
+    rmappdata(0, 'PIVlab_test_preferences');
+end
 if isappdata(0, 'PIVlabTestMode')
     rmappdata(0, 'PIVlabTestMode');
 end

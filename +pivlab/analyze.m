@@ -6,11 +6,7 @@ function res = analyze(imgs, opts)
 %
 %   Name=value options (empty = value from Settings, or the PIVlab default)
 %   Algorithm               "fft"      multipass FFT window deformation (default)
-%                           "fft_rust" the same as "fft", much faster (Windows; on other
-%                                      computers, "fft" is used)
 %                           "lsm"      FFT + adaptive least squares matching
-%                           "lsm_rust" the same as "lsm", much faster (Windows; on other
-%                                      computers, "lsm" is used)
 %                           "ensemble" ensemble correlation (one result for all pairs)
 %                           "dcc"      single pass direct cross-correlation
 %                           "ofv"      wavelet-based optical flow
@@ -23,11 +19,12 @@ function res = analyze(imgs, opts)
 %   Robustness              "standard", "high" or "extreme" (correlation robustness in PIVlab)
 %   RepeatLastPass          true/false, repeat the last pass until the result converges
 %   RepeatLastPassThreshold stop criterion for RepeatLastPass (default 0.025)
-%   Uncertainty             true/false, compute the uncertainty map (fft and fft_rust, not faster than fft)
-%   GPU                     true/false, calculate on the graphics card (not ensemble, dcc, ofv). fft and lsm need
-%                           an NVIDIA graphics card and the Parallel Computing Toolbox. Without a suitable
-%                           graphics card, the processor is used.
-%                           Fastest with Parallel=true: the workers prepare the images for the graphics card
+%   Uncertainty             true/false, compute the uncertainty map (fft only, not in the Rust version)
+%   Rust                    true (default) / false: use the fast Rust version of fft and lsm if it is possible (Windows,
+%                           not with uncertainty or odd window sizes). Practically the same results as the MATLAB version
+%   GPU                     true/false, calculate on the graphics card (fft, lsm). Rust version: most graphics
+%                           cards. MATLAB version: NVIDIA graphics card and Parallel Computing Toolbox. Without
+%                           a suitable graphics card, the processor is used. Fastest with Parallel=true
 %   OFVSmoothness, OFVPyramidLevels, OFVMedianFilter   optical flow parameters
 %   Parallel                true/false, use a parallel pool (Parallel Computing Toolbox; not ensemble, ofv)
 %   Pairs                   indices of the image pairs to analyze (default: all)
@@ -64,6 +61,7 @@ arguments
     opts.RepeatLastPass = []
     opts.RepeatLastPassThreshold = []
     opts.Uncertainty = []
+    opts.Rust = []
     opts.GPU = []
     opts.OFVSmoothness = []
     opts.OFVPyramidLevels = []
@@ -84,7 +82,7 @@ s.preprocess = imgs.preprocess;
 s.preprocess.Mask = [];
 ana.Algorithm = lower(string(ana.Algorithm));
 if ~ismember(ana.Algorithm, piv.algorithm_names)
-    error('pivlab:analyze:algorithm','Algorithm must be "fft", "fft_rust", "lsm", "lsm_rust", "ensemble", "dcc" or "ofv".');
+    error('pivlab:analyze:algorithm','Algorithm must be "fft", "lsm", "ensemble", "dcc" or "ofv".');
 end
 warn_options_without_effect(opts, ana.Algorithm);
 ana.PassSizes = [ana.PassSizes(:)' repmat(ana.PassSizes(end), 1, 3-numel(ana.PassSizes))];
@@ -99,7 +97,7 @@ end
 
 t0 = tic;
 switch ana.Algorithm
-    case {"fft","fft_rust","dcc","lsm","lsm_rust"}
+    case {"fft","dcc","lsm"}
         R = run_pairs(imgs, pairs, k, logical(ana.Parallel), verbose);
     case "ensemble"
         R = run_ensemble(imgs, pairs, k, verbose);
@@ -125,21 +123,22 @@ function warn_options_without_effect(opts, algorithm)
 % Column 2: the algorithms that use the option. Column 3: a value that does nothing anyway
 % (no warning for it, e.g. Parallel=false).
 rules = {
-    'InterrogationArea',       ["fft","fft_rust","ensemble","dcc","lsm","lsm_rust"], []
-    'Step',                    ["fft","fft_rust","ensemble","dcc","lsm","lsm_rust"], []
-    'Passes',                  ["fft","fft_rust","ensemble","lsm","lsm_rust"], 1
-    'PassSizes',               ["fft","fft_rust","ensemble","lsm","lsm_rust"], []
-    'SubpixelFinder',          ["fft","fft_rust","ensemble","dcc"], []
-    'DisableAutocorrelation',  ["fft","fft_rust","ensemble","lsm","lsm_rust"], false
-    'Robustness',              ["fft","fft_rust","ensemble"],       "standard"
-    'RepeatLastPass',          ["fft","fft_rust"],       false
-    'RepeatLastPassThreshold', ["fft","fft_rust"],       []
-    'Uncertainty',             ["fft","fft_rust"],       false
-    'GPU',                     ["fft","fft_rust","lsm","lsm_rust"], false
+    'InterrogationArea',       ["fft","ensemble","dcc","lsm"], []
+    'Step',                    ["fft","ensemble","dcc","lsm"], []
+    'Passes',                  ["fft","ensemble","lsm"], 1
+    'PassSizes',               ["fft","ensemble","lsm"], []
+    'SubpixelFinder',          ["fft","ensemble","dcc"], []
+    'DisableAutocorrelation',  ["fft","ensemble","lsm"], false
+    'Robustness',              ["fft","ensemble"],       "standard"
+    'RepeatLastPass',          ["fft"],       false
+    'RepeatLastPassThreshold', ["fft"],       []
+    'Uncertainty',             ["fft"],       false
+    'Rust',                    ["fft","lsm"],          true
+    'GPU',                     ["fft","lsm"], false
     'OFVSmoothness',           "ofv",                    []
     'OFVPyramidLevels',        "ofv",                    []
     'OFVMedianFilter',         "ofv",                    []
-    'Parallel',                ["fft","fft_rust","dcc","lsm","lsm_rust"],      false
+    'Parallel',                ["fft","dcc","lsm"],      false
     };
 for k = 1:size(rules,1)
     name = rules{k,1};

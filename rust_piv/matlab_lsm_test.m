@@ -1,8 +1,8 @@
-% Compare piv.piv_FFTlsm_rust with piv.piv_FFTlsm: Jet example images and simulated images, many settings
+% Compare piv_rust.piv_FFTlsm with piv.piv_FFTlsm: Jet example images and simulated images, many settings
 here = fileparts(mfilename('fullpath'));
 root = fileparts(here);
 addpath(root);
-assert(piv.rust_available, 'piv.rust_mex does not run here')
+assert(piv_rust.available, 'piv_rust.rust_mex does not run here')
 folder = fullfile(root, 'Example_data');
 images = {};
 for i = 1:3
@@ -41,7 +41,7 @@ for i = 1:size(images, 1)
         set = struct2cell_pairs(set);
         m = cell(1, 10); r = m;
         [text, m{:}] = evalc('piv.piv_FFTlsm(set{:})');
-        [text2, r{:}] = evalc('piv.piv_FFTlsm_rust(set{:})');
+        [text2, r{:}] = evalc('piv_rust.piv_FFTlsm(set{:})');
         d = abs(double([m{3}(:) - r{3}(:); m{4}(:) - r{4}(:)]));
         known = sort(d(~isnan(d)));
         q = [NaN NaN NaN];

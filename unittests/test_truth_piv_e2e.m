@@ -30,9 +30,9 @@ testCase.TestData.Res.fft = pivlab.analyze(imgs, Algorithm="fft", InterrogationA
     Passes=2, PassSizes=24, Verbose=false);
 testCase.TestData.Res.lsm = pivlab.analyze(imgs, Algorithm="lsm", InterrogationArea=48, Step=16, ...
     Passes=2, PassSizes=24, Verbose=false);
-testCase.TestData.Res.lsm_rust = pivlab.analyze(imgs, Algorithm="lsm_rust", InterrogationArea=48, Step=16, ...
+testCase.TestData.Res.lsm_matlab = pivlab.analyze(imgs, Algorithm="lsm", Rust=false, InterrogationArea=48, Step=16, ...
     Passes=2, PassSizes=24, Verbose=false);
-testCase.TestData.Res.fft_rust = pivlab.analyze(imgs, Algorithm="fft_rust", InterrogationArea=48, Step=16, ...
+testCase.TestData.Res.fft_matlab = pivlab.analyze(imgs, Algorithm="fft", Rust=false, InterrogationArea=48, Step=16, ...
     Passes=2, PassSizes=24, Verbose=false);
 testCase.TestData.Res.ensemble = pivlab.analyze(imgs, Algorithm="ensemble", InterrogationArea=48, Step=16, ...
     Passes=2, PassSizes=24, Verbose=false);
@@ -60,12 +60,12 @@ function test_least_squares_matching(testCase)
 check_algorithm(testCase, "lsm", 4);
 end
 
-function test_least_squares_matching_rust(testCase)
-check_algorithm(testCase, "lsm_rust", 4);
+function test_least_squares_matching_matlab_version(testCase)
+check_algorithm(testCase, "lsm_matlab", 4);
 end
 
-function test_fft_multipass_rust(testCase)
-check_algorithm(testCase, "fft_rust", 4);
+function test_fft_multipass_matlab_version(testCase)
+check_algorithm(testCase, "fft_matlab", 4);
 end
 
 function test_ensemble(testCase)

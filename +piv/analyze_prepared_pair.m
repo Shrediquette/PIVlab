@@ -19,7 +19,7 @@ switch s.algorithm
         [x, y, u, v, typevector] = piv.piv_DCC (image1,image2,s.interrogationarea, s.step, s.subpixfinder, converted_mask, s.roirect);
         correlation_map=zeros(size(x)); %no correlation coefficient in DCC.
         correlation_matrices=[]; all_xy_tables=[];
-    case {'fft', 'fft_rust'}
+    case 'fft'
         settings = {'image1', image1, 'image2', image2, 'interrogationarea', s.interrogationarea, 'step', s.step, ...
             'subpixfinder', s.subpixfinder, 'mask_inpt', converted_mask, 'roi_inpt', s.roirect, ...
             'passes', s.passes, 'int2', s.int2, 'int3', s.int3, 'int4', s.int4, 'imdeform', s.imdeform, ...
@@ -27,25 +27,26 @@ switch s.algorithm
             'do_correlation_matrices', s.do_correlation_matrices, ...
             'repeat_last_pass', s.repeat_last_pass, 'delta_diff_min', s.delta_diff_min, ...
             'compute_uncertainty', s.compute_uncertainty};
-        if strcmp(s.algorithm, 'fft')
-            [x, y, u, v, typevector,correlation_map,correlation_matrices,all_xy_tables,u2,v2,umap] = ...
-                run_with_fallback(@piv.piv_FFTmulti, settings, s.use_gpu);
+        if piv.uses_rust(s)
+            algorithm = @piv_rust.piv_FFTmulti;
         else
-            [x, y, u, v, typevector,correlation_map,correlation_matrices,all_xy_tables,u2,v2,umap] = ...
-                run_with_fallback(@piv.piv_FFTmulti_rust, settings, s.use_gpu);
+            algorithm = @piv.piv_FFTmulti;
         end
-    case {'lsm', 'lsm_rust'}
+        [x, y, u, v, typevector,correlation_map,correlation_matrices,all_xy_tables,u2,v2,umap] = ...
+            run_with_fallback(algorithm, settings, s.use_gpu);
+    case 'lsm'
         settings = {'image1', image1, 'image2', image2, 'interrogationarea', s.interrogationarea, 'step', s.step, ...
             'mask_inpt', converted_mask, 'roi_inpt', s.roirect, ...
             'passes', s.passes, 'int2', s.int2, 'int3', s.int3, 'int4', s.int4, 'mask_auto', s.mask_auto};
-        if strcmp(s.algorithm, 'lsm')
-            [x, y, u, v, typevector, correlation_map, u2, v2] = run_with_fallback(@piv.piv_FFTlsm, settings, s.use_gpu);
+        if piv.uses_rust(s)
+            algorithm = @piv_rust.piv_FFTlsm;
         else
-            [x, y, u, v, typevector, correlation_map, u2, v2] = run_with_fallback(@piv.piv_FFTlsm_rust, settings, s.use_gpu);
+            algorithm = @piv.piv_FFTlsm;
         end
+        [x, y, u, v, typevector, correlation_map, u2, v2] = run_with_fallback(algorithm, settings, s.use_gpu);
         correlation_matrices=[]; all_xy_tables=[];
     otherwise
-        error('piv:analyze_pair:algorithm','Unknown algorithm "%s" (use ''fft'', ''fft_rust'', ''lsm'', ''lsm_rust'' or ''dcc'').', s.algorithm)
+        error('piv:analyze_pair:algorithm','Unknown algorithm "%s" (use ''fft'', ''lsm'' or ''dcc'').', s.algorithm)
 end
 r = struct('x',x,'y',y,'u',u,'v',v,'typevector',typevector,'correlation_map',correlation_map, ...
     'u2',u2,'v2',v2,'umap',umap);

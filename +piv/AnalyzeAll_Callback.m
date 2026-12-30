@@ -3,7 +3,7 @@ if stereo.redirect('analyze_all') % stereo-PIV: both cameras, then U, V, W (ster
 	return
 end
 handles=gui.gethand;
-if ismember(get(handles.algorithm_selection,'value'), [1 3 5 6 7]) %FFT, DCC, least squares matching (MATLAB, Rust), FFT (Rust)
+if ismember(get(handles.algorithm_selection,'value'), [1 3 5]) %FFT, DCC, least squares matching
 	piv.DCC_and_DFT_analyze_all
 end
 if get(handles.algorithm_selection,'value')==2

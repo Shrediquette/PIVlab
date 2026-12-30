@@ -1,4 +1,4 @@
-%% Tests of piv.piv_FFTmulti_rust (piv.rust_mex): same results as piv.piv_FFTmulti, no crash with unusual inputs, no GUI
+%% Tests of piv_rust.piv_FFTmulti (piv_rust.rust_mex): same results as piv.piv_FFTmulti, no crash with unusual inputs, no GUI
 %
 % Run with:
 %   runtests('unittests/test_core_piv_fftmulti_rust.m')
@@ -19,7 +19,7 @@ testCase.TestData.B = out.B{1};
 end
 
 function setup(testCase)
-testCase.assumeTrue(piv.rust_available, 'piv.rust_mex does not run on this computer');
+testCase.assumeTrue(piv_rust.available, 'piv_rust.rust_mex does not run on this computer');
 end
 
 function test_same_result_as_matlab(testCase)
@@ -46,7 +46,7 @@ cases = {
 	[high {'repeat', 1, 'mask_inpt', masked, 'roi_inpt', [21 11 250 220]}]
 	[three {'imdeform_last_pass', '*linear', 'limit_peak_search_area', 0}]
 	};
-for use_gpu = 0:piv.rust_gpu_available
+for use_gpu = 0:piv_rust.gpu_available
 	for k = 1:numel(cases)
 		compare(testCase, testCase.TestData.A, testCase.TestData.B, cases{k}, sprintf('case %d, graphics card %d', k, use_gpu), use_gpu);
 	end
@@ -62,16 +62,12 @@ compare(testCase, im2double(D.A), im2double(D.B), s, 'double', 0);
 end
 
 function test_options_that_need_matlab(testCase)
-% uncertainty, correlation matrices, odd windows: calculated by piv.piv_FFTmulti
+% piv.uses_rust chooses the MATLAB version for them
 D = testCase.TestData;
-s = {'image1', D.A, 'image2', D.B, 'interrogationarea', 64, 'step', 32, 'passes', 2, 'int2', 32};
-options = {{'compute_uncertainty', 1}, {'do_correlation_matrices', 1}, {'passes', 1, 'interrogationarea', 33, 'step', 16}};
+options = {{'compute_uncertainty', 1}, {'do_correlation_matrices', 1}, {'interrogationarea', 33, 'step', 16}, {'passes', 2, 'int2', 128}, {'repeat_last_pass', 1}};
 for k = 1:numel(options)
-	m = cell(1, 11);
-	r = cell(1, 11);
-	[~, m{:}] = evalc('piv.piv_FFTmulti(s{:}, options{k}{:})');
-	[~, r{:}] = evalc('piv.piv_FFTmulti_rust(s{:}, options{k}{:})');
-	testCase.verifyEqual(r, m, sprintf('option %d', k));
+	id = helper_error_id('piv_rust.piv_FFTmulti', 'image1', D.A, 'image2', D.B, 'interrogationarea', 64, 'step', 32, options{k}{:});
+	testCase.verifyEqual(id, 'PIVlab:notInRust', sprintf('option %d', k));
 end
 end
 
@@ -82,14 +78,14 @@ high = {'imdeform', '*spline', 'do_linear_correlation', 1, 'repeat', 1, 'repeat_
 images = {zeros(200, 'uint8'), 200 * ones(200, 'uint8'), nan(200, 'single'), repmat(uint8(1:200)', 1, 200)};
 for use_gpu = 0:1
 	for k = 1:numel(images)
-		[~, ~, u, v] = piv.piv_FFTmulti_rust('image1', images{k}, 'image2', images{k}, s{:}, 'use_gpu', use_gpu);
+		[~, ~, u, v] = piv_rust.piv_FFTmulti('image1', images{k}, 'image2', images{k}, s{:}, 'use_gpu', use_gpu);
 		testCase.verifyTrue(all(isnan(u(:))) && all(isnan(v(:))), sprintf('image %d, graphics card %d', k, use_gpu));
-		[~, ~, u, v] = piv.piv_FFTmulti_rust('image1', images{k}, 'image2', images{k}, s{:}, high{:}, 'use_gpu', use_gpu);
+		[~, ~, u, v] = piv_rust.piv_FFTmulti('image1', images{k}, 'image2', images{k}, s{:}, high{:}, 'use_gpu', use_gpu);
 		testCase.verifyTrue(all(isnan(u(:))) && all(isnan(v(:))), sprintf('extreme, image %d, graphics card %d', k, use_gpu));
 	end
 end
 masked = true(size(testCase.TestData.A)); % everything masked
-[~, ~, u, ~, typevector, correlation_map] = piv.piv_FFTmulti_rust('image1', testCase.TestData.A, 'image2', testCase.TestData.B, s{:}, 'mask_inpt', masked);
+[~, ~, u, ~, typevector, correlation_map] = piv_rust.piv_FFTmulti('image1', testCase.TestData.A, 'image2', testCase.TestData.B, s{:}, 'mask_inpt', masked);
 testCase.verifyTrue(all(isnan(u(:))) && all(typevector(:) == 0) && all(correlation_map(:) == 0));
 end
 
@@ -99,7 +95,7 @@ D.A(:, 161:end) = 16;
 D.B(:, 161:end) = 16;
 s = {'interrogationarea', 64, 'step', 32, 'passes', 3, 'int2', 32, 'int3', 16};
 for use_gpu = 0:1
-	[x, ~, u] = piv.piv_FFTmulti_rust('image1', D.A, 'image2', D.B, s{:}, 'use_gpu', use_gpu, 'show_warnings', 0);
+	[x, ~, u] = piv_rust.piv_FFTmulti('image1', D.A, 'image2', D.B, s{:}, 'use_gpu', use_gpu, 'show_warnings', 0);
 	testCase.verifyTrue(all(isnan(u(x > 190))), sprintf('graphics card %d', use_gpu));
 	testCase.verifyLessThan(nnz(isnan(u(x < 140))), 0.05 * nnz(x < 140), sprintf('graphics card %d', use_gpu));
 end
@@ -108,37 +104,37 @@ end
 function test_smallest_image(testCase)
 D = testCase.TestData;
 s = {'interrogationarea', 64, 'step', 32, 'passes', 2, 'int2', 32};
-for use_gpu = 0:piv.rust_gpu_available
+for use_gpu = 0:piv_rust.gpu_available
 	compare(testCase, D.A(1:64, 1:64), D.B(1:64, 1:64), {'interrogationarea', 64}, 'one window', use_gpu);
 	compare(testCase, D.A(1:96, 1:97), D.B(1:96, 1:97), s, '2 x 2 windows', use_gpu);
 end
-testCase.verifyEqual(helper_error_id('piv.piv_FFTmulti_rust', 'image1', D.A(1:80,1:80), 'image2', D.B(1:80,1:80), s{:}), 'PIVlab:areaTooSmall');
+testCase.verifyEqual(helper_error_id('piv_rust.piv_FFTmulti', 'image1', D.A(1:80,1:80), 'image2', D.B(1:80,1:80), s{:}), 'PIVlab:areaTooSmall');
 end
 
 function test_wrong_inputs(testCase)
 % normal MATLAB errors
 D = testCase.TestData;
 good = {'fft', D.A, D.B, [], [64 32], 32, [0 1 0 0 0 0.025 0 1 0], 4, 0};
-piv.rust_mex(good{:});
+piv_rust.rust_mex(good{:});
 wrong = {5, [32 64]; 5, [64 4096]; 5, 512; 6, 65; 7, [0 1 0 1 0 0 0 1 0]; 7, zeros(1, 8); 7, single(zeros(1, 9))};
 for k = 1:size(wrong, 1)
 	inputs = good;
 	inputs{wrong{k, 1}} = wrong{k, 2};
-	testCase.verifyEqual(helper_error_id('piv.rust_mex', inputs{:}), 'PIVlab:rust_mex', sprintf('wrong input %d', k));
+	testCase.verifyEqual(helper_error_id('piv_rust.rust_mex', inputs{:}), 'PIVlab:rust_mex', sprintf('wrong input %d', k));
 end
 end
 
 function test_large_images_and_change_of_algorithm(testCase)
 % both algorithms use the same memory of the graphics card
-testCase.assumeTrue(piv.rust_gpu_available, 'no suitable graphics card');
+testCase.assumeTrue(piv_rust.gpu_available, 'no suitable graphics card');
 D = testCase.TestData;
 s = {'interrogationarea', 64, 'step', 32, 'passes', 3, 'int2', 32, 'int3', 16};
 large = {'image1', repmat(D.A, 8, 6), 'image2', repmat(D.B, 8, 6), s{:}, 'use_gpu', 1}; %#ok<CCAT>
-[~, ~, u1] = piv.piv_FFTmulti_rust(large{:});
-piv.piv_FFTlsm_rust('image1', D.A, 'image2', D.B, s{:}, 'use_gpu', 1);
+[~, ~, u1] = piv_rust.piv_FFTmulti(large{:});
+piv_rust.piv_FFTlsm('image1', D.A, 'image2', D.B, s{:}, 'use_gpu', 1);
 compare(testCase, D.A, D.B, s, 'after another algorithm', 1);
-piv.release_gpu
-[~, ~, u2] = piv.piv_FFTmulti_rust(large{:});
+piv_rust.release_gpu
+[~, ~, u2] = piv_rust.piv_FFTmulti(large{:});
 testCase.verifyEqual(u2, u1);
 end
 
@@ -146,7 +142,7 @@ function compare(testCase, A, B, s, name, use_gpu)
 m = cell(1, 11);
 r = cell(1, 11);
 [m{:}] = piv.piv_FFTmulti('image1', A, 'image2', B, s{:});
-[r{:}] = piv.piv_FFTmulti_rust('image1', A, 'image2', B, s{:}, 'use_gpu', use_gpu);
+[r{:}] = piv_rust.piv_FFTmulti('image1', A, 'image2', B, s{:}, 'use_gpu', use_gpu);
 for k = [1 2 5]
 	testCase.verifyEqual(r{k}, m{k}, sprintf('%s, output %d', name, k));
 end

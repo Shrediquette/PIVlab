@@ -1,20 +1,20 @@
 # Rust versions of PIVlab algorithms
 
-PIVlab calls them through one MEX file, `piv.rust_mex` (Windows, processors with AVX2):
+This folder: source code, build script, comparisons with MATLAB. What PIVlab needs to run is in `+piv_rust` (one MEX file, Windows, processors with AVX2).
+`src/piv.rs` = `piv_rust.piv_FFTmulti`, `src/lsm.rs` = `piv_rust.piv_FFTlsm`.
 
-| | algorithm list | command line | function |
-|---|---|---|---|
-| `src/piv.rs` | Multipass FFT (fast, Rust) | `Algorithm="fft_rust"` | `piv.piv_FFTmulti_rust` |
-| `src/lsm.rs` | Least squares matching (fast, Rust) | `Algorithm="lsm_rust"` | `piv.piv_FFTlsm_rust` |
+PIVlab picks the version itself (`piv.uses_rust`): Rust if it runs on this computer and has all the options (`piv_rust.possible`), otherwise MATLAB.
+Command line: `Rust=false` forces the MATLAB version. The stereo-PIV disparity analysis does the same (processor).
+Always MATLAB: `piv.SuggestPIVsettings` (needs correlation matrices or repeated correlation), the displacement in the live preview, ensemble.
 
-- `build_rust_mex` builds `+piv/rust_mex.mexw64` (x86-64-v3). Close MATLAB first if the MEX file was used. Build files are in the temp folder.
-- `[ok, card, name, memory] = piv.rust_mex()` checks the processor and looks for a graphics card (`piv.rust_available`, `piv.rust_gpu_available`).
-- Licence texts of the packages inside: `+piv/rust_mex_licenses.txt` (`make_licenses.py`), must be published together with the MEX file.
+- `build_rust_mex` builds `+piv_rust/rust_mex.mexw64` (x86-64-v3). Close MATLAB first if the MEX file was used. Build files are in the temp folder.
+- `[ok, card, name, memory] = piv_rust.rust_mex()` checks the processor and looks for a graphics card (`piv_rust.available`, `piv_rust.gpu_available`).
+- Licence texts of the packages inside: `+piv_rust/rust_mex_licenses.txt` (`make_licenses.py`), must be published together with the MEX file.
 - `src/gpu.rs`: graphics card, both algorithms (Vulkan, package `wgpu`). Rust is in `%USERPROFILE%\.cargo\bin`.
 
 ## Multipass FFT
 `src/piv.rs` = `+piv/piv_FFTmulti.m`. All options work, except: uncertainty, correlation matrices, odd window sizes, windows that become larger in a
-later pass. There, `piv_FFTmulti` is used (`piv.rust_fft_possible`).
+later pass. There, PIVlab uses `piv.piv_FFTmulti`.
 
 - `matlab_fft_test` compares with `piv_FFTmulti` (20 settings x 6 images), `matlab_fft_speed` measures time and difference. Unit test: `unittests/test_core_piv_fftmulti_rust.m`.
 - Without MATLAB: `matlab -batch "matlab_reference"`, then `cargo run --release` (or `cargo run --release series`, needs `matlab_series`).
@@ -39,8 +39,11 @@ PIVlab window, demo images (200 pairs, 2.4 MP), everything included, in s:
 | Rust, processor | 9.8 | 6.0 |
 | Rust, graphics card | 5.7 to 6.0 (first run 7.8) | 5.0 to 5.1 (first run 7.1) |
 
-8, 12, 16 or 20 workers on the card: 5.6 / 5.1 / 5.2 / 5.2 s, so the limit of 12 in `piv.gpu_workers` fits here, too.
+8, 12, 16 or 20 workers on the card: 5.6 / 5.1 / 5.2 / 5.2 s, so the limit of 12 in `piv_rust.gpu_workers` fits here, too.
 5120 x 5120, 24 pairs, 64/32/16, `pivlab.analyze` with 20 workers: Rust card 2.2, Rust processor 1.9, MATLAB card 1.05 pairs/s.
+
+Stereo-PIV disparity (edge-stereo recording, 6174 x 4592 px, first window about 750 px, 5 pairs, 3 passes): 60 instead of 138 s. 3 of 7990 vectors differ by > 0.05 px or
+are only valid in one version, disparity map: median 0.009, max 0.1 px (estimated accuracy of the map: 0.5 px rms).
 
 Difference to MATLAB: simulated images median 0.000002 px, only single vectors in 25 megapixels differ by > 0.01 px. Jet images, 64/32/16: 0.01 to 0.03 % of the
 vectors differ by > 0.1 px, as between processor and graphics card in MATLAB (0.01 %), and 0.3 % have no vector in Rust only: dark strip at the edge, grey values change only
@@ -49,8 +52,7 @@ in dark areas (2 % of the vectors > 0.1 px; MATLAB card 0.6 %), repeated correla
 The second peak can be another one if several have the same height.
 
 ## Least squares matching
-`src/lsm.rs` = `+piv/piv_FFTlsm.m` on the processor, `src/gpu.rs` on the graphics card. PIVlab calls it with `piv.piv_FFTlsm_rust` (entry "Least squares matching (fast, Rust)", command line `Algorithm="lsm_rust"`).
-All options of `piv_FFTlsm` work: 1 to 4 passes, any even window size, mask, ROI, auto-correlation. Odd window sizes: `piv_FFTlsm` is used.
+`src/lsm.rs` = `+piv/piv_FFTlsm.m` on the processor, `src/gpu.rs` on the graphics card. All options of `piv_FFTlsm` work: 1 to 4 passes, any even window size, mask, ROI, auto-correlation. Odd window sizes: PIVlab uses `piv.piv_FFTlsm`.
 
 - `matlab_lsm_test` compares with `piv_FFTlsm` (56 cases), `matlab_lsm_dark` shows where they differ, `matlab_lsm_speed` measures the time. Unit test: `unittests/test_core_piv_fftlsm_rust.m`.
 
@@ -75,8 +77,8 @@ Series in PIVlab with reading and pre-processing, 64/32/16, 24 workers (`matlab_
 | Rust, graphics card, read-ahead (one MATLAB calculates, the workers prepare the images) | 29 | 2.3 |
 | Rust, graphics card used by several workers (own loop) | 41 / 62 / 89 / 57 (4 / 8 / 16 / 24 workers) | 1.6 / 2.2 (2 / 3 workers) |
 
-PIVlab picks the way itself (`piv.gpu_workers`): as many workers as fit into the free memory of the card (minus 10 % of its size), at most 12; read-ahead if fewer than 4 fit.
-Afterwards the workers give the memory back (`piv.release_gpu`), otherwise MATLAB's graphics card algorithms get too little. Measured through `pivlab.analyze`, 24 workers in the pool, 8 GB, pairs/s:
+PIVlab picks the way itself (`piv_rust.gpu_workers`): as many workers as fit into the free memory of the card (minus 10 % of its size), at most 12; read-ahead if fewer than 4 fit.
+Afterwards the workers give the memory back (`piv_rust.release_gpu`), otherwise MATLAB's graphics card algorithms get too little. Measured through `pivlab.analyze`, 24 workers in the pool, 8 GB, pairs/s:
 
 (Table measured before the free memory was used, with an empty card.)
 
@@ -90,7 +92,7 @@ Afterwards the workers give the memory back (`piv.release_gpu`), otherwise MATLA
 If the memory is full, Windows moves it to the normal memory: 200 pairs of 2.4 MP took 18 s with 14 workers after a run of piv_FFTmulti on the card (MATLAB keeps 1.6 GB), 6 s with the right number.
 Vulkan does not know the memory of other programs, the performance counters of Windows do (`memory_in_use` in `gpu.rs`).
 
-To go back to read-ahead only: delete the first `if` block and `all_on_the_workers` in `+piv/analyze_pairs_gpu.m`, and `+piv/gpu_workers.m`.
+To go back to read-ahead only: delete the first `if` block and `all_on_the_workers` in `+piv/analyze_pairs_gpu.m`, and `+piv_rust/gpu_workers.m`.
 
 25 megapixels: 4 workers at the same time are too much for 8 GB, the graphics card is lost (error `PIVlab:graphicsCard`).
 

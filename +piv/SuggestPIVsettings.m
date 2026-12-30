@@ -165,7 +165,7 @@ if ok==1
 			else
 				%[recommended1 recommended2 recommended3]
 				gui.custom_msgbox('msg',getappdata(0,'hgui'),'Suggestion for PIV settings',{'These are the recommendations for the size of the final interrogation area:';[''];['Based on the displacements: ' num2str(recommended1) ' pixels'];['Based on the particle count: ' num2str(recommended2) ' pixels'];['Based on practical experience: ' num2str(recommended3) ' pixels'];[''];'The settings are automatically updated with the median of the recommendation.'},'modal',{'OK'},'OK');
-				if ~ismember(get(handles.algorithm_selection,'Value'), [5 6 7]) %these algorithms use the same window sizes
+				if get(handles.algorithm_selection,'Value')~=5 %least squares matching uses the same window sizes
 					set(handles.algorithm_selection,'Value', 1)
 				end
 				set (handles.pass1_size, 'String', recommendation*2); %two times the minimum recommendation

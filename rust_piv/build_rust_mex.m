@@ -1,4 +1,4 @@
-% Build piv.rust_mex (used by piv.piv_FFTmulti_rust and piv.piv_FFTlsm_rust) from the Rust code, for all processors with AVX2.
+% Build piv_rust.rust_mex (used by piv_rust.piv_FFTmulti and piv_rust.piv_FFTlsm) from the Rust code, for all processors with AVX2.
 % Needs Rust (https://rustup.rs) and, on Windows, the Microsoft C++ build tools.
 here = fileparts(mfilename('fullpath'));
 clear mex %#ok<CLMEX>
@@ -14,5 +14,5 @@ setenv('CARGO_ENCODED_RUSTFLAGS', '');
 if status ~= 0
     error('The Rust compiler reported an error.')
 end
-copyfile(fullfile(build_folder, 'release', 'rust_piv.dll'), fullfile(fileparts(here), '+piv', ['rust_mex.' mexext]));
-disp('piv.rust_mex is ready.')
+copyfile(fullfile(build_folder, 'release', 'rust_piv.dll'), fullfile(fileparts(here), '+piv_rust', ['rust_mex.' mexext]));
+disp('piv_rust.rust_mex is ready.')

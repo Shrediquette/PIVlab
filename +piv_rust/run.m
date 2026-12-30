@@ -1,6 +1,6 @@
-function [r, discarded] = run_rust(algorithm, opts, ia, step, options)
-%RUN_RUST Start a Rust algorithm. Used by piv.piv_FFTmulti_rust and piv.piv_FFTlsm_rust.
-%   [r, discarded] = piv.run_rust(algorithm, opts, ia, step, options)
+function [r, discarded] = run(algorithm, opts, ia, step, options)
+%RUN Start a Rust algorithm. Used by piv_rust.piv_FFTmulti and piv_rust.piv_FFTlsm.
+%   [r, discarded] = piv_rust.run(algorithm, opts, ia, step, options)
 %   algorithm   'fft' or 'lsm'
 %   opts        inputs of these functions (image1, image2, mask_inpt, roi_inpt, use_gpu)
 %   ia, step    window size of every pass, step of the first pass
@@ -28,8 +28,8 @@ if size(A, 1) < min_size || size(A, 2) < min_size
         '(at least %d x %d px are needed). Use a smaller interrogation area or a larger ROI.'], ...
         size(A, 2), size(A, 1), ia(1), min_size, min_size);
 end
-use_gpu = double(opts.use_gpu == 1 && piv.rust_gpu_available);
-[r, discarded] = piv.rust_mex(algorithm, A, B, masked, ia, step, double(options), maxNumCompThreads, use_gpu);
+use_gpu = double(opts.use_gpu == 1 && piv_rust.gpu_available);
+[r, discarded] = piv_rust.rust_mex(algorithm, A, B, masked, ia, step, double(options), maxNumCompThreads, use_gpu);
 r(:, :, 1) = r(:, :, 1) + xroi;
 r(:, :, 2) = r(:, :, 2) + yroi;
 end

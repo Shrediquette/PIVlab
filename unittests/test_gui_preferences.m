@@ -28,7 +28,7 @@ end
 %% ================================================================== remembered for the next start
 
 function test_first_start_without_preferences(testCase)
-if ispref('PIVlab'), rmpref('PIVlab'); end
+setappdata(0, 'PIVlab_test_preferences', struct());
 helper_start_pivlab();
 testCase.verifyEqual(gui.retr('pathname'), fullfile(testCase.TestData.Root, 'Example_data'));
 testCase.verifyEqual(gui.retr('ui_mode'), 'advanced');
@@ -37,39 +37,40 @@ testCase.verifyEqual(gui.retr('panelwidth'), default_panelwidth());
 hgui = getappdata(0,'hgui');
 testCase.verifyEqual(isequal(gui.retr('darkmode'), 1), strcmpi(hgui.Theme.BaseColorStyle,'dark'));
 helper_close_pivlab();
-testCase.verifyFalse(ispref('PIVlab','ui_mode'), 'nothing stored without a change');
+testCase.verifyFalse(isfield(getappdata(0,'PIVlab_test_preferences'),'ui_mode'), 'nothing stored without a change');
 end
 
 function test_never_use_the_graphics_card(testCase)
-if ispref('PIVlab'), rmpref('PIVlab'); end
-[used, text] = piv.gpu_status('lsm_rust', [1000 1000]);
-testCase.verifyEqual(used, piv.rust_gpu_available);
-testCase.verifySubstring(text, 'Graphics card: ');
-testCase.verifyFalse(piv.gpu_status('lsm_rust', [60000 60000]), 'too little memory');
-testCase.verifyFalse(piv.gpu_status('dcc', [1000 1000]));
+setappdata(0, 'PIVlab_test_preferences', struct());
 helper_start_pivlab();
 h = gui.gethand;
 testCase.verifyEqual(get(h.always_processor,'Value'), 0);
-set(h.always_processor,'Value',1); gui.always_processor_Callback(h.always_processor,[],[]);
-piv.sett_Callback
+set(h.always_processor,'Value',1); piv.sett_Callback
+s = piv.settings_from_gui(h); % algorithm 1
+testCase.verifyEqual(s.use_gpu, double(piv_rust.gpu_available || piv.gpu_available));
+[~, text] = piv.calculation_status(s, [1000 1000]);
+testCase.verifySubstring(text{2}, 'Graphics card: ');
+if piv_rust.gpu_available
+    testCase.verifyFalse(piv.calculation_status(s, [60000 60000]), 'too little memory');
+end
+gui.always_processor_Callback(h.always_processor,[],[]);
 algorithms = piv.algorithm_names;
 for k = 1:numel(algorithms)
     set(h.algorithm_selection,'Value',k); gui.update_dependent_controls;
     testCase.verifyEqual(piv.settings_from_gui(h).use_gpu, 0);
-    testCase.verifySubstring(get(h.gpu_status,'String'), 'not used');
+    testCase.verifySubstring(strjoin(get(h.calculation_status,'String')), 'not used');
 end
 helper_start_pivlab();
 h = gui.gethand;
 testCase.verifyEqual(get(h.always_processor,'Value'), 1, 'remembered');
 helper_close_pivlab();
-rmpref('PIVlab');
 end
 
 function test_colours_follow_the_matlab_theme(testCase)
 % without a theme chosen in PIVlab, the PIVlab colours follow a change of the MATLAB theme (as the
 % system theme, which the first window of a MATLAB session without desktop gets only some seconds
 % after it was made): the controls are built again, the open panel and the images stay, nothing is stored
-if ispref('PIVlab'), rmpref('PIVlab'); end
+setappdata(0, 'PIVlab_test_preferences', struct());
 testCase.addTeardown(@clear_temporary_matlab_theme);
 testCase.addTeardown(@helper_close_pivlab);   % runs first: PIVlab is closed before the MATLAB theme goes back
 helper_start_pivlab();
@@ -84,7 +85,7 @@ testCase.verifyEqual(strcmpi(hgui.Theme.BaseColorStyle,'dark'), ~dark_before, 'w
 testCase.verifyEqual(get(h.zoomon,'CData'), zoom_icon(~dark_before), 'controls built again in the new colours');
 testCase.verifyEqual(char(get(findobj(hgui,'Tag','multip04'),'Visible')), 'on', 'the open panel stays open');
 testCase.verifyEqual(get(h.filenamebox,'String'), gui.retr('filename'), 'images still loaded');
-testCase.verifyFalse(ispref('PIVlab','dark_mode_theme'), 'the theme is not stored');
+testCase.verifyFalse(isfield(getappdata(0,'PIVlab_test_preferences'),'dark_mode_theme'), 'the theme is not stored');
 set_temporary_matlab_theme(dark_before);
 testCase.verifyTrue(wait_for(@() isequal(gui.retr('darkmode'), 1) == dark_before), 'and back');
 % controls that are disabled after the start stay disabled after the next busy phase (gui.toolsavailable)
@@ -94,7 +95,7 @@ end
 
 function test_theme_change_waits_while_pivlab_is_busy(testCase)
 % the controls are not built again while PIVlab is busy, but when it is done
-if ispref('PIVlab'), rmpref('PIVlab'); end
+setappdata(0, 'PIVlab_test_preferences', struct());
 testCase.addTeardown(@clear_temporary_matlab_theme);
 testCase.addTeardown(@helper_close_pivlab);   % runs first: PIVlab is closed before the MATLAB theme goes back
 helper_start_pivlab();
@@ -109,7 +110,7 @@ end
 
 function test_chosen_theme_does_not_follow_matlab(testCase)
 % a theme chosen in PIVlab (stored in the preferences) stays when the MATLAB theme changes
-if ispref('PIVlab'), rmpref('PIVlab'); end
+setappdata(0, 'PIVlab_test_preferences', struct());
 testCase.addTeardown(@clear_temporary_matlab_theme);
 testCase.addTeardown(@helper_close_pivlab);   % runs first: PIVlab is closed before the MATLAB theme goes back
 gui.set_preference('dark_mode_theme', 1);
@@ -123,7 +124,7 @@ end
 
 function test_preferences_are_remembered(testCase)
 root = testCase.TestData.Root;
-if ispref('PIVlab'), rmpref('PIVlab'); end
+setappdata(0, 'PIVlab_test_preferences', struct());
 helper_start_pivlab();
 h = gui.gethand;
 % last folder (stored when PIVlab is closed) and sequencing style of the file dialog
@@ -172,7 +173,7 @@ for k = 1:numel(overlays)
     testCase.verifyEqual(settings.acquisition.(overlays{k}), 0, [overlays{k} ': the live overlays and Save always start unticked']);
 end
 testCase.verifyEqual(get(gui.gethand().ac_imgamount, 'Enable'), 'off', 'Save unticked: image amount disabled');
-rmpref('PIVlab', 'last_acquisition_settings');
+setappdata(0, 'PIVlab_test_preferences', struct());
 end
 
 %% ================================================================== rebuilding the window

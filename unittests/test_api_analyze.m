@@ -62,8 +62,9 @@ b = pivlab.analyze(imgs, RepeatLastPass=true, RepeatLastPassThreshold=10, Pairs=
 testCase.verifyNotEqual(a.px.u_raw, b.px.u_raw);
 % Uncertainty: map in res, derive can show it
 r = pivlab.analyze(imgs, Uncertainty=true, Pairs=1, Verbose=false);
+m = pivlab.analyze(imgs, Rust=false, Pairs=1, Verbose=false); % uncertainty: always the MATLAB version
 testCase.verifyEqual(size(r.px.uncertainty), size(r.px.u));
-testCase.verifyEqual(r.px.u_raw, ref.px.u_raw);
+testCase.verifyEqual(r.px.u_raw, m.px.u_raw);
 [~, um] = pivlab.derive(r, "uncertainty");
 testCase.verifyGreaterThan(nnz(isfinite(um)), 0.5*numel(um));
 testCase.verifyEqual(helper_error_id('pivlab.derive', ref, "uncertainty"), 'pivlab:derive:notAvailable');
@@ -278,56 +279,49 @@ out = helper_warning_message('pivlab:analyze:noEffect', 'pivlab.analyze', imgs, 
 testCase.verifySubstring(out, 'GPU has no effect');
 end
 
-function test_analyze_lsm_rust(testCase)
-% Rust version of the least squares matching: same result, serial, parallel and with the graphics card (if there is one)
+function test_rust_and_matlab_version(testCase)
+% The Rust version is used automatically: same result as the MATLAB version, serial, parallel and with the graphics card
 imgs = testCase.TestData.Imgs;
-m = pivlab.analyze(imgs, Algorithm="lsm", Verbose=false);
-r = pivlab.analyze(imgs, Algorithm="lsm_rust", Verbose=false);
-testCase.verifyEqual(r.settings.analysis.Algorithm, "lsm_rust");
-testCase.verifyEqual(r.px.x, m.px.x);
-d = abs(double(r.px.u_raw(:)) - double(m.px.u_raw(:)));
-testCase.verifyLessThan(median(d, 'omitnan'), 1e-4);
-testCase.verifyLessThan(mean(d > 0.01), 0.01);
-p = pivlab.analyze(imgs, Algorithm="lsm_rust", Parallel=true, Verbose=false);
-d = abs(double(r.px.u_raw(:)) - double(p.px.u_raw(:)));
-testCase.verifyLessThan(mean(d > 1e-3), 0.01);
-g = pivlab.analyze(imgs, Algorithm="lsm_rust", GPU=true, Verbose=false);
-testCase.verifyEqual(g.px.x, r.px.x);
-d = abs(double(r.px.u_raw(:)) - double(g.px.u_raw(:)));
-testCase.verifyLessThan(median(d, 'omitnan'), 1e-4);
-testCase.verifyLessThan(mean(d > 0.01), 0.01);
-p = pivlab.analyze(imgs, Algorithm="lsm_rust", GPU=true, Parallel=true, Verbose=false);
-testCase.verifyEqual(p.px.u_raw, g.px.u_raw);
-% small images: several workers use the graphics card, large ones: only one MATLAB
-if piv.rust_gpu_available
-    pool = gcp('nocreate');
-    small = piv.gpu_workers(struct('algorithm', 'lsm_rust'), [1000 1000]);
-    testCase.verifyLessThanOrEqual(small, pool.NumWorkers);
-    testCase.verifyEqual(piv.gpu_workers(struct('algorithm', 'lsm_rust'), [60000 60000]), 0);
-    testCase.verifyEqual(piv.gpu_workers(struct('algorithm', 'lsm'), [1000 1000]), 0);
+algorithms = ["fft", "lsm"];
+for a = 1:2
+    name = algorithms(a);
+    s = {'Algorithm', name, 'Verbose', false, 'Passes', 3, 'PassSizes', [32 16]};
+    m = pivlab.analyze(imgs, 'Rust', false, s{:});
+    r = pivlab.analyze(imgs, s{:});
+    testCase.verifyEqual(r.settings.analysis.Rust, true);
+    testCase.verifyEqual(~isequaln(r.px.u_raw, m.px.u_raw), piv_rust.available, name); % rounding: not exactly the same
+    testCase.verifyEqual(r.px.x, m.px.x);
+    d = abs(double(r.px.u_raw(:)) - double(m.px.u_raw(:)));
+    testCase.verifyLessThan(median(d, 'omitnan'), 1e-4, name);
+    testCase.verifyLessThan(mean(d > 0.01), 0.01, name);
+    p = pivlab.analyze(imgs, 'Parallel', true, s{:});
+    d = abs(double(r.px.u_raw(:)) - double(p.px.u_raw(:)));
+    testCase.verifyLessThan(mean(d > 1e-3), 0.01, name);
+    g = pivlab.analyze(imgs, 'GPU', true, s{:});
+    testCase.verifyEqual(g.px.x, r.px.x);
+    d = abs(double(r.px.u_raw(:)) - double(g.px.u_raw(:)));
+    testCase.verifyLessThan(median(d, 'omitnan'), 1e-4, name);
+    testCase.verifyLessThan(mean(d > 0.01), 0.01, name);
+    if piv_rust.gpu_available
+        p = pivlab.analyze(imgs, 'GPU', true, 'Parallel', true, s{:});
+        testCase.verifyEqual(p.px.u_raw, g.px.u_raw, name);
+        % small images: several workers use the graphics card, large ones: only one MATLAB
+        pool = gcp('nocreate');
+        testCase.verifyLessThanOrEqual(piv_rust.gpu_workers(struct('algorithm', name), [1000 1000]), pool.NumWorkers);
+        testCase.verifyEqual(piv_rust.gpu_workers(struct('algorithm', name), [60000 60000]), 0);
+    end
 end
 end
 
-function test_analyze_fft_rust(testCase)
-% Rust version of the FFT algorithm: same result, serial, parallel and with the graphics card (if there is one)
+function test_options_that_need_the_matlab_version(testCase)
+% uncertainty, odd window sizes: PIVlab picks the MATLAB version
 imgs = testCase.TestData.Imgs;
-s = {'Verbose', false, 'Passes', 3, 'PassSizes', [32 16]};
-m = pivlab.analyze(imgs, 'Algorithm', "fft", s{:});
-r = pivlab.analyze(imgs, 'Algorithm', "fft_rust", s{:});
-testCase.verifyEqual(r.settings.analysis.Algorithm, "fft_rust");
-testCase.verifyEqual(r.px.x, m.px.x);
-d = abs(double(r.px.u_raw(:)) - double(m.px.u_raw(:)));
-testCase.verifyLessThan(median(d, 'omitnan'), 1e-4);
-testCase.verifyLessThan(mean(d > 0.01), 0.01);
-p = pivlab.analyze(imgs, 'Algorithm', "fft_rust", 'Parallel', true, s{:});
-d = abs(double(r.px.u_raw(:)) - double(p.px.u_raw(:)));
-testCase.verifyLessThan(mean(d > 1e-3), 0.01);
-g = pivlab.analyze(imgs, 'Algorithm', "fft_rust", 'GPU', true, s{:});
-d = abs(double(r.px.u_raw(:)) - double(g.px.u_raw(:)));
-testCase.verifyLessThan(median(d, 'omitnan'), 1e-4);
-testCase.verifyLessThan(mean(d > 0.01), 0.01);
-p = pivlab.analyze(imgs, 'Algorithm', "fft_rust", 'GPU', true, 'Parallel', true, s{:});
-testCase.verifyEqual(p.px.u_raw, g.px.u_raw);
+options = {{'Uncertainty', true}, {'Passes', 1, 'InterrogationArea', 65, 'Step', 32}};
+for k = 1:2
+    m = pivlab.analyze(imgs, options{k}{:}, 'Rust', false, 'Pairs', 1, 'Verbose', false);
+    r = pivlab.analyze(imgs, options{k}{:}, 'Pairs', 1, 'Verbose', false);
+    testCase.verifyEqual(r.px.u_raw, m.px.u_raw);
+end
 end
 
 function test_analyze_dcc(testCase)

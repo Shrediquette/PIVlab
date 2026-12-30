@@ -1,9 +1,9 @@
-% Compare piv.piv_FFTmulti_rust (processor, graphics card) with piv.piv_FFTmulti: Jet example images and simulated images, many settings.
+% Compare piv_rust.piv_FFTmulti (processor, graphics card) with piv.piv_FFTmulti: Jet example images and simulated images, many settings.
 % Reference: piv.piv_FFTmulti on the graphics card. CASES (optional): numbers of the settings, IMAGES: numbers of the images
 here = fileparts(mfilename('fullpath'));
 root = fileparts(here);
 addpath(root);
-assert(piv.rust_available, 'piv.rust_mex does not run here')
+assert(piv_rust.available, 'piv_rust.rust_mex does not run here')
 folder = fullfile(root, 'Example_data');
 images = {};
 for i = 1:2
@@ -64,7 +64,7 @@ for i = IMAGES
                 if ~piv.gpu_available, continue, end
                 [text2, r{:}] = evalc('piv.piv_FFTmulti(set{:}, ''use_gpu'', 1)');
             else
-                [text2, r{:}] = evalc('piv.piv_FFTmulti_rust(set{:}, ''use_gpu'', double(use_gpu))');
+                [text2, r{:}] = evalc('piv_rust.piv_FFTmulti(set{:}, ''use_gpu'', double(use_gpu))');
             end
             d = abs(double([m{3}(:) - r{3}(:); m{4}(:) - r{4}(:)]));
             known = sort(d(~isnan(d)));

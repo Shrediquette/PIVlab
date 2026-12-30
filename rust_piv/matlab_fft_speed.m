@@ -1,4 +1,4 @@
-% Time of piv.piv_FFTmulti_rust and piv.piv_FFTmulti without reading and pre-processing, and the difference of the vectors
+% Time of piv_rust.piv_FFTmulti and piv.piv_FFTmulti without reading and pre-processing, and the difference of the vectors
 % (simulated particles, known displacement; 1392 x 1040, 2560 x 2160 and 5120 x 5120 px). Run it alone.
 root = fileparts(fileparts(mfilename('fullpath')));
 addpath(root);
@@ -26,7 +26,7 @@ for method = 1:4
             for k = 1:runs + 1 % the first one does not count
                 tic
                 if method == 2 || method == 3
-                    [~, ~, u, v] = piv.piv_FFTmulti_rust(s{:});
+                    [~, ~, u, v] = piv_rust.piv_FFTmulti(s{:});
                 else
                     [~, ~, u, v] = piv.piv_FFTmulti(s{:});
                 end

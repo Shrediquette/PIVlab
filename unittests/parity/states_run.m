@@ -34,8 +34,7 @@ C = {
     'passes_on',      'images',  'multip04', {'pass2_enable',0; 'pass2_enable',1; 'pass3_enable',1; 'pass4_enable',1}
     'passes_off',     'images',  'multip04', {'pass4_enable',1; 'pass3_enable',0; 'pass2_enable',0; 'pass4_enable',1}
     'pass_sizes',     'images',  'multip04', {'pass2_size','48'; 'pass3_enable',1; 'pass3_size','20'; 'pass4_enable',1; 'pass4_size','12'}
-    'repeat_last',    'images',  'multip04', {'repeat_last_enable',1; 'pass2_enable',0; 'pass2_enable',1; 'repeat_last_enable',0}
-    'algo_ensemble',  'images',  'multip04', {'pass3_enable',1; 'repeat_last_enable',1; 'algorithm_selection',2; 'algorithm_selection',1}
+    'algo_ensemble',  'images',  'multip04', {'pass3_enable',1; 'algorithm_selection',2; 'algorithm_selection',1}
     'algo_ofv',       'images',  'multip04', {'pass4_enable',1; 'algorithm_selection',4; 'algorithm_selection',3; 'algorithm_selection',1}
     'derive_scale',   'results', 'multip08', {'autoscaler',0; 'autoscaler',1}
     'derive_smooth',  'results', 'multip08', {'smooth_mode',2; 'smooth_mode',3; 'smooth_mode',4; 'smooth_mode',1}

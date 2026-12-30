@@ -5,13 +5,13 @@ function tests = test_core_scene3d
 tests = functiontests(localfunctions);
 end
 
-function setupOnce(testCase)
+function setupOnce(~)
 addpath(helper_root());
-testCase.TestData.prefs = helper_save_preferences();
+setappdata(0, 'PIVlab_test_preferences', struct()); % not the user's preferences, see helper_setup_once
 end
 
-function teardownOnce(testCase)
-helper_restore_preferences(testCase.TestData.prefs);
+function teardownOnce(~)
+rmappdata(0, 'PIVlab_test_preferences');
 end
 
 function teardown(~)

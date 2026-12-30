@@ -1,4 +1,4 @@
-% Time of piv.piv_FFTlsm_rust and piv.piv_FFTlsm (64/32/16 and 64/32 px), without reading and pre-processing. Run it alone.
+% Time of piv_rust.piv_FFTlsm and piv.piv_FFTlsm (64/32/16 and 64/32 px), without reading and pre-processing. Run it alone.
 root = fileparts(fileparts(mfilename('fullpath')));
 addpath(root);
 A = imread(fullfile(root, 'Example_data', 'Jet_0001A.jpg')); A = A(:, :, 1);
@@ -13,12 +13,12 @@ for i = 1:2
         s = {'image1', images{i, 1}, 'image2', images{i, 2}, 'interrogationarea', 64, 'step', 32, 'passes', passes, 'int2', 32, 'int3', 16};
         fprintf('%d x %d px, %d passes, ms per pair:', size(images{i, 1}, 2), size(images{i, 1}, 1), passes)
         maxNumCompThreads(1);
-        rust = measure(@piv.piv_FFTlsm_rust, s, 5); matlab = measure(@piv.piv_FFTlsm, s, 2);
+        rust = measure(@piv_rust.piv_FFTlsm, s, 5); matlab = measure(@piv.piv_FFTlsm, s, 2);
         fprintf(' one core: MATLAB %.0f, Rust %.0f (%.1fx)', matlab, rust, matlab/rust)
         maxNumCompThreads(cores);
-        rust = measure(@piv.piv_FFTlsm_rust, s, 10); matlab = measure(@piv.piv_FFTlsm, s, 3);
+        rust = measure(@piv_rust.piv_FFTlsm, s, 10); matlab = measure(@piv.piv_FFTlsm, s, 3);
         fprintf(' | all %d cores: MATLAB %.0f, Rust %.0f (%.1fx)', cores, matlab, rust, matlab/rust)
-        fprintf(' | Rust graphics card %.0f', measure(@piv.piv_FFTlsm_rust, [s {'use_gpu', 1}], 10))
+        fprintf(' | Rust graphics card %.0f', measure(@piv_rust.piv_FFTlsm, [s {'use_gpu', 1}], 10))
         card = measure(@piv.piv_FFTlsm, [s {'use_gpu', 1}], 5);
         multi = measure(@piv.piv_FFTmulti, s, 3);
         fprintf(' | MATLAB graphics card %.0f | piv_FFTmulti all cores %.0f\n', card, multi)

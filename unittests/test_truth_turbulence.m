@@ -41,7 +41,6 @@ D.n = n;
 D.Stereo = helper_truth_set(res, u, v, w);
 D.Flat = helper_truth_set(res, u, v);
 D.Dir = testCase.TestData.Dir;
-D.Preferences = testCase.TestData.Preferences;
 D.Root = testCase.TestData.Root;
 testCase.TestData = D;
 end

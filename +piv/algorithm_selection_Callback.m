@@ -5,20 +5,6 @@ batchModeActive=gui.retr('batchModeActive');
 if isempty (batchModeActive)
 	batchModeActive = 0;
 end
-if (selection ==6 || selection ==7) && ~piv.rust_available
-	if selection ==6
-		selection=5;
-	else
-		selection=1;
-	end
-	set(hObject,'Value',selection)
-	if ~batchModeActive
-		gui.custom_msgbox('warn',getappdata(0,'hgui'),'Rust version not available','The Rust version does not run on this computer. It needs Windows and a processor with AVX2 (Intel since 2013, AMD since 2015). The MATLAB version is selected instead, it gives the same results.','modal');
-	end
-end
-if ismember(selection, [2 5 6]) % ensemble, least squares matching: no repeated last pass
-	set(handles.repeat_last_enable,'Value',0)
-end
 gui.update_dependent_controls(handles)
 if selection ==4 %wOFV
 	delete (findobj('tag','intareadispl'))%do not display visuals about interrogation area

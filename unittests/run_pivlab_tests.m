@@ -13,8 +13,8 @@ function results = run_pivlab_tests(group)
 %   or the name of one test file, e.g. 'test_gui_sessions'.
 %
 %   Do not run the GUI groups while you use PIVlab with a camera in another MATLAB (imaqreset in the
-%   test MATLAB can block). Your PIVlab preferences are saved before every test file and restored
-%   afterwards (see helper_save_preferences). See README.md for what each file tests.
+%   test MATLAB can block). Your PIVlab preferences are not touched
+%   (see helper_setup_once). See README.md for what each file tests.
 if nargin < 1
     group = 'all';
 end

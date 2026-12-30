@@ -245,7 +245,6 @@ variants = {
     'corrq3',      @() set_popup(h.correlation_robustness,3,@piv.CorrQuality)
     'subpix2',     @() set(h.subpixel_estimator,'Value',2)
     'maskauto',    @() set(h.disable_autocorrelation,'Value',1)
-    'repeatlast',  @() set_repeat_last(h)
     'uncertainty', @() set(h.uncertainty_enable,'Value',1)
     };
 for k = 1:size(variants,1)
@@ -764,13 +763,9 @@ set(hc,'Value',val);
 try, cb(hc,[],[]); catch, end
 end
 
-function set_repeat_last(h)
-set(h.repeat_last_enable,'Value',1); set(h.repeat_last_threshold,'String','0.025');
-end
-
 function reset_variant(h)
 set(h.correlation_robustness,'Value',1); set(h.subpixel_estimator,'Value',1); set(h.disable_autocorrelation,'Value',0);
-set(h.repeat_last_enable,'Value',0); set(h.uncertainty_enable,'Value',0);
+set(h.uncertainty_enable,'Value',0);
 end
 
 function set_control(hc, val)

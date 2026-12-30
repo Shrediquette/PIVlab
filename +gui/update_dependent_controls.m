@@ -12,10 +12,10 @@ end
 
 %% PIV settings
 algorithm = get(handles.algorithm_selection, 'Value');
-is_fft = algorithm == 1 || algorithm == 7;               % 7: Rust version
+is_fft = algorithm == 1;
 is_ensemble = algorithm == 2;
 is_ofv = algorithm == 4;
-is_lsm = algorithm == 5 || algorithm == 6;               % FFT + adaptive least squares matching, 6: Rust version
+is_lsm = algorithm == 5;                                 % FFT + adaptive least squares matching
 show(handles.uipanel42, is_fft || is_ensemble || is_lsm); % passes 2-4
 show(handles.uipanel41, ~is_ofv);                        % pass 1
 show(handles.correlation_robustness, is_fft || is_ensemble);
@@ -32,19 +32,15 @@ show(handles.SuggestSettings, true);
 show(handles.uncertainty_enable, is_fft);
 show([handles.text_parallelpatches handles.ofv_parallelpatches], isequal(gui.retr('parallel'), 1)); % optical flow patches: parallel processing only
 
-pass2 = get(handles.pass2_enable, 'Value') == 1;
-enable(handles.pass2_size, pass2);
+enable(handles.pass2_size, get(handles.pass2_enable, 'Value') == 1);
 enable(handles.pass3_size, get(handles.pass3_enable, 'Value') == 1);
 enable(handles.pass4_size, get(handles.pass4_enable, 'Value') == 1);
-repeat_possible = pass2 && ~is_ensemble && ~is_lsm;
-enable(handles.repeat_last_enable, repeat_possible);
-enable(handles.repeat_last_threshold, repeat_possible && get(handles.repeat_last_enable, 'Value') == 1);
 set(handles.pass2_step, 'String', half_of(handles.pass2_size));
 set(handles.pass3_step, 'String', half_of(handles.pass3_size));
 set(handles.pass4_step, 'String', half_of(handles.pass4_size));
 piv.overlappercent % overlap of the pass 1 windows in %
 if strcmp(get(handles.multip04, 'Visible'), 'on')    % looking for the graphics card takes a moment: not at the start of PIVlab
-    piv.update_gpu_status(handles)
+    piv.update_calculation_status
 end
 
 %% Vector validation

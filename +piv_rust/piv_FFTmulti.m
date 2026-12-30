@@ -1,11 +1,10 @@
-function [xtable, ytable, utable, vtable, typevector, correlation_map, correlation_matrices, all_xy_tables, utable2, vtable2, uncertainty_map] = piv_FFTmulti_rust(opts)
-%PIV_FFTMULTI_RUST Same calculation as piv.piv_FFTmulti, but much faster.
+function [xtable, ytable, utable, vtable, typevector, correlation_map, correlation_matrices, all_xy_tables, utable2, vtable2, uncertainty_map] = piv_FFTmulti(opts)
+%PIV_FFTMULTI Same calculation as piv.piv_FFTmulti, but much faster.
 %   Inputs and outputs: see piv.piv_FFTmulti. use_gpu = 1 works with all graphics cards that support Vulkan
-%   (see piv.rust_gpu_available), and does not need the Parallel Computing Toolbox. If the graphics card fails, the
+%   (see piv_rust.gpu_available), and does not need the Parallel Computing Toolbox. If the graphics card fails, the
 %   error has the identifier PIVlab:graphicsCard.
-%   The calculation is done by the MEX file piv.rust_mex, written in Rust (source code: rust_piv, built with
-%   rust_piv/build_rust_mex.m). If it does not run on this computer, or if it does not have one of the options
-%   (see piv.rust_fft_possible), piv.piv_FFTmulti is used.
+%   The calculation is done by the MEX file piv_rust.rust_mex, written in Rust (source code: rust_piv, built with
+%   rust_piv/build_rust_mex.m). piv_rust.possible tells if it can calculate an analysis; if not: error PIVlab:notInRust.
 arguments
     opts.image1
     opts.image2
@@ -35,17 +34,14 @@ if isempty(opts.step), opts.step = opts.interrogationarea / 2; end
 if isempty(opts.int2), opts.int2 = opts.interrogationarea / 2; end
 if isempty(opts.int3), opts.int3 = opts.int2 / 2; end
 if isempty(opts.int4), opts.int4 = opts.int3 / 2; end
-[possible, ia] = piv.rust_fft_possible(opts);
+[possible, ia, reason] = piv_rust.possible('fft', opts);
 if ~possible
-    settings = namedargs2cell(opts);
-    [xtable, ytable, utable, vtable, typevector, correlation_map, correlation_matrices, all_xy_tables, utable2, vtable2, uncertainty_map] = ...
-        piv.piv_FFTmulti(settings{:});
-    return
+    error('PIVlab:notInRust', 'The Rust version cannot calculate this (%s). Use piv.piv_FFTmulti.', reason)
 end
 
 options = [strcmp(opts.imdeform, '*spline'), strcmp(opts.imdeform_last_pass, '*spline'), opts.do_linear_correlation == 1, ...
     opts.repeat == 1, opts.repeat_last_pass == 1, opts.delta_diff_min, opts.mask_auto == 1, opts.limit_peak_search_area == 1, opts.subpixfinder == 2];
-[r, discarded] = piv.run_rust('fft', opts, ia, double(opts.step), options);
+[r, discarded] = piv_rust.run('fft', opts, ia, double(opts.step), options);
 if opts.passes > 1 && discarded > 33 && opts.show_warnings
     level = 'Problematic';
     if discarded >= 75, level = 'Very bad'; end

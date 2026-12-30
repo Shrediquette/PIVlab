@@ -77,11 +77,9 @@ cases = {
     {'algorithm_selection', 3}
     {'algorithm_selection', 4}
     {'algorithm_selection', 5}
-    {'algorithm_selection', 6}
-    {'algorithm_selection', 7}
     {'pass4_enable', 1}
     {'pass2_enable', 0}
-    {'pass3_enable', 1, 'repeat_last_enable', 1}
+    {'pass3_enable', 1}
     {'autoscaler', 0}
     {'autoscale_vec', 1}
     {'smooth_mode', 3}
@@ -94,7 +92,7 @@ cases = {
     };
 callbacks = struct('algorithm_selection', 'piv.algorithm_selection_Callback', 'pass2_enable', 'piv.pass2_checkbox_Callback', ...
     'pass3_enable', 'piv.pass3_checkbox_Callback', 'pass4_enable', 'piv.pass4_checkbox_Callback', ...
-    'repeat_last_enable', 'piv.repeat_last_Callback', 'autoscaler', 'plot.autoscaler_Callback', ...
+    'autoscaler', 'plot.autoscaler_Callback', ...
     'autoscale_vec', 'plot.autoscale_vec_Callback', 'smooth_mode', 'plot.smooth_mode_Callback', ...
     'mask_basic_expert', 'mask.basic_expert_Callback', 'mask_bright_or_dark', 'mask.bright_or_dark_Callback', ...
     'binarize_enable_2', 'mask.binarize_enable_2_Callback', 'low_contrast_mask_enable', 'mask.low_contrast_mask_enable_Callback', ...
@@ -364,7 +362,7 @@ testCase.verifyEqual(gui.camera_setting('OPTRONIS_gain'), 4);
 gui.apply_settings(gui.default_settings, {'analysis'}, false);
 testCase.verifyEqual(gui.camera_setting('OPTRONIS_gain'), 4, 'only the group acquisition changes them');
 helper_close_pivlab();
-rmpref('PIVlab', 'last_acquisition_settings');
+setappdata(0, 'PIVlab_test_preferences', struct('always_processor', 1));
 end
 
 %% ------------------------------------------------------------------ helpers

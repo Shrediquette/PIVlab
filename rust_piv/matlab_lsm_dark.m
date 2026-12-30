@@ -1,4 +1,4 @@
-% Where do piv.piv_FFTlsm_rust and piv.piv_FFTlsm differ? Reference: MATLAB on the processor against MATLAB on the graphics card
+% Where do piv_rust.piv_FFTlsm and piv.piv_FFTlsm differ? Reference: MATLAB on the processor against MATLAB on the graphics card
 root = fileparts(fileparts(mfilename('fullpath')));
 addpath(root);
 for i = 1:3
@@ -6,7 +6,7 @@ for i = 1:3
     B = imread(fullfile(root, 'Example_data', sprintf('Jet_%04dB.jpg', i))); B = B(:, :, 1);
     set = {'image1', A, 'image2', B, 'interrogationarea', 64, 'step', 32, 'passes', 3, 'int2', 32, 'int3', 16};
     [x, y, u, v] = piv.piv_FFTlsm(set{:});
-    [~, ~, ur, vr] = piv.piv_FFTlsm_rust(set{:});
+    [~, ~, ur, vr] = piv_rust.piv_FFTlsm(set{:});
     [~, ~, ug, vg] = piv.piv_FFTlsm(set{:}, 'use_gpu', 1);
     bright = zeros(size(x)); % brightest pixel in 32 x 32 px around every vector
     top = imdilate(A, ones(32));

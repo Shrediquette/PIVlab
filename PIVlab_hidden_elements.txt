@@ -56,9 +56,6 @@ text163
 maxintens
 
 # ── multip04  PIV settings ──────────────────────────────────
-repeat_last_enable
-text128x
-repeat_last_threshold
 text14
 subpixel_estimator
 disable_autocorrelation

@@ -6,7 +6,7 @@ for n = 1:5
     files(2*n-1) = fullfile(here, 'data', sprintf('jet%dA.bmp', n));
     files(2*n) = fullfile(here, 'data', sprintf('jet%dB.bmp', n));
 end
-options = {'Passes', 3, 'InterrogationArea', 64, 'Step', 32, 'PassSizes', [32 16 16], 'Verbose', false};
+options = {'Rust', false, 'Passes', 3, 'InterrogationArea', 64, 'Step', 32, 'PassSizes', [32 16 16], 'Verbose', false};
 imgs = pivlab.readImages(repmat(files, 1, 32), "pairwise"); % 160 pairs
 for workers = [8 16]
     c = parcluster('Processes'); c.NumWorkers = workers;

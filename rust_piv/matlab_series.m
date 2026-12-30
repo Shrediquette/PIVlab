@@ -18,7 +18,7 @@ end
 disp(s.preprocess); disp(s.analysis)
 fid = fopen(fullfile(data, 'matlab_series.csv'), 'w');
 fprintf(fid, 'device,workers,pairs,seconds\n');
-options = {'Passes', 3, 'InterrogationArea', 64, 'Step', 32, 'PassSizes', [32 16 16], 'Verbose', false};
+options = {'Rust', false, 'Passes', 3, 'InterrogationArea', 64, 'Step', 32, 'PassSizes', [32 16 16], 'Verbose', false};
 maxNumCompThreads(1);
 imgs = pivlab.readImages(repmat(files, 1, 4), "pairwise");
 pivlab.analyze(imgs, options{:}, Pairs=1:3, Parallel=false, GPU=false); % warm up

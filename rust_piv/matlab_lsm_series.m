@@ -24,9 +24,9 @@ pool = parpool(c, 24);
 % name, files, pairs, pairs for MATLAB on the processor
 series = {'1392 x 1040', jet, 200, 100; '5120 x 5120', large, 24, 24};
 for k = 1:2
-    measure(series{k,1}, 'Rust card', series{k,2}, series{k,3}, 'lsm_rust', true)
-    measure(series{k,1}, 'Rust processor', series{k,2}, series{k,3}, 'lsm_rust', false)
-    measure(series{k,1}, 'MATLAB processor', series{k,2}, series{k,4}, 'lsm', false)
+    measure(series{k,1}, 'Rust card', series{k,2}, series{k,3}, 'lsm', true, true)
+    measure(series{k,1}, 'Rust processor', series{k,2}, series{k,3}, 'lsm', false, true)
+    measure(series{k,1}, 'MATLAB processor', series{k,2}, series{k,4}, 'lsm', false, false)
 end
 % every worker uses the graphics card, instead of only one MATLAB with read-ahead
 for workers = [4 8 16 24]
@@ -40,15 +40,15 @@ delete(pool)
 pool = parpool(c, 24);
 % at the end: MATLAB keeps the memory of the graphics card, that would slow down the Rust version
 for k = 1:2
-    measure(series{k,1}, 'MATLAB card', series{k,2}, series{k,3}, 'lsm', true)
+    measure(series{k,1}, 'MATLAB card', series{k,2}, series{k,3}, 'lsm', true, false)
 end
 delete(pool)
 rmdir(folder, 's')
 
-function measure(images, name, files, pairs, algorithm, gpu)
+function measure(images, name, files, pairs, algorithm, gpu, rust)
 all = repmat(files, 1, ceil(2 * pairs / numel(files)));
 imgs = pivlab.readImages(all(1:2*pairs), "pairwise");
-options = {'Algorithm', algorithm, 'GPU', gpu, 'Parallel', true, 'Passes', 3, 'InterrogationArea', 64, 'Step', 32, 'PassSizes', [32 16 16], 'Verbose', false};
+options = {'Algorithm', algorithm, 'GPU', gpu, 'Rust', rust, 'Parallel', true, 'Passes', 3, 'InterrogationArea', 64, 'Step', 32, 'PassSizes', [32 16 16], 'Verbose', false};
 try
     pivlab.analyze(imgs, options{:}, Pairs=1:min(pairs, 24)); % warm up
     tic
@@ -73,7 +73,7 @@ try
             k = mod(i - 1, n) + 1;
             a = piv.prepare_image(imread(A(k)), s); %#ok<PFBNS>
             b = piv.prepare_image(imread(B(k)), s); %#ok<PFBNS>
-            [~, ~, ~, ~] = piv.piv_FFTlsm_rust('image1', a, 'image2', b, common{:}); %#ok<PFBNS>
+            [~, ~, ~, ~] = piv_rust.piv_FFTlsm('image1', a, 'image2', b, common{:}); %#ok<PFBNS>
         end
         t = toc;
     end

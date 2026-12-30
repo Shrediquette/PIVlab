@@ -33,9 +33,8 @@ Notes
 
 * Do not run the GUI groups while you use PIVlab with a camera in another MATLAB: `imaqreset` in the
   test MATLAB can block.
-* Your PIVlab preferences are saved and removed before every test file and restored afterwards. If
-  a run is stopped in the middle, they are in `tempdir/PIVlab_preferences_backup.mat`:
-  `load(fullfile(tempdir,'PIVlab_preferences_backup.mat')); helper_restore_preferences(prefs)`.
+* The tests do not use your PIVlab preferences: theirs are only in the memory of the test MATLAB
+  (`PIVlab_test_preferences`, see `helper_setup_once`).
 * Tests that need data or toolboxes that are not always there are skipped (shown as "Incomplete"),
   not failed: the pco.panda images in `D:\PIV Data\micro_PIV_panda_excelitas\micro_piv_boundary_layer1`,
   the wOFV filter matrices (`+wOFV/Filter matrices`, downloaded at the first optical flow analysis),

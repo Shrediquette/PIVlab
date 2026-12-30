@@ -8,7 +8,7 @@ ok=gui.checksettings;
 if ok==1
 	resultslist=gui.retr('resultslist');
 	if ~isempty(resultslist)
-		if ~ismember(get(handles.algorithm_selection,'Value'), [1 7]) %fft only (7: Rust version, uses the MATLAB version for the matrices)
+		if get(handles.algorithm_selection,'Value') ~= 1 %fft only
 			gui.custom_msgbox('error',getappdata(0,'hgui'),'Not available','Correlation matrices are only available for the ''Multipass FFT window deformation'' algorithm','modal');
 			return
 		end
