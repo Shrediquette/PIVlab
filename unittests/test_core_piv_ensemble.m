@@ -183,6 +183,106 @@ testCase.verifyEqual(double(median(u6(:))), double(median(u2(:))), 'AbsTol', 0.1
 end
 
 % -------------------------------------------------------------------------
+% Errors of the version before 2026-12-30
+% -------------------------------------------------------------------------
+
+function test_mask_in_one_pair_only(testCase)
+% a mask in one pair removes only this pair from the average; masked in all pairs: typevector 0
+none = false(160);
+masked = none;
+masked(50:110, 50:110) = true;
+for pair = [1 6]
+    masks = {none; none; none; none; none; none};
+    masks{pair} = masked;
+    [~,~,u,~,t] = piv.piv_FFTensemble(filepath=testCase.TestData.filePaths, interrogationarea=32, ...
+        clahe=0, converted_mask=masks, use_gui=false, verbose=false);
+    testCase.verifyFalse(any(isnan(u(:))), sprintf('vectors are missing, mask in pair %d', pair));
+    testCase.verifyTrue(all(t(:) == 1));
+end
+masks = {masked; masked; masked; masked; masked; masked};
+[x,y,~,~,t,c] = piv.piv_FFTensemble(filepath=testCase.TestData.filePaths, interrogationarea=32, ...
+    clahe=0, converted_mask=masks, use_gui=false, verbose=false);
+inside = x >= 50 & x <= 110 & y >= 50 & y <= 110;
+testCase.verifyEqual(t == 0, inside);
+testCase.verifyTrue(all(c(inside) == 0));
+end
+
+function test_black_area_in_one_pair(testCase)
+files = testCase.TestData.filePaths;
+A = imread(files{3});
+A(1:80, 1:80) = 0;
+files{3} = fullfile(testCase.TestData.folder, 'black.png');
+imwrite(A, files{3});
+[~,~,u,~,~,c] = piv.piv_FFTensemble(filepath=files, interrogationarea=32, clahe=0, use_gui=false, verbose=false);
+testCase.verifyFalse(any(isnan(u(:))));
+testCase.verifyFalse(any(isnan(c(:))), 'NaN in the correlation map');
+end
+
+function test_odd_number_of_images(testCase)
+% the single image at the end is not used
+o = {'interrogationarea', 32, 'clahe', 0, 'use_gui', false, 'verbose', false};
+[~,~,u5] = piv.piv_FFTensemble('filepath', testCase.TestData.filePaths(1:5), o{:});
+[~,~,u4] = piv.piv_FFTensemble('filepath', testCase.TestData.filePaths(1:4), o{:});
+testCase.verifyEqual(u5, u4);
+end
+
+function test_different_image_sizes(testCase)
+files = testCase.TestData.filePaths;
+A = imread(files{5});
+files{5} = fullfile(testCase.TestData.folder, 'small.png');
+imwrite(A(1:150,:), files{5});
+id = helper_error_id('piv.piv_FFTensemble', 'filepath', files, 'interrogationarea', 32, 'clahe', 0, 'use_gui', false, 'verbose', false);
+testCase.verifyEqual(id, 'PIVlab:imageSize');
+end
+
+function test_images_do_not_fit_into_memory(testCase)
+% images that are not kept in the memory are prepared again in every pass: exactly the same result
+o = {'filepath', testCase.TestData.filePaths, 'interrogationarea', 64, 'passes', 3, 'use_gui', false, 'verbose', false};
+[~,~,u,v,~,c] = piv.piv_FFTensemble(o{:});
+for bytes = [0, 5*160*160] % nothing / 2 of 6 pairs in the memory
+    [~,~,u2,v2,~,c2] = piv.piv_FFTensemble(o{:}, 'image_memory', bytes);
+    testCase.verifyEqual(u2, u);
+    testCase.verifyEqual(v2, v);
+    testCase.verifyEqual(c2, c);
+end
+end
+
+function test_progress_and_cancel(testCase)
+% invisible window with the elements that are used during the analysis
+if ~isempty(getappdata(0, 'hgui'))
+    testCase.assumeFail('PIVlab is open');
+end
+window = figure('Visible', 'off');
+names = {'progress', 'overall', 'totaltime', 'vectorscale'};
+for k = 1:4
+    uicontrol(window, 'Style', 'text', 'Tag', names{k}, 'String', '1');
+end
+setappdata(window, 'pivlab_axis', axes(window));
+setappdata(window, 'handle_toolprogress_bg', uicontrol(window, 'Style', 'text'));
+setappdata(window, 'handle_toolprogress_fg', uicontrol(window, 'Style', 'text'));
+setappdata(window, 'cancel', 0);
+setappdata(0, 'hgui', window);
+o = {'filepath', testCase.TestData.filePaths, 'interrogationarea', 64, 'passes', 3, 'clahe', 0, 'cam', import.cam_settings()};
+problem = '';
+try
+    [~,~,u] = piv.piv_FFTensemble(o{:});
+    text = get(findobj(window, 'Tag', 'progress'), 'String');
+    arrows = numel(findobj(window, 'Type', 'quiver'));
+    setappdata(window, 'cancel', 1);
+    [x2,~,u2,~,~,c2] = piv.piv_FFTensemble(o{:});
+catch e
+    problem = e.message;
+end
+rmappdata(0, 'hgui');
+close(window)
+testCase.assertEmpty(problem);
+testCase.verifyNotEmpty(u);
+testCase.verifySubstring(text, 'Pass 3');
+testCase.verifyEqual(arrows, 1);
+testCase.verifyTrue(isempty(x2) && isempty(u2) && isempty(c2), 'cancel: no result');
+end
+
+% -------------------------------------------------------------------------
 % Helper
 % -------------------------------------------------------------------------
 
