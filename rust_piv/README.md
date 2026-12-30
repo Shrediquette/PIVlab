@@ -4,7 +4,8 @@ This folder: source code, build script, comparisons with MATLAB. What PIVlab nee
 `src/piv.rs` = `piv_rust.piv_FFTmulti`, `src/lsm.rs` = `piv_rust.piv_FFTlsm`.
 
 PIVlab picks the version itself (`piv.uses_rust`): Rust if it runs on this computer and has all the options (`piv_rust.possible`), otherwise MATLAB.
-Command line: `Rust=false` forces the MATLAB version. The stereo-PIV disparity analysis does the same (processor).
+Command line: `Rust=false` forces the MATLAB version. The stereo-PIV disparity analysis does the same.
+Some small window sizes, e.g. 12, 20 or 40 px, are faster on the processor (`piv_rust.gpu_windows`). All other passes run on the graphics card.
 Always MATLAB: `piv.SuggestPIVsettings` (needs correlation matrices or repeated correlation), the displacement in the live preview, ensemble.
 
 - `build_rust_mex` builds `+piv_rust/rust_mex.mexw64` (x86-64-v3). Close MATLAB first if the MEX file was used. Build files are in the temp folder.
@@ -16,7 +17,7 @@ Always MATLAB: `piv.SuggestPIVsettings` (needs correlation matrices or repeated 
 `src/piv.rs` = `+piv/piv_FFTmulti.m`. All options work, except: uncertainty, correlation matrices, odd window sizes, windows that become larger in a
 later pass. There, PIVlab uses `piv.piv_FFTmulti`.
 
-- `matlab_fft_test` compares with `piv_FFTmulti` (20 settings x 6 images), `matlab_fft_speed` measures time and difference. Unit test: `unittests/test_core_piv_fftmulti_rust.m`.
+- `matlab_fft_test` compares with `piv_FFTmulti` (23 settings x 6 images), `matlab_fft_speed` measures time and difference. Unit test: `unittests/test_core_piv_fftmulti_rust.m`.
 - Without MATLAB: `matlab -batch "matlab_reference"`, then `cargo run --release` (or `cargo run --release series`, needs `matlab_series`).
 
 Time per pair in ms, without reading and pre-processing (`matlab_fft_speed`; i9-14900K, all cores, RTX 5060 Ti, 2026-12-30):
@@ -44,6 +45,19 @@ PIVlab window, demo images (200 pairs, 2.4 MP), everything included, in s:
 
 Stereo-PIV disparity (edge-stereo recording, 6174 x 4592 px, first window about 750 px, 5 pairs, 3 passes): 60 instead of 138 s. 3 of 7990 vectors differ by > 0.05 px or
 are only valid in one version, disparity map: median 0.009, max 0.1 px (estimated accuracy of the map: 0.5 px rms).
+
+Large windows on the graphics card (2026-12-30, before: only 8, 16, 32 and 64 px). 200 pairs of 2.4 MP, 3 passes, `pivlab.analyze`, everything included, in s (8 / 20 workers):
+
+| First window, passes 2 and 3 | before | now | processor (8 workers) |
+|---|---|---|---|
+| FFT 64, 32/16 | 5.4 / 4.4 | 5.5 / 4.4 | 11.1 |
+| FFT 128, 64/32 | 6.6 / 5.4 | 5.2 / 4.4 | 11.2 |
+| FFT 256, 128/64 | 8.8 / 7.4 | 5.7 / 4.6 | 11.4 |
+| Least squares matching 128, 64/32 | 6.6 / 5.9 | 5.6 / 5.0 | 16 |
+| Least squares matching 256, 128/64 | 8.9 / 8.0 | 5.8 / 5.1 | 15 |
+
+5120 x 5120, 24 pairs, 20 workers, first window 64, 128 or 256 px: FFT 9.5 to 9.9 s (processor 12.0 to 12.5), least squares matching 128 px 9.3 s (18.1).
+Disparity (746/256 px), 8 pairs, one pass: serial 29.4 s (processor 33.0, MATLAB 60.6); with 8 or 20 workers no gain, because reading and pre-processing take most of the time.
 
 Difference to MATLAB: simulated images median 0.000002 px, only single vectors in 25 megapixels differ by > 0.01 px. Jet images, 64/32/16: 0.01 to 0.03 % of the
 vectors differ by > 0.1 px, as between processor and graphics card in MATLAB (0.01 %), and 0.3 % have no vector in Rust only: dark strip at the edge, grey values change only
@@ -101,9 +115,11 @@ almost all in the dark strip at the right edge without particles; MATLAB on the 
 Compared with a version in double precision, Rust was closer than MATLAB for Jet pairs 1 and 3. Pair 2: one vector is exactly at the limit of the median test (5.0005, limit 5).
 
 Graphics card:
-- Vulkan (package `wgpu`). Window sizes that are not 8, 16, 32 or 64 px: the FFT pass runs on the processor.
+- Vulkan (package `wgpu`). FFT up to 64 px (2^a): `small_windows.wgsl`, one workgroup calculates one window in its fast memory (32 to 48 KB). Larger windows and other sizes:
+  `large_windows.wgsl` and `fft_lines.wgsl`, windows stay in the graphics memory, FFT line by line. Sizes 2^a and 3 * 2^a directly, all others with the method of Bluestein (2 to 3x slower).
+  The processor is faster below 64 px with sizes such as 12, 20 or 40 px (`supports_fft`). `cargo run --release --example windows` compares all sizes.
 - With several cards: the one with the largest own memory. Chips without own memory are not used: Intel UHD 770 was 2 to 3.5x slower than the processor.
-- Needs 76 bytes per pixel + 0.27 GB, at most 80 % of the memory of the card. After an error of the card, PIVlab calculates the pair on the processor.
+- Least squares matching needs 76 bytes per pixel + 0.34 GB, FFT 36 (robustness Extreme: 52) + 0.12 GB, at most 80 % of the memory of the card. After an error of the card, PIVlab calculates the pair on the processor.
 - `examples/lsm_card.rs` compares processor and graphics card (argument: number of the card).
 - MATLAB does not give back the memory of the graphics card. Measure the Rust version first.
 

@@ -1,7 +1,4 @@
-// Passes of the FFT algorithm (piv.rs). One interrogation window per workgroup: correlation, first and second peak.
-// Added in front by gpu.rs: N, LOG, NN (size of the FFT, log2(N), N*N), W, WW (window size, W*W; W < N: linear correlation
-// with zeros around the window), SHIFTS (5: product of the correlation matrices of 5 shifted windows, otherwise 1),
-// PRODUCT (WW, or 1 if there is no product)
+// Passes of the FFT algorithm (piv.rs): preparation of a window, first and second peak. See windows.wgsl
 struct Pass {
     step: u32, ny: u32, nx: u32, ay: u32, ax: u32, ah: u32,
     by: u32, bx: u32, bh: u32, first: u32, last: u32, weighted: u32,
@@ -12,65 +9,19 @@ struct Pass {
 @group(0) @binding(1) var<storage, read> a: array<f32>;
 @group(0) @binding(2) var<storage, read> b: array<f32>;
 @group(0) @binding(3) var<storage, read> weight: array<f32>;
-@group(0) @binding(4) var<storage, read> tw: array<vec2<f32>>;
 @group(0) @binding(5) var<storage, read_write> result: array<vec4<f32>>; // peaks of all windows, then correlation coefficients
 
-var<workgroup> z: array<vec2<f32>, NN>;
-var<workgroup> part: array<vec4<f32>, 256>;
-var<workgroup> product: array<f32, PRODUCT>;
-
-fn mul(a: vec2<f32>, b: vec2<f32>) -> vec2<f32> {
-    return vec2(a.x * b.x - a.y * b.y, a.x * b.y + a.y * b.x);
-}
-fn rev(i: u32) -> u32 { return reverseBits(i) >> (32u - LOG); }
-
-fn place(y: u32, x: u32) -> u32 { return rev(y) + rev(x) * N; }
-
-fn all_max(v: vec4<f32>, li: u32) -> vec4<f32> {
-    part[li] = v;
-    workgroupBarrier();
-    for (var s = 128u; s > 0u; s >>= 1u) {
-        if (li < s) { part[li] = max(part[li], part[li + s]); }
-        workgroupBarrier();
-    }
-    let r = part[0];
-    workgroupBarrier();
-    return r;
-}
-fn all_sum(v: vec4<f32>, li: u32) -> vec4<f32> {
-    part[li] = v;
-    workgroupBarrier();
-    for (var s = 128u; s > 0u; s >>= 1u) {
-        if (li < s) { part[li] += part[li + s]; }
-        workgroupBarrier();
-    }
-    let r = part[0];
-    workgroupBarrier();
-    return r;
-}
-// x: largest value, y: its index (the first one), z: smallest value
-fn better(a: vec4<f32>, b: vec4<f32>) -> vec4<f32> {
-    let take = b.x > a.x || (b.x == a.x && b.y < a.y);
-    return vec4(select(a.xy, b.xy, take), min(a.z, b.z), 0.0);
-}
-fn all_peak(v: vec4<f32>, li: u32) -> vec4<f32> {
-    part[li] = v;
-    workgroupBarrier();
-    for (var s = 128u; s > 0u; s >>= 1u) {
-        if (li < s) { part[li] = better(part[li], part[li + s]); }
-        workgroupBarrier();
-    }
-    let r = part[0];
-    workgroupBarrier();
-    return r;
-}
+// results of load for peaks
+var<private> ok: bool;
+var<private> coefficient: f32;
+var<private> offset: f32; // value that the mean grey values would add to the correlation matrix
 
 // correlation matrix of the shift that was calculated last, displacement 0 in the centre, largest possible value 1
 fn one_plane(i: u32) -> f32 {
-    return z[place((i % W + N - W / 2u) % N, (i / W + N - W / 2u) % N)].x / f32(4u * NN * WW);
+    return value(place((i % W + N - W / 2u) % N, (i / W + N - W / 2u) % N)).x / (4.0 * f32(NN) * f32(WW));
 }
 fn plane(i: u32) -> f32 {
-    if (SHIFTS > 1u) { return product[i]; }
+    if (SHIFTS > 1u) { return product_at(i); }
     return one_plane(i);
 }
 var<private> rest: f32; // value outside of the search area
@@ -126,109 +77,73 @@ fn at_edge(i: u32) -> bool {
     return y == 0u || x == 0u || y == W - 1u || x == W - 1u;
 }
 
-@compute @workgroup_size(256)
-fn main(@builtin(workgroup_id) group: vec3<u32>, @builtin(local_invocation_index) li: u32) {
-    let window = group.x + group.y * 1024u;
-    let used = window < p.ny * p.nx;
+// Read a window, bring it to mean 0 and standard deviation 1
+fn load(window: u32, s: u32, li: u32) {
     let oy = (window % p.ny) * p.step;
     let ox = (window / p.ny) * p.step;
-    var ok = used;
-    var coefficient = 0.0;
-    var offset = 0.0; // value that the mean grey values would add to the correlation matrix
-    for (var s = 0u; s < SHIFTS; s++) {
-        let oa = p.ay + oy + (p.ax + ox) * p.ah + p.starts[s].x;
-        let ob = p.by + oy + (p.bx + ox) * p.bh + p.starts[s].y;
-        var high = vec4<f32>(-1e30);
-        var sum = vec4<f32>(0.0);
-        var changes = vec4<f32>(0.0); // grey values change in x (a, b), in y (a, b)
-        for (var i = li; i < NN; i += 256u) {
-            let y = i % N; let x = i / N;
-            if (y >= W || x >= W) { z[place(y, x)] = vec2(0.0); continue; }
-            let v = vec2(a[oa + y + x * p.ah], b[ob + y + x * p.bh]);
-            z[place(y, x)] = v;
-            high = max(high, vec4(v, -v));
-            sum += vec4(v, 0.0, 0.0);
-            let row = vec2(a[oa + y], b[ob + y]);
-            let column = vec2(a[oa + x * p.ah], b[ob + x * p.bh]);
-            changes = max(changes, vec4(select(vec2(0.0), vec2(1.0), v != row), select(vec2(0.0), vec2(1.0), v != column)));
-        }
-        high = all_max(high, li);
-        changes = all_max(changes, li);
-        let mean = all_sum(sum, li).xy / f32(WW);
-        // no vector: windows with only one grey value, or whose grey values change only in x or only in y,
-        // or that are partly outside of the image (-1e30, see deform.wgsl)
-        ok = ok && high.w < 1e29 && all(changes > vec4(0.5)) && all(high.xy + high.zw > 1e-6 * max(abs(high.xy), abs(high.zw)));
+    let oa = p.ay + oy + (p.ax + ox) * p.ah + p.starts[s].x;
+    let ob = p.by + oy + (p.bx + ox) * p.bh + p.starts[s].y;
+    var high = vec4<f32>(-1e30);
+    var sum = vec4<f32>(0.0);
+    var changes = vec4<f32>(0.0); // grey values change in x (a, b), in y (a, b)
+    for (var i = li; i < NN; i += 256u) {
+        let y = i % N; let x = i / N;
+        if (y >= W || x >= W) { set_value(place(y, x), vec2(0.0)); continue; }
+        let v = vec2(a[oa + y + x * p.ah], b[ob + y + x * p.bh]);
+        set_value(place(y, x), v);
+        high = max(high, vec4(v, -v));
+        sum += vec4(v, 0.0, 0.0);
+        let row = vec2(a[oa + y], b[ob + y]);
+        let column = vec2(a[oa + x * p.ah], b[ob + x * p.bh]);
+        changes = max(changes, vec4(select(vec2(0.0), vec2(1.0), v != row), select(vec2(0.0), vec2(1.0), v != column)));
+    }
+    high = all_max(high, li);
+    changes = all_max(changes, li);
+    let mean = all_sum(sum, li).xy / f32(WW);
+    // no vector: windows with only one grey value, or whose grey values change only in x or only in y,
+    // or that are partly outside of the image (-1e30, see deform.wgsl)
+    ok = ok && high.w < 1e29 && all(changes > vec4(0.5)) && all(high.xy + high.zw > 1e-6 * max(abs(high.xy), abs(high.zw)));
 
-        var products = vec4<f32>(0.0);
-        for (var i = li; i < WW; i += 256u) {
-            let k = place(i % W, i / W);
-            let v = z[k] - mean;
-            z[k] = v;
-            products += vec4(v * v, v.x * v.y, 0.0);
-        }
-        products = all_sum(products, li);
-        if (s == 0u) { coefficient = products.z / sqrt(products.x * products.y); }
-        let scale = inverseSqrt(max(products.xy / f32(WW), vec2(1e-30)));
-        if (N == W) { offset = mean.x * scale.x * mean.y * scale.y; }
-        for (var i = li; i < NN; i += 256u) { z[i] *= scale; }
-        workgroupBarrier();
-
-        // FFT of both windows at once (real and imaginary part)
-        for (var d = 0u; d < 2u; d++) {
-            for (var s = 0u; s < LOG; s++) {
-                for (var j = li; j < NN / 2u; j += 256u) {
-                    let k = j % (N / 2u); let line = j / (N / 2u);
-                    let half = 1u << s;
-                    let lo = k & (half - 1u);
-                    let e = ((k - lo) << 1u) | lo;
-                    let i0 = select(e * N + line, e + line * N, d == 0u);
-                    let i1 = select((e + half) * N + line, e + half + line * N, d == 0u);
-                    let v = mul(z[i1], tw[lo << (LOG - 1u - s)]);
-                    let u = z[i0];
-                    z[i0] = u + v;
-                    z[i1] = u - v;
-                }
-                workgroupBarrier();
-            }
-        }
-        // conj(A) * B
-        for (var i = li; i < NN; i += 256u) {
-            let m = (N - i % N) % N + ((N - i / N) % N) * N;
-            if (i <= m) {
-                let v = z[i]; let w = vec2(z[m].x, -z[m].y);
-                let f = v + w; let g = v - w;
-                let r = mul(vec2(f.x, -f.y), g);
-                z[i] = vec2(r.y, -r.x);
-                z[m] = vec2(r.y, r.x);
-            }
-        }
-        workgroupBarrier();
-        for (var d = 0u; d < 2u; d++) {
-            for (var q = 0u; q < LOG; q++) {
-                let s = LOG - 1u - q;
-                for (var j = li; j < NN / 2u; j += 256u) {
-                    let k = j % (N / 2u); let line = j / (N / 2u);
-                    let half = 1u << s;
-                    let lo = k & (half - 1u);
-                    let e = ((k - lo) << 1u) | lo;
-                    let i0 = select(e * N + line, e + line * N, d == 0u);
-                    let i1 = select((e + half) * N + line, e + half + line * N, d == 0u);
-                    let u = z[i0]; let v = z[i1];
-                    let t = tw[lo << (LOG - 1u - s)];
-                    z[i0] = u + v;
-                    z[i1] = mul(u - v, vec2(t.x, -t.y));
-                }
-                workgroupBarrier();
-            }
-        }
-        if (SHIFTS > 1u) {
-            for (var i = li; i < PRODUCT; i += 256u) {
-                product[i] = select(product[i] * one_plane(i), one_plane(i), s == 0u);
-            }
-            workgroupBarrier();
+    var products = vec4<f32>(0.0);
+    for (var i = li; i < NN; i += 256u) {
+        let y = i % N; let x = i / N;
+        if (y >= W || x >= W) { continue; }
+        let k = place(y, x);
+        let v = value(k) - mean;
+        set_value(k, v);
+        products += vec4(v * v, v.x * v.y, 0.0);
+    }
+    products = all_sum(products, li);
+    if (s == 0u) { coefficient = products.z / sqrt(products.x * products.y); }
+    let scale = inverseSqrt(max(products.xy / f32(WW), vec2(1e-30)));
+    offset = 0.0;
+    if (N == W) { offset = mean.x * scale.x * mean.y * scale.y; }
+    for (var i = li; i < NN; i += 256u) {
+        let k = place(i % N, i / N);
+        set_value(k, value(k) * scale);
+    }
+}
+// conj(A) * B
+fn multiply(li: u32) {
+    for (var i = li; i < NN; i += 256u) {
+        let m = (N - i % N) % N + ((N - i / N) % N) * N;
+        if (i <= m) {
+            let v = value(i); let w = value(m) * vec2(1.0, -1.0);
+            let f = v + w; let g = v - w;
+            let r = mul(vec2(f.x, -f.y), g);
+            set_value(i, vec2(r.y, -r.x));
+            set_value(m, vec2(r.y, r.x));
         }
     }
-
+}
+// SHIFTS > 1: multiply the correlation matrices of all shifted windows
+fn keep(s: u32, li: u32) {
+    for (var i = li; i < WW; i += 256u) {
+        if (s == 0u) { set_product(i, one_plane(i)); } else { set_product(i, product_at(i) * one_plane(i)); }
+    }
+}
+// Search the first and the second peak
+fn peaks(window: u32, li: u32) {
     // first peak
     rest = -offset; // first pass: weights against the autocorrelation
     if (p.weighted == 1u && p.first == 0u) { // limited search area
@@ -278,7 +193,7 @@ fn main(@builtin(workgroup_id) group: vec3<u32>, @builtin(local_invocation_index
             two = fit(i2, f);
         }
     }
-    if (li == 0u && used) {
+    if (li == 0u && window < p.ny * p.nx) {
         result[window] = select(vec4(NONE), vec4(one.x, one.y, two.x, two.y), ok);
         result[window + p.ny * p.nx] = vec4(coefficient, 0.0, 0.0, 0.0);
     }

@@ -307,8 +307,8 @@ for a = 1:2
         testCase.verifyEqual(p.px.u_raw, g.px.u_raw, name);
         % small images: several workers use the graphics card, large ones: only one MATLAB
         pool = gcp('nocreate');
-        testCase.verifyLessThanOrEqual(piv_rust.gpu_workers(struct('algorithm', name), [1000 1000]), pool.NumWorkers);
-        testCase.verifyEqual(piv_rust.gpu_workers(struct('algorithm', name), [60000 60000]), 0);
+        testCase.verifyLessThanOrEqual(piv_rust.gpu_workers(struct('algorithm', name, 'interrogationarea', 64, 'repeat', 0), [1000 1000]), pool.NumWorkers);
+        testCase.verifyEqual(piv_rust.gpu_workers(struct('algorithm', name, 'interrogationarea', 64, 'repeat', 0), [60000 60000]), 0);
     end
 end
 end

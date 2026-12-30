@@ -39,6 +39,9 @@ cases = {
     'mask + ROI',       [three {'mask_inpt', 1, 'roi_inpt', [21 11 250 220]}]
     'extreme mask ROI', [three high {'repeat', 1, 'mask_inpt', 1, 'roi_inpt', [21 11 250 220]}]
     '128/64',           {'passes', 2, 'interrogationarea', 128, 'step', 64, 'int2', 64}
+    '128 no autocorr.', {'passes', 1, 'interrogationarea', 128, 'step', 64, 'mask_auto', 1}
+    '200/100/48 high',  [{'passes', 3, 'interrogationarea', 200, 'step', 100, 'int2', 100, 'int3', 48} high]
+    '192/96 extreme',   [{'passes', 2, 'interrogationarea', 192, 'step', 64, 'int2', 96, 'subpixfinder', 2} high {'repeat', 1}]
     'last pass linear', [three {'imdeform_last_pass', '*linear', 'limit_peak_search_area', 0}]
     };
 if ~exist('CASES', 'var'), CASES = 1:size(cases, 1); end

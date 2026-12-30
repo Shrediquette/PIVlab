@@ -34,6 +34,8 @@ cases = {
 	{'interrogationarea', 64, 'step', 32, 'passes', 4, 'int2', 48, 'int3', 24, 'int4', 12}
 	{'interrogationarea', 48, 'step', 13, 'passes', 2, 'int2', 20}
 	{'interrogationarea', 128, 'step', 64, 'passes', 2, 'int2', 64, 'do_linear_correlation', 1}
+	{'interrogationarea', 128, 'step', 32, 'passes', 3, 'int2', 100, 'int3', 48}
+	{'interrogationarea', 100, 'step', 50, 'do_linear_correlation', 1, 'repeat', 1, 'imdeform', '*spline'}
 	{'interrogationarea', 64, 'mask_auto', 1}
 	[three {'mask_auto', 1}]
 	high
@@ -69,6 +71,21 @@ for k = 1:numel(options)
 	id = helper_error_id('piv_rust.piv_FFTmulti', 'image1', D.A, 'image2', D.B, 'interrogationarea', 64, 'step', 32, options{k}{:});
 	testCase.verifyEqual(id, 'PIVlab:notInRust', sprintf('option %d', k));
 end
+end
+
+function test_windows_for_the_graphics_card(testCase)
+s = struct('algorithm', 'fft', 'interrogationarea', 746, 'step', 373, 'passes', 2, 'int2', 256, 'int3', 128, 'int4', 128, ...
+	'do_pad', 0, 'repeat', 0, 'repeat_last_pass', 0, 'compute_uncertainty', 0, 'do_correlation_matrices', 0);
+testCase.assumeTrue(piv_rust.possible('fft', s));
+testCase.verifyTrue(piv_rust.gpu_windows(s));
+s.interrogationarea = 40; s.step = 20; s.int2 = 20;
+testCase.verifyFalse(piv_rust.gpu_windows(s), 'processor');
+s.int2 = 24;
+testCase.verifyTrue(piv_rust.gpu_windows(s));
+s.int2 = 20; s.do_pad = 1;
+testCase.verifyTrue(piv_rust.gpu_windows(s));
+s.do_pad = 0; s.algorithm = 'lsm';
+testCase.verifyTrue(piv_rust.gpu_windows(s));
 end
 
 function test_unusual_images(testCase)

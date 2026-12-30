@@ -5,6 +5,8 @@ function s = defaults()
 %     s.disparity       stereo.measure_disparity (misalignment of the two rectified views)
 %     s.reconstruction  stereo.reconstruct     (three velocity components)
 %     s.Parallel        true: parallel pool for the disparity measurement and the PIV
+%     s.Rust, s.GPU     true: use the Rust version / the graphics card for the disparity measurement if possible
+%                       (as in pivlab.analyze)
 %   Image pre-processing, PIV, vector validation and smoothing of the two cameras are ordinary
 %   PIVlab settings (pivlab.defaults), the same for both cameras.
 
@@ -53,4 +55,6 @@ s.reconstruction.SheetFromDisparity = true; % light sheet position from the disp
 s.reconstruction.DisparityGradient = true;  % correct the displacements for the varying disparity shift
 
 s.Parallel = false;
+s.Rust = true;
+s.GPU = false;
 end

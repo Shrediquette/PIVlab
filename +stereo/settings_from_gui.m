@@ -5,6 +5,7 @@ if nargin < 1
 end
 st = stereo.defaults();
 st.Parallel = isequal(gui.retr('parallel'), 1);
+st.GPU = gui.get_preference('always_processor', 0) == 0;
 if get(handles.stereo_disp_mode, 'Value') ~= 2 % automatic: the defaults
     return
 end

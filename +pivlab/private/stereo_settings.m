@@ -13,9 +13,12 @@ if isfield(S, 'stereo') && isstruct(S.stereo)
         end
     end
 end
-st.Parallel = false;
-if isfield(S, 'analysis') && isfield(S.analysis, 'Parallel') && ~isempty(S.analysis.Parallel)
-    st.Parallel = logical(S.analysis.Parallel);
+if isfield(S, 'analysis')
+    for name = ["Parallel" "Rust" "GPU"]
+        if isfield(S.analysis, name) && ~isempty(S.analysis.(name))
+            st.(name) = logical(S.analysis.(name));
+        end
+    end
 end
 names = fieldnames(given);
 for n = 1:numel(names)

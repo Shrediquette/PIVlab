@@ -4,7 +4,7 @@ function ok = runs_on_gpu(s)
 ok = false;
 if s.use_gpu == 1 && ismember(s.algorithm, {'fft', 'lsm'})
     if piv.uses_rust(s)
-        ok = piv_rust.gpu_available;
+        ok = piv_rust.gpu_available && piv_rust.gpu_windows(s);
     else
         ok = piv.gpu_available;
     end

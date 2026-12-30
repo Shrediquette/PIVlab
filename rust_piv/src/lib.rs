@@ -6,6 +6,7 @@ pub mod lsm;
 mod matlab;
 #[cfg(feature = "mex")]
 mod mex;
+pub mod particles;
 pub mod piv;
 pub mod prepare;
 pub mod series;

@@ -8,7 +8,7 @@ function disparity = measure_disparity(imgs, calib, opts, verbose, backgrounds, 
 %          (imgs{1}.preprocess.Roi, rectified coordinates) is used for both cameras: image data outside it
 %          is not used. The masks of both cameras (imgs{k}.mask) are combined for each image pair.
 %   calib  stereo.calibrate
-%   opts   stereo.defaults() (groups disparity and Parallel)
+%   opts   stereo.defaults() (groups disparity, Parallel, Rust, GPU)
 %
 % The A image of camera 1 is correlated with the A image of camera 2 (both rectified onto the common
 % grid, minimum-intensity background removed, pre-processed), for opts.disparity.Pairs image pairs
@@ -105,9 +105,9 @@ disparity_background = {imgs{1}.background, imgs{2}.background};
 
 imgs = stereo.rectified_images(imgs, calib, []);
 if auto
-    [raw, pairs, accuracy] = measure_auto(imgs, area, pairs, d, opts.Parallel, verbose, hbar, pair_units);
+    [raw, pairs, accuracy] = measure_auto(imgs, area, pairs, opts, verbose, hbar, pair_units);
 else
-    raw = measure_once(imgs, area, pairs, d, opts.Parallel, verbose, hbar, pair_units);
+    raw = measure_once(imgs, area, pairs, opts, verbose, hbar, pair_units);
     accuracy = stereo.disparity_uncertainty(area.calib, raw, d.Model);
 end
 [u_grid, v_grid, fit] = model_grid(area.calib, raw, d.Model);
@@ -128,7 +128,7 @@ inside = ~area.mask(sub2ind(size(area.mask), min(max(round(double(raw.y)), 1), s
 disparity.residual_history = zeros(0, 2);
 for it = 2:d.Passes
     imgs = stereo.rectified_images(imgs, calib, disparity);
-    raw_r = measure_once(imgs, area, pairs, d, opts.Parallel, verbose, hbar, pair_units);
+    raw_r = measure_once(imgs, area, pairs, opts, verbose, hbar, pair_units);
     [ru, rv] = model_grid(area.calib, raw_r, d.Model);
     r = sqrt(ru(inside) .^ 2 + rv(inside) .^ 2);
     disparity.residual_history(end + 1, :) = [max(r), sqrt(mean(r .^ 2))];
@@ -194,30 +194,51 @@ area.calib = calib;
 area.calib.mask = area.mask;
 end
 
-function raw = measure_once(imgs, area, pairs, d, parallel, verbose, hbar, pair_units)
+function raw = measure_once(imgs, area, pairs, opts, verbose, hbar, pair_units)
 % one disparity measurement over the selected image pairs
+d = opts.disparity;
 interrogationarea = d.InterrogationArea;
 if isempty(interrogationarea)
     interrogationarea = floor(min(area.size) / 10) * 2;
 end
 d.PassSize2 = min(d.PassSize2, round(interrogationarea / 4) * 2); % second pass at most half the first
+% multipass FFT analysis as everywhere in PIVlab (see piv.analyze_pair), only with its own window sizes
+s = struct('algorithm', 'fft', 'interrogationarea', interrogationarea, 'step', interrogationarea / 2, 'passes', 2, ...
+    'int2', d.PassSize2, 'int3', d.PassSize2, 'int4', d.PassSize2, 'subpixfinder', 1, 'imdeform', '*linear', 'roirect', [], ...
+    'mask_auto', 0, 'do_pad', 0, 'repeat', 0, 'repeat_last_pass', 0, 'delta_diff_min', 0, 'compute_uncertainty', 0, ...
+    'do_correlation_matrices', 0, 'use_rust', double(opts.Rust), 'use_gpu', double(opts.GPU));
+s.use_gpu = double(piv.runs_on_gpu(s));
 n = numel(pairs);
 out = cell(n, 1);
-if parallel
+if opts.Parallel
     if misc.pivparpool('size') == 0
         gcp();
     end
     imgs1 = imgs{1};
     imgs2 = imgs{2};
-    parfor i = 1:n
-        out{i} = disparity_pair(imgs1, imgs2, pairs(i), area, interrogationarea, d);
+    workers = Inf;
+    if s.use_gpu == 1 % several workers share the memory of the graphics card
+        workers = 0;
+        if piv.uses_rust(s)
+            workers = piv_rust.gpu_workers(s, size(area.mask));
+        end
+        if workers == 0 % too little memory: all workers, on the processor
+            s.use_gpu = 0;
+            workers = Inf;
+        end
+    end
+    parfor (i = 1:n, workers)
+        out{i} = disparity_pair(imgs1, imgs2, pairs(i), area, s, d);
         if ~isempty(hbar)
             hbar.iterate(pair_units);
         end
     end
+    if s.use_gpu == 1
+        wait(parfevalOnAll(@piv_rust.release_gpu, 0)) % the PIV analysis needs the memory, too
+    end
 else
     for i = 1:n
-        out{i} = disparity_pair(imgs{1}, imgs{2}, pairs(i), area, interrogationarea, d);
+        out{i} = disparity_pair(imgs{1}, imgs{2}, pairs(i), area, s, d);
         if ~isempty(hbar)
             hbar.iterate(pair_units);
             drawnow % the progress timer updates the GUI
@@ -225,6 +246,9 @@ else
         if verbose
             fprintf('  disparity: image pair %d of %d\n', i, n);
         end
+    end
+    if s.use_gpu == 1
+        piv_rust.release_gpu
     end
 end
 sz = size(out{1}.x);
@@ -238,10 +262,11 @@ end
 raw = raw_from_frames(out{1}.x, out{1}.y, u_filt, v_filt, u_smooth, v_smooth, d);
 end
 
-function [raw, measured, accuracy] = measure_auto(imgs, area, order, d, parallel, verbose, hbar, pair_units)
+function [raw, measured, accuracy] = measure_auto(imgs, area, order, opts, verbose, hbar, pair_units)
 % first disparity measurement with an automatic number of image pairs: batches of five pairs in the spread
 % order (stereo.disparity_pair_order) until the estimated error of the map (stereo.disparity_uncertainty) is
 % below d.AutoAccuracy or all pairs are used. At least ten pairs (five per half of the estimate).
+d = opts.disparity;
 batch_size = 5;
 n_all = numel(order);
 allotted = min(20, n_all); % pairs counted in the progress total (stereo.measure_disparity)
@@ -254,7 +279,7 @@ for first = 1:batch_size:n_all
         hbar.set_total(hbar.N + pair_units * numel(batch) * max(d.Passes, 1));
         allotted = allotted + numel(batch);
     end
-    part = measure_once(imgs, area, batch, d, parallel, verbose, hbar, pair_units);
+    part = measure_once(imgs, area, batch, opts, verbose, hbar, pair_units);
     if isempty(raw)
         raw = part;
     else
@@ -302,26 +327,17 @@ raw.u_smooth_frames = u_smooth; % to add more image pairs later (automatic numbe
 raw.v_smooth_frames = v_smooth;
 end
 
-function r = disparity_pair(imgs1, imgs2, pair, area, interrogationarea, d)
+function r = disparity_pair(imgs1, imgs2, pair, area, s, d)
 % camera 1 A image against camera 2 A image (rectified, background removed, pre-processed), only inside the
 % measurement area and outside the masks of both cameras
 image1 = area_image(imgs1, pair, area);
 image2 = area_image(imgs2, pair, area);
 mask = area.mask | camera_mask(imgs1, pair) | camera_mask(imgs2, pair);
-settings = struct('image1', image1, 'image2', image2, 'interrogationarea', interrogationarea, ...
-    'step', interrogationarea / 2, 'subpixfinder', 1, 'mask_inpt', mask, 'roi_inpt', [], 'passes', 2, 'int2', d.PassSize2, ...
-    'int3', [], 'int4', [], 'imdeform', '*linear', 'repeat', 0, 'mask_auto', 0, 'do_linear_correlation', 0, ...
-    'do_correlation_matrices', 0, 'compute_uncertainty', 0, 'repeat_last_pass', 0, 'delta_diff_min', 0);
-inputs = namedargs2cell(settings);
-if piv_rust.possible('fft', settings) % the same result, much faster
-    [x, y, u, v] = piv_rust.piv_FFTmulti(inputs{:});
-else
-    [x, y, u, v] = piv.piv_FFTmulti(inputs{:});
-end
-[u_filt, v_filt] = postproc.PIVlab_postproc(u=u, v=v, calu=1, calv=1, valid_vel=[], do_stdev_check=1, ...
+p = piv.analyze_prepared_pair(image1, image2, mask, s);
+[u_filt, v_filt] = postproc.PIVlab_postproc(u=p.u, v=p.v, calu=1, calv=1, valid_vel=[], do_stdev_check=1, ...
     stdthresh=d.StdevThreshold, do_local_median=1, neigh_thresh=d.LocalMedianThreshold);
-r.x = x;
-r.y = y;
+r.x = p.x;
+r.y = p.y;
 r.u_filt = double(u_filt);
 r.v_filt = double(v_filt);
 r.u_filt_smooth = double(misc.smoothn(u_filt, d.SmoothFrame));
