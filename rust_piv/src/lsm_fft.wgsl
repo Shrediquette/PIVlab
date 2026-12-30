@@ -11,8 +11,10 @@ struct Pass {
 
 // results of load for peaks
 var<private> ok: bool;
-var<private> coefficient: f32; // only in fft.wgsl, also offset, keep and SHIFTS > 1
+var<private> coefficient: f32; // only in fft.wgsl, also offset, size, structured, keep and SHIFTS > 1
 var<private> offset: f32;
+var<private> size: f32;
+var<private> structured: bool;
 
 // correlation matrix, displacement 0 in the centre
 fn plane(i: u32) -> f32 {

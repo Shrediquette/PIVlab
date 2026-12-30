@@ -1,8 +1,9 @@
 // Image 2 enlarged to twice the size (piv.enlarge_image), and read at the displaced positions
 struct Deform {
     step: u32, ny: u32, nx: u32, y0: u32, x0: u32, ih: u32, iw: u32, spline: u32,
-    h: u32, w: u32, start: u32, unused: u32, kernel: array<vec4<f32>, 2>,
+    h: u32, w: u32, start: u32, edge: u32, kernel: array<vec4<f32>, 2>,
 }
+// edge: outside of the image: 1 = value at its edge (with spline always), 0 = no result
 @group(0) @binding(0) var<uniform> p: Deform;
 @group(0) @binding(1) var<storage, read> source: array<f32>; // image 2, or the enlarged image
 @group(0) @binding(2) var<storage, read> uv: array<vec2<f32>>;
@@ -66,12 +67,14 @@ fn displace(@builtin(global_invocation_id) id: vec3<u32>) {
     let rest = d - whole;
     let size = vec2<i32>(i32(p.iw), i32(p.ih));
     var v = 0.0;
-    if (p.spline == 1u) {
-        var b = base; var f = rest;
+    var b = base; var f = rest;
+    if (p.spline == 1u || p.edge == 1u) {
         if (b.x < 0) { b.x = 0; f.x = 0.0; }
         if (b.y < 0) { b.y = 0; f.y = 0.0; }
         if (b.x >= size.x - 1) { b.x = size.x - 1; f.x = 0.0; }
         if (b.y >= size.y - 1) { b.y = size.y - 1; f.y = 0.0; }
+    }
+    if (p.spline == 1u) {
         let two = 2.0 * f;
         let q = vec2<i32>(floor(two));
         let g = two - floor(two);
@@ -83,15 +86,15 @@ fn displace(@builtin(global_invocation_id) id: vec3<u32>) {
             v += wx[j] * dot(wy, vec4(source[k], source[k + 1u], source[k + 2u], source[k + 3u]));
         }
     } else {
-        let outside = base.x < 0 || base.y < 0 || base.x > size.x - 1 || base.y > size.y - 1
-            || (base.x == size.x - 1 && rest.x > 0.0) || (base.y == size.y - 1 && rest.y > 0.0);
+        let outside = b.x < 0 || b.y < 0 || b.x > size.x - 1 || b.y > size.y - 1
+            || (b.x == size.x - 1 && f.x > 0.0) || (b.y == size.y - 1 && f.y > 0.0);
         if (outside) {
             v = -1e30;
         } else {
-            let b = min(base, size - 2);
-            let f = rest + vec2<f32>(base - b);
-            let k = u32(b.y + b.x * size.y);
-            v = mix(mix(source[k], source[k + 1u], f.y), mix(source[k + p.ih], source[k + p.ih + 1u], f.y), f.x);
+            let c = min(b, size - 2);
+            let g = f + vec2<f32>(b - c);
+            let k = u32(c.y + c.x * size.y);
+            v = mix(mix(source[k], source[k + 1u], g.y), mix(source[k + p.ih], source[k + p.ih + 1u], g.y), g.x);
         }
     }
     target_image[p.start + id.x + id.y * p.h] = v;

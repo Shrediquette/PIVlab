@@ -122,8 +122,8 @@ testCase.verifySubstring(text{1}, 'Version: MATLAB (');
 set(h.pass1_size,'String',''); piv.intarea_Callback % must not give an error
 set(h.pass1_size,'String','64'); piv.intarea_Callback
 set(h.algorithm_selection,'Value',2); piv.algorithm_selection_Callback(h.algorithm_selection,[],[]);
-text = get(h.calculation_status,'String'); % ensemble: MATLAB version only
-testCase.verifyEqual(text{1}, 'Version: MATLAB');
+text = get(h.calculation_status,'String'); % ensemble
+testCase.verifyEqual(strcmp(text{1}, 'Version: Rust'), piv_rust.available);
 testCase.verifyEqual(contains(text{2}, ': used'), piv.gpu_available);
 helper_close_pivlab();
 imgs = pivlab.preprocess(pivlab.readImages(J, "pairwise"), Verbose=false);

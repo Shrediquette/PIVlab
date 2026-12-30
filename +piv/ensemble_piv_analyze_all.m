@@ -87,7 +87,7 @@ if ok==1
 		video_frame_selection=gui.retr('video_frame_selection');
 		filepath=gui.retr('video_reader_object');
 	end
-	s=piv.settings_from_gui(handles); %graphics card?
+	s=piv.settings_from_gui(handles); %Rust version? graphics card?
 	try
 		[x, y, u, v, typevector,correlation_map] = piv.piv_FFTensemble( ...
 			filepath=filepath, interrogationarea=interrogationarea, ...
@@ -101,7 +101,7 @@ if ok==1
 			roi_inpt=roirect, converted_mask=converted_mask, ...
 			step=step, subpixfinder=subpixfinder, passes=passes, ...
 			int2=int2, int3=int3, int4=int4, mask_auto=mask_auto, ...
-			imdeform=imdeform, repeat=repeat, do_pad=do_pad, use_gpu=s.use_gpu);
+			imdeform=imdeform, repeat=repeat, do_pad=do_pad, use_rust=piv.uses_rust(s), use_gpu=s.use_gpu);
 	catch problem %same as cancel, otherwise the window would stay locked
 		gui.put('cancel',1);
 		gui.custom_msgbox('error',getappdata(0,'hgui'),'Error',problem.message,'modal');

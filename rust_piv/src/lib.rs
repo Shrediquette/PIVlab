@@ -1,4 +1,5 @@
-//! piv.piv_FFTmulti (piv) and piv.piv_FFTlsm (lsm) in Rust, used by PIVlab
+//! piv.piv_FFTmulti (piv), piv.piv_FFTlsm (lsm) and piv.piv_FFTensemble (ensemble) in Rust, used by PIVlab
+pub mod ensemble;
 pub mod gpu;
 pub mod grid;
 pub mod live;

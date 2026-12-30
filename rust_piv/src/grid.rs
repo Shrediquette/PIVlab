@@ -1,4 +1,5 @@
 //! A 2D array. Values are stored column by column, as in MATLAB.
+use rayon::prelude::*;
 use std::io::Read;
 
 #[derive(Clone, Default)]
@@ -18,6 +19,70 @@ impl Grid {
     }
     pub fn col(&self, x: usize) -> &[f32] {
         &self.d[x * self.h..(x + 1) * self.h]
+    }
+}
+
+/// An image as MATLAB stores it: h x w values
+#[derive(Clone, Copy)]
+pub struct Picture<'a> {
+    pub h: usize,
+    pub w: usize,
+    pub values: Values<'a>,
+}
+
+#[derive(Clone, Copy)]
+pub enum Values<'a> {
+    U8(&'a [u8]),
+    U16(&'a [u16]),
+    Single(&'a [f32]),
+    Double(&'a [f64]),
+}
+
+impl Picture<'_> {
+    /// Column x, 8 and 16 bit: grey values 0..1
+    pub fn column(&self, x: usize, to: &mut [f32]) {
+        let part = x * self.h..(x + 1) * self.h;
+        match self.values {
+            Values::U8(d) => to.iter_mut().zip(&d[part]).for_each(|(t, &v)| *t = v as f32 / 255.0),
+            Values::U16(d) => to.iter_mut().zip(&d[part]).for_each(|(t, &v)| *t = v as f32 / 65535.0),
+            Values::Single(d) => to.copy_from_slice(&d[part]),
+            Values::Double(d) => to.iter_mut().zip(&d[part]).for_each(|(t, &v)| *t = v as f32),
+        }
+    }
+
+    pub fn grid(&self) -> Grid {
+        let mut g = Grid::new(self.h, self.w);
+        g.d.par_chunks_mut(self.h).enumerate().with_min_len(32).for_each(|(x, c)| self.column(x, c));
+        g
+    }
+
+    /// Column x of the image with a margin
+    pub fn column_with_margin(&self, x: usize, pad: usize, margin: f32, to: &mut [f32]) {
+        if x < pad || x >= pad + self.w {
+            return to.fill(margin);
+        }
+        to[..pad].fill(margin);
+        self.column(x - pad, &mut to[pad..pad + self.h]);
+        to[pad + self.h..].fill(margin);
+    }
+
+    /// Lowest grey value, standard deviation
+    pub fn statistics(&self) -> (f32, f32) {
+        let empty = || (f32::INFINITY, 0.0f64, 0.0f64);
+        let (low, sum, squares) = (0..self.w).into_par_iter().with_min_len(32).fold(|| (vec![0.0f32; self.h], empty()), |(mut c, s), x| {
+            self.column(x, &mut c);
+            let (mut low, mut sum, mut squares) = ([f32::INFINITY; 16], [0.0f32; 16], [0.0f32; 16]);
+            for (i, &v) in c.iter().enumerate() {
+                let i = i % 16;
+                low[i] = if v < low[i] { v } else { low[i] };
+                sum[i] += v;
+                squares[i] += v * v;
+            }
+            let add = |a: [f32; 16]| a.iter().map(|&v| v as f64).sum::<f64>();
+            (c, (low.iter().copied().fold(s.0, f32::min), s.1 + add(sum), s.2 + add(squares)))
+        }).map(|(_, s)| s).reduce(empty, |a, b| (a.0.min(b.0), a.1 + b.1, a.2 + b.2));
+        let n = (self.h * self.w) as f64;
+        (low, (squares / n - (sum / n).powi(2)).max(0.0).sqrt() as f32)
     }
 }
 

@@ -1,5 +1,5 @@
 //! The passes of piv.piv_FFTmulti: deform image 2, correlate all windows, find the peaks.
-use crate::gpu::Card;
+use crate::gpu::{Card, Job};
 use crate::grid::Grid;
 use crate::vectors;
 use rayon::prelude::*;
@@ -90,6 +90,13 @@ pub fn lanczos() -> [f32; 8] {
 
 /// piv.enlarge_image: twice the size, with a Lanczos filter
 pub fn enlarge(img: &Grid) -> Grid {
+    let mut big = Grid::default();
+    enlarge_to(img, &mut big);
+    big
+}
+
+/// The same. big: its memory is used again if it has the right size (new memory takes time)
+pub fn enlarge_to(img: &Grid, big: &mut Grid) {
     let (h, w) = (img.h, img.w);
     let mirror = |i: usize, n: usize| {
         let k = i as isize - MARGIN as isize;
@@ -99,7 +106,9 @@ pub fn enlarge(img: &Grid) -> Grid {
     let k = lanczos();
     let (ch, cw) = (h + 2 * MARGIN, w + 2 * MARGIN);
     // the outer 4 pixels are never read by sample(): left at 0
-    let mut big = Grid::new(2 * ch, 2 * cw);
+    if (big.h, big.w) != (2 * ch, 2 * cw) {
+        *big = Grid::new(2 * ch, 2 * cw);
+    }
     big.d.par_chunks_mut(4 * ch).enumerate().for_each_init(
         || (vec![0.0f32; ch], vec![0.0f32; ch]),
         |(c, right), (x, out)| {
@@ -138,7 +147,6 @@ pub fn enlarge(img: &Grid) -> Grid {
             }
         },
     );
-    big
 }
 
 #[inline(always)]
@@ -147,10 +155,27 @@ pub fn cubic(t: f32) -> [f32; 4] {
     [0.5 * (-t3 + 2.0 * t2 - t), 0.5 * (3.0 * t3 - 5.0 * t2 + 2.0), 0.5 * (-3.0 * t3 + 4.0 * t2 + t), 0.5 * (t3 - t2)]
 }
 
-/// Image 2 at the positions of the windows, moved by the displacement u, v (one value per vector) and by shift (y, x)
-fn deform(img: &Grid, big: Option<&Grid>, l: &Layout, u: &Grid, v: &Grid, shift: (isize, isize)) -> Grid {
+/// Repeated correlation: 4 more correlations with shifted windows (y, x)
+pub fn shifts(step: usize, repeat: bool) -> Vec<(isize, isize)> {
+    let ms = (step as isize + 2) / 4;
+    if repeat { vec![(0, 0), (ms, -ms), (ms, ms), (-ms, -ms), (-ms, ms)] } else { vec![(0, 0)] }
+}
+
+/// Image 2 at the positions of the windows, moved by the displacement u, v (one value per vector) and by shift (y, x).
+/// Outside of the image: big: value at the edge. Linear interpolation: value at the edge (edge = true) or NaN
+pub fn deform(img: &Grid, big: Option<&Grid>, l: &Layout, u: &Grid, v: &Grid, shift: (isize, isize), edge: bool) -> Grid {
+    let mut out = Grid::default();
+    deform_to(img, big, l, u, v, shift, edge, &mut out);
+    out
+}
+
+/// The same. out: its memory is used again if it has the right size
+#[allow(clippy::too_many_arguments)]
+pub fn deform_to(img: &Grid, big: Option<&Grid>, l: &Layout, u: &Grid, v: &Grid, shift: (isize, isize), edge: bool, out: &mut Grid) {
     let (h, w) = ((l.ny + 1) * l.step, (l.nx + 1) * l.step);
-    let mut out = Grid::new(h, w);
+    if (out.h, out.w) != (h, w) {
+        *out = Grid::new(h, w);
+    }
     // displacement in one pixel column, one more vector at every side (the same value as at the edge)
     let column = |g: &Grid, x: usize, to: &mut [f32]| {
         let (c, t) = (x / l.step, (x % l.step) as f32 / l.step as f32);
@@ -199,7 +224,10 @@ fn deform(img: &Grid, big: Option<&Grid>, l: &Layout, u: &Grid, v: &Grid, shift:
             } else {
                 let data = &img.d[..];
                 for y in 0..h {
-                    let (qx, qy) = (px + du[y], y0 + y as f32 + dv[y]);
+                    let (mut qx, mut qy) = (px + du[y], y0 + y as f32 + dv[y]);
+                    if edge {
+                        (qx, qy) = (qx.max(0.0).min((iw - 1) as f32), qy.max(0.0).min((ih - 1) as f32));
+                    }
                     if !(qx >= 0.0 && qy >= 0.0 && qx <= (iw - 1) as f32 && qy <= (ih - 1) as f32) {
                         col[y] = f32::NAN; // outside of the image, as interp2
                         continue;
@@ -215,7 +243,6 @@ fn deform(img: &Grid, big: Option<&Grid>, l: &Layout, u: &Grid, v: &Grid, shift:
             }
         },
     );
-    out
 }
 
 /// Weights for the search of the first peak, displacement 0 in the centre
@@ -263,6 +290,14 @@ pub fn disk(ia: usize, r: usize) -> Vec<f32> {
 /// Result of one window: first peak, second peak, correlation coefficient
 pub type Vector = [f32; 5];
 
+/// The windows are scaled before the correlation, see Planes::two_windows
+pub struct Level {
+    /// value that the mean grey values would add to the correlation matrix
+    pub offset: f32,
+    /// standard deviation of window 1 x standard deviation of window 2
+    pub size: f32,
+}
+
 pub struct Workspace {
     f: Vec<Complex32>,
     s: Vec<Complex32>,
@@ -270,6 +305,8 @@ pub struct Workspace {
     scratch: Vec<Complex32>,
     plane: Vec<f32>,
     limited: Vec<f32>,
+    /// two_windows: has one of the windows only one grey value?
+    pub constant: [bool; 2],
 }
 
 /// Correlation matrices of windows with ia x ia pixels
@@ -339,21 +376,21 @@ impl Planes {
         let z = vec![Complex32::default(); self.size * self.size];
         let n = self.ia * self.ia;
         let len = self.forward.get_inplace_scratch_len().max(self.inverse.get_inplace_scratch_len());
-        Workspace { f: z.clone(), s: z.clone(), t: z, scratch: vec![Complex32::default(); len], plane: vec![0.0; n], limited: vec![0.0; n] }
+        Workspace { f: z.clone(), s: z.clone(), t: z, scratch: vec![Complex32::default(); len], plane: vec![0.0; n], limited: vec![0.0; n], constant: [false; 2] }
     }
 
     /// Correlate two pairs of windows. a, b: image and index of the first pixel.
     /// All windows are brought to the same brightness first (mean 0, standard deviation 1). Then, the rounding errors of a
     /// bright window cannot disturb a dark one in the same FFT. This changes only the height of the correlation matrix.
     /// found: gets the number of the pair, its correlation matrix (largest possible value 1, displacement 0 in the centre),
-    /// a buffer of the same size, and the value that the mean grey values would add to the matrix.
+    /// a buffer of the same size, and what the scaling has removed.
     /// Without a result (only one grey value, or outside of the image): not called
     pub fn two_windows(&self, a: &Grid, b: &Grid, at: &[(usize, usize)], ws: &mut Workspace,
-        mut coefficients: Option<&mut [f32; 2]>, mut found: impl FnMut(usize, &[f32], &mut [f32], f32)) {
+        mut coefficients: Option<&mut [f32; 2]>, mut found: impl FnMut(usize, &[f32], &mut [f32], Level)) {
         let (n, m) = (self.ia, self.size);
         ws.s.fill(Complex32::default());
         let mut empty = [false; 2];
-        let mut offset = [0.0; 2];
+        let (mut offset, mut size) = ([0.0; 2], [0.0; 2]);
         for (k, &(oa, ob)) in at.iter().enumerate() {
             // both windows in one complex FFT: a = real part, b = imaginary part
             let f = &mut ws.f[..n * n];
@@ -367,11 +404,13 @@ impl Planes {
             if let Some(c) = coefficients.as_deref_mut() {
                 c[k] = coefficient(f);
             }
-            if !has_structure(f) || is_stripe(f, n) {
+            ws.constant[k] = !has_structure(f);
+            if ws.constant[k] || is_stripe(f, n) {
                 empty[k] = true; // no vector
                 continue;
             }
-            let mean = scale(f);
+            let mean;
+            (mean, size[k]) = scale(f);
             if m > n {
                 for x in (0..n).rev() {
                     ws.f.copy_within(x * n..(x + 1) * n, x * m);
@@ -424,7 +463,7 @@ impl Planes {
                     }
                 }
             }
-            found(k, &ws.plane, &mut ws.limited, offset[k]);
+            found(k, &ws.plane, &mut ws.limited, Level { offset: offset[k], size: size[k] });
         }
     }
 }
@@ -447,9 +486,9 @@ impl Correlator<'_> {
                         *p = (first(a.h), if deformed.is_empty() { first(b.h) } else { iy + ix * second.h });
                     }
                     let coefficients = if s == 0 && self.last { Some(&mut coefficients) } else { None };
-                    self.planes.two_windows(a, second, &at[..out.len()], ws, coefficients, |k, plane, buffer, offset| {
+                    self.planes.two_windows(a, second, &at[..out.len()], ws, coefficients, |k, plane, buffer, level| {
                         if shifts.len() == 1 {
-                            return self.peaks(plane, buffer, offset, &mut out[k]);
+                            return self.peaks(plane, buffer, level.offset, &mut out[k]);
                         }
                         results[k] += 1;
                         for (p, &v) in product[k * n..(k + 1) * n].iter_mut().zip(plane) {
@@ -467,7 +506,7 @@ impl Correlator<'_> {
         );
     }
 
-    /// offset: see Planes::two_windows
+    /// offset: see Level
     fn peaks(&self, plane: &[f32], limited: &mut [f32], offset: f32, out: &mut Vector) {
         let n = self.planes.ia;
         out[..4].fill(f32::NAN);
@@ -540,7 +579,7 @@ impl Correlator<'_> {
 }
 
 /// Gauss fit around the point i: displacement x, y and width. Peaks at the edge of the matrix: NaN
-fn fit(n: usize, i: usize, two_d: bool, value: impl Fn(usize) -> f32) -> (f32, f32, f32) {
+pub fn fit(n: usize, i: usize, two_d: bool, value: impl Fn(usize) -> f32) -> (f32, f32, f32) {
     let (y, x) = (i % n, i / n);
     if y == 0 || x == 0 || y == n - 1 || x == n - 1 {
         return (f32::NAN, f32::NAN, f32::NAN);
@@ -609,8 +648,8 @@ fn is_stripe(f: &[Complex32], n: usize) -> bool {
 }
 
 /// Subtract the mean and divide by the standard deviation, for both windows (real and imaginary part).
-/// Result: product of the two mean values, in the new unit
-fn scale(f: &mut [Complex32]) -> f32 {
+/// Result: product of the two mean values in the new unit, product of the standard deviations
+fn scale(f: &mut [Complex32]) -> (f32, f32) {
     let n = f.len() as f32;
     let mean = f.iter().fold([0.0f64; 2], |s, c| [s[0] + c.re as f64, s[1] + c.im as f64]).map(|s| (s / n as f64) as f32);
     let (mut a, mut b) = (0.0f64, 0.0f64);
@@ -623,7 +662,7 @@ fn scale(f: &mut [Complex32]) -> f32 {
     for c in f.iter_mut() {
         *c = Complex32::new(c.re * a, c.im * b);
     }
-    mean[0] * a * mean[1] * b
+    (mean[0] * a * mean[1] * b, 1.0 / a / b)
 }
 
 /// piv.clear_constant_windows: is there more than one grey value in both windows? And no NaN (outside of the image)
@@ -693,23 +732,20 @@ pub fn analyse(image1: &Grid, image2: &Grid, masked: Option<&[bool]>, set: &Sett
             u = Grid::new(l.ny, l.nx);
             v = Grid::new(l.ny, l.nx);
         }
-        // repeated correlation: 4 more correlations with shifted windows (y, x)
-        let ms = (l.step as isize + 2) / 4;
-        let shifts = [(0, 0), (ms, -ms), (ms, ms), (-ms, -ms), (-ms, ms)];
-        let shifts = &shifts[..if last && set.repeat { 5 } else { 1 }];
+        let shifts = &shifts(l.step, last && set.repeat)[..];
         let linear = last && set.linear_correlation;
         let weight = search_weight(ia, pass == 0, set);
         let field = if pass > 0 { Some((&u, &v)) } else { None };
         let mut found: Vec<Vector> = vec![[f32::NAN; 5]; n];
         if no_vectors {
         } else if let Some(card) = card.as_deref_mut().filter(|c| c.supports_fft(ia, linear, shifts.len())) {
-            found = card.fft_multi_pass(&l, field, spline(last), weight.as_deref(), last, linear, set.gauss_2d, shifts)?;
+            found = card.fft_multi_pass(&Job { l: &l, field, spline: spline(last), weight: weight.as_deref(), last, linear, gauss_2d: set.gauss_2d, shifts, ensemble: None })?;
         } else {
             if pass > 0 && spline(last) && big.d.is_empty() {
                 big = enlarge(&b);
             }
             let deformed: Vec<Grid> = if pass == 0 { Vec::new() } else {
-                shifts.iter().map(|&s| deform(&b, if spline(last) { Some(&big) } else { None }, &l, &u, &v, s)).collect()
+                shifts.iter().map(|&s| deform(&b, if spline(last) { Some(&big) } else { None }, &l, &u, &v, s, false)).collect()
             };
             let correlator = Correlator { planes: Planes::new(&mut planner, ia, linear), weight: weight.as_deref(), last, first: pass == 0, gauss_2d: set.gauss_2d };
             correlator.all_windows(&a, &b, &deformed, &l, shifts, &mut found);

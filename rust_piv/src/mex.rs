@@ -23,16 +23,24 @@
 //!   result           [] = not ready. ny x nx x 6, see live::calculate
 //!   card             1: calculated on the graphics card
 //!   time             of the calculation [s]
+//! Ensemble correlation (ensemble.rs), one pass:
+//! rust_mex('ensemble start', layout, u, v, options, threads, use_gpu)
+//!   layout           [window size, step, ny, nx, first row, first column, margin], first pixel of the first window in the image with margin (1 = first)
+//!   u, v             displacement of the previous pass, ny x nx, or [] in the first pass
+//!   options          [spline, linear_correlation, repeat]
+//! rust_mex('ensemble add', image1, image2, valid)                  valid: ny x nx logical, false = masked
+//! result = rust_mex('ensemble result', weight, gauss_2d)           ny x nx x 3: u, v, correlation coefficient. weight: single, or []
+//! rust_mex('ensemble stop')                                        gives the memory back
 //! Images (pre-processing). The answer is [] if this image or file is not possible here, then PIVlab uses MATLAB:
 //! [lo hi] = rust_mex('limits', image, threads)                     stretchlim, uint8 or uint16
 //! image = rust_mex('clahe', image, [lo hi], tile, threads)         imadjust + adapthisteq, uint8 or uint16
 //! image = rust_mex('rectify', image, x, y, threads)                stereo.rectify_map, x, y: single, result uint16
 //! image = rust_mex('tiff', file name, [first last], threads)       lines first to last, [] = all
 use crate::gpu::Card;
-use crate::grid::Grid;
+use crate::grid::{Grid, Picture, Values};
 use crate::matlab::*;
+use crate::ensemble::{self, Ensemble};
 use crate::{live, lsm, piv, prepare, rectify, tiff};
-use rayon::prelude::*;
 use std::collections::HashMap;
 use std::ffi::{c_int, c_void};
 use std::sync::mpsc::{channel, Receiver, TryRecvError};
@@ -50,6 +58,8 @@ const CARD_ERROR: &str = "Graphics card: ";
 /// Answer of the calculation for the live preview: layers, graphics card used, time in s
 type LiveResult = Result<(Vec<Grid>, bool, f64), String>;
 static LIVE: Mutex<Option<Receiver<LiveResult>>> = Mutex::new(None);
+/// Ensemble correlation: the pass that is calculated now, and its threads
+static ENSEMBLE: Mutex<Option<(Ensemble, Arc<rayon::ThreadPool>)>> = Mutex::new(None);
 static POOLS: Mutex<Option<HashMap<usize, Arc<rayon::ThreadPool>>>> = Mutex::new(None);
 
 /// This file is compiled for processors with AVX2 (x86-64-v3). An older one would end MATLAB with "illegal instruction".
@@ -87,24 +97,22 @@ unsafe fn size(a: *const c_void) -> (usize, usize) {
     (dims[0], dims[1..].iter().product())
 }
 
-unsafe fn image(a: *const c_void) -> Result<Grid, String> {
+unsafe fn picture<'a>(a: *const c_void) -> Result<Picture<'a>, String> {
     if mxIsComplex(a) || mxIsSparse(a) {
         return Err("The images must be normal, real arrays.".into());
     }
     let (h, w) = size(a);
-    let n = h * w;
-    if n == 0 {
+    if h * w == 0 {
         return Err("The images are empty.".into());
     }
-    let p = mxGetData(a);
-    let d = match mxGetClassID(a) {
-        UINT8 => std::slice::from_raw_parts(p as *const u8, n).par_iter().with_min_len(65536).map(|&v| v as f32 / 255.0).collect(),
-        UINT16 => std::slice::from_raw_parts(p as *const u16, n).par_iter().with_min_len(65536).map(|&v| v as f32 / 65535.0).collect(),
-        SINGLE => std::slice::from_raw_parts(p as *const f32, n).to_vec(),
-        DOUBLE => std::slice::from_raw_parts(p as *const f64, n).par_iter().with_min_len(65536).map(|&v| v as f32).collect(),
+    let values = match mxGetClassID(a) {
+        UINT8 => Values::U8(values(a)),
+        UINT16 => Values::U16(values(a)),
+        SINGLE => Values::Single(values(a)),
+        DOUBLE => Values::Double(values(a)),
         _ => return Err("The images must be uint8, uint16, single or double.".into()),
     };
-    Ok(Grid { h, w, d })
+    Ok(Picture { h, w, values })
 }
 
 /// Do something with the graphics card. After an error (e.g. not enough memory), it is started again the next time
@@ -311,7 +319,7 @@ unsafe fn run(n_in: c_int, input: *const *const c_void) -> Result<(Array, f32), 
         return Err("The images are too small for this window size.".into());
     }
     let use_gpu = number(input[7])? != 0.0;
-    let (a, b) = (image(input[0])?, image(input[1])?);
+    let (a, b) = (picture(input[0])?.grid(), picture(input[1])?.grid());
     let calculate = |card: Option<&mut Card>| -> Result<(Vec<Grid>, f32), String> {
         pool.install(|| match &algorithm {
             Algorithm::Fft(set) => piv::analyse(&a, &b, masked.as_deref(), set, card).map(|r| (r.layers.into(), r.discarded)),
@@ -376,6 +384,97 @@ unsafe fn live_start(input: &[*const c_void]) -> Result<(), String> {
     // an older calculation that is still running: its result is not needed any more
     *LIVE.lock().unwrap_or_else(|e| e.into_inner()) = Some(receive);
     Ok(())
+}
+
+unsafe fn ensemble_step(name: &str, input: &[*const c_void]) -> Result<Option<Array>, String> {
+    let mut place = ENSEMBLE.lock().unwrap_or_else(|e| e.into_inner());
+    if let ("ensemble start", &[layout, u, v, options, n, use_gpu]) = (name, input) {
+        *place = None;
+        let layout = numbers(layout)?;
+        if layout.len() != 7 || layout.iter().any(|&v| v.fract() != 0.0 || !(0.0..=1e6).contains(&v)) || layout[..6].iter().any(|&v| v < 1.0) || layout[0] % 2.0 != 0.0 || layout[0] < 4.0 {
+            return Err("Wrong position of the windows.".into());
+        }
+        let l: Vec<usize> = layout.iter().map(|&v| v as usize).collect();
+        let &[spline, linear, repeat] = numbers(options)? else { return Err("Wrong number of options.".into()) };
+        if repeat != 0.0 && linear == 0.0 {
+            return Err("The repeated correlation is only possible together with the linear correlation.".into());
+        }
+        let (u, v) = (numbers(u)?, numbers(v)?);
+        let field = |d: &[f64]| Grid { h: l[2], w: l[3], d: d.iter().map(|&v| v as f32).collect() };
+        let field = match u.len() {
+            0 => None,
+            n if n == l[2] * l[3] && v.len() == n && l[0] == 2 * l[1] => Some((field(u), field(v))),
+            _ => return Err("Wrong size of the displacement.".into()),
+        };
+        let set = ensemble::Settings {
+            layout: piv::Layout { ia: l[0], step: l[1], ny: l[2], nx: l[3], y0: l[4] - 1, x0: l[5] - 1 },
+            pad: l[6], field, spline: spline != 0.0, linear_correlation: linear != 0.0, repeat: repeat != 0.0,
+        };
+        let pool = threads(n)?;
+        let new = if number(use_gpu)? != 0.0 { with_card(|card| Ensemble::new(set, Some(card)))? } else { Ensemble::new(set, None)? };
+        *place = Some((new, pool));
+        return Ok(None);
+    }
+    let (ensemble, pool) = place.as_mut().ok_or("No ensemble correlation was started.")?;
+    let (ny, nx) = ensemble.windows();
+    match (name, input) {
+        ("ensemble add", &[a, b, valid]) => {
+            if size(a) != size(b) || mxGetClassID(valid) != LOGICAL || mxGetNumberOfElements(valid) != ny * nx {
+                return Err("Image 1 and image 2 must have the same size, and one logical value per window is needed.".into());
+            }
+            let valid: Vec<bool> = values::<u8>(valid).iter().map(|&v| v != 0).collect();
+            let (a, b) = (picture(a)?, picture(b)?);
+            if ensemble.on_card {
+                with_card(|card| pool.install(|| ensemble.add(&a, &b, &valid, Some(card))))?;
+            } else {
+                pool.install(|| ensemble.add(&a, &b, &valid, None))?;
+            }
+            Ok(None)
+        }
+        ("ensemble result", &[weight, gauss_2d]) => {
+            let ia = ensemble.window_size();
+            let weight = match mxGetNumberOfElements(weight) {
+                0 => None,
+                n if n == ia * ia && mxGetClassID(weight) == SINGLE => Some(values::<f32>(weight)),
+                _ => return Err("Wrong size of the weights.".into()),
+            };
+            let gauss_2d = number(gauss_2d)? != 0.0;
+            let r = if ensemble.on_card {
+                with_card(|card| pool.install(|| ensemble.result(weight, gauss_2d, Some(card))))?
+            } else {
+                pool.install(|| ensemble.result(weight, gauss_2d, None))?
+            };
+            let layers: Vec<Grid> = (0..3).map(|k| Grid { h: ny, w: nx, d: r.iter().map(|r| r[k]).collect() }).collect();
+            Ok(Some(all_layers(&layers)))
+        }
+        _ => Err("Unknown command, or wrong number of inputs.".into()),
+    }
+}
+
+#[inline(never)]
+unsafe fn ensemble(output: *mut Array, n_in: c_int, input: *const *const c_void) {
+    let input = std::slice::from_raw_parts(input, n_in as usize);
+    match guarded(|| unsafe { ensemble_step(&text(input[0]), &input[1..]) }) {
+        Ok(Some(a)) => *output = a,
+        Ok(None) => (),
+        Err(text) => {
+            let id = if text.contains(CARD_ERROR) { c"PIVlab:graphicsCard" } else { c"PIVlab:rust_mex" };
+            stop(text, id)
+        }
+    }
+}
+
+fn ensemble_stop() {
+    let old = ENSEMBLE.lock().unwrap_or_else(|e| e.into_inner()).take();
+    if let Some(card) = CARD.lock().unwrap_or_else(|e| e.into_inner()).as_mut() {
+        card.ensemble_stop();
+    }
+    drop(old);
+}
+
+/// Does the name of the command start with "ensemble"?
+unsafe fn is_ensemble(a: *const c_void) -> bool {
+    mxGetClassID(a) == CHAR && text(a).starts_with("ensemble")
 }
 
 #[inline(never)]
@@ -448,6 +547,8 @@ pub unsafe extern "C-unwind" fn mexFunction(n_out: c_int, output: *mut Array, n_
         }
     } else if ok && n_in == 1 && mxGetClassID(*input) == CHAR {
         command(*input, n_out, output);
+    } else if ok && is_ensemble(*input) {
+        ensemble(output, n_in, input);
     } else if ok && n_in == 7 {
         live(n_in, input);
     } else if ok && (3..=5).contains(&n_in) {
@@ -463,6 +564,7 @@ pub unsafe extern "C-unwind" fn mexFunction(n_out: c_int, output: *mut Array, n_
 unsafe fn command(name: *const c_void, n_out: c_int, output: *mut Array) {
     match text(name).as_str() {
         "release" => release(),
+        "ensemble stop" => ensemble_stop(),
         "free memory" => {
             let free = guarded(|| Ok(Card::find())).unwrap_or(None).map_or(0, |i| i.free);
             *output = mxCreateNumericArray_730(2, [1usize, 1].as_ptr(), DOUBLE, 0);

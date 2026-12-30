@@ -16,8 +16,10 @@ function [xtable, ytable, utable, vtable, typevector, correlation_map] = piv_FFT
 %     gives the same result as adding up the correlation matrices.
 %   - Repeated correlation (repeat = 1) multiplies 5 correlation matrices per pair. Here every pair must be
 %     transformed back, and the matrices are added up.
-%   - use_gpu = 1: image deformation and correlation on the graphics card, with the same code. If the card fails (e.g.
-%     not enough memory), the analysis starts again on the processor.
+%   - use_rust = 1: image deformation and correlation in Rust (rust_piv/src/ensemble.rs), practically the same result but
+%     faster. piv.uses_rust tells if this is possible.
+%   - use_gpu = 1: image deformation and correlation on the graphics card. If the card fails (e.g. not enough memory),
+%     the analysis starts again on the processor.
 arguments
     opts.filepath                        % required: cell array of paths, or video reader object
     opts.interrogationarea               % required: window size of the first pass in pixels
@@ -52,7 +54,8 @@ arguments
     opts.use_gui            = []         % [] = use the PIVlab GUI if it is open, false = never touch the GUI
     opts.cam                = []         % camera undistortion (import.cam_settings); [] = from the GUI / none
     opts.verbose            = true       % false: no progress dots in the command window (without GUI)
-    opts.use_gpu            = 0          % 1: calculate on the graphics card (Parallel Computing Toolbox, NVIDIA)
+    opts.use_rust           = 0          % 1: Rust version
+    opts.use_gpu            = 0          % 1: graphics card (without Rust: Parallel Computing Toolbox, NVIDIA)
     opts.image_memory       = []         % memory for prepared images in bytes. [] = half of the free memory
 end
 if ~all(isfield(opts, {'filepath', 'interrogationarea'}))
@@ -64,21 +67,39 @@ if isempty(opts.int2), opts.int2 = opts.interrogationarea / 2; end
 if isempty(opts.int3), opts.int3 = opts.int2 / 2; end
 if isempty(opts.int4), opts.int4 = opts.int3 / 2; end
 if isempty(opts.image_memory), opts.image_memory = free_memory / 2; end
-opts.use_gpu = opts.use_gpu == 1 && piv.gpu_available; % no supported graphics card: use the processor
+opts.use_rust = opts.use_rust == 1;
+if opts.use_rust % no supported graphics card: use the processor
+    opts.use_gpu = opts.use_gpu == 1 && piv_rust.gpu_available;
+else
+    opts.use_gpu = opts.use_gpu == 1 && piv.gpu_available;
+end
 
-if opts.use_gpu
+while true
     try
         [xtable, ytable, utable, vtable, typevector, correlation_map] = analyze(opts);
+        give_memory_back(opts)
         return
     catch problem
-        if ~startsWith(problem.identifier, 'parallel:gpu')
+        give_memory_back(opts)
+        if opts.use_gpu && (startsWith(problem.identifier, 'parallel:gpu') || strcmp(problem.identifier, 'PIVlab:graphicsCard'))
+            disp([problem.message ' Using the processor.'])
+            opts.use_gpu = false;
+        elseif opts.use_rust && strcmp(problem.identifier, 'PIVlab:rust_mex')
+            disp([problem.message ' Using the MATLAB version.'])
+            opts.use_rust = false;
+            opts.use_gpu = false;
+        else
             rethrow(problem)
         end
-        disp(['Graphics card: ' problem.message ' Using the processor.'])
-        opts.use_gpu = false;
     end
 end
-[xtable, ytable, utable, vtable, typevector, correlation_map] = analyze(opts);
+end
+
+
+function give_memory_back(opts)
+if opts.use_rust
+    piv_rust.rust_mex('ensemble stop');
+end
 end
 
 
@@ -125,10 +146,14 @@ for pass_nr = 1:opts.passes
                 p = prepare_pass(pass_nr, image_size, margin, opts, xtable, ytable, utable, vtable);
                 show_vectors(display, p.x + input.xroi, p.y + input.yroi, p.u, p.v)
             end
-            total = on_card(zeros(p.total_size, p.total_type), p); % sum of all pairs: one column per window
-            pairs_used = zeros(1, p.windows);                      % number of pairs in which the window is not masked
-            coefficients = on_card(zeros(1, p.windows), p);        % sum of the correlation coefficients
-            coefficients_used = coefficients;
+            pairs_used = zeros(1, p.windows);                          % number of pairs in which the window is not masked
+            if p.use_rust
+                start_rust(p, margin)
+            else
+                total = on_card(zeros(p.total_size, p.total_type), p); % sum of all pairs: one column per window
+                coefficients = on_card(zeros(1, p.windows), p);        % sum of the correlation coefficients
+                coefficients_used = coefficients;
+            end
         end
         if ~isequal(size(A), image_size) || ~isequal(size(B), image_size)
             error('PIVlab:imageSize', 'Image dimensions inconsistent! All images must have the same size.')
@@ -137,26 +162,39 @@ for pass_nr = 1:opts.passes
         %% add the correlation of this pair
         valid = ~masked_windows(input, pair, p, margin);
         pairs_used = pairs_used + valid;
-        constant_areas = piv.constant_areas(A, p.ia) || piv.constant_areas(B, p.ia);
-        lowest = double(min(A(:)));
-        A = padarray(single(on_card(A, p)), [margin margin], lowest);
-        B = padarray(single(on_card(B, p)), [margin margin], lowest);
-        [total, coefficient] = add_pair(total, shifted_regions(A, p), deformed_regions(B, p), valid, constant_areas, p);
-        if p.last_pass
-            ok = isfinite(coefficient); % NaN: masked, or a window with only one grey value
-            coefficients(ok) = coefficients(ok) + coefficient(ok);
-            coefficients_used = coefficients_used + ok;
+        if p.use_rust
+            piv_rust.rust_mex('ensemble add', A, B, valid);
+        else
+            constant_areas = piv.constant_areas(A, p.ia) || piv.constant_areas(B, p.ia);
+            lowest = double(min(A(:)));
+            A = padarray(single(on_card(A, p)), [margin margin], lowest);
+            B = padarray(single(on_card(B, p)), [margin margin], lowest);
+            [total, coefficient] = add_pair(total, shifted_regions(A, p), deformed_regions(B, p), valid, constant_areas, p);
+            if p.last_pass
+                ok = isfinite(coefficient); % NaN: masked, or a window with only one grey value
+                coefficients(ok) = coefficients(ok) + coefficient(ok);
+                coefficients_used = coefficients_used + ok;
+            end
         end
 
         if display.on && pass_nr == 1 && toc(display.last_vectors) > 2 % intermediate result
-            [u, v] = find_displacements(total, p);
+            if p.use_rust
+                [u, v] = result_rust(p);
+            else
+                [u, v] = find_displacements(total, p);
+            end
             show_vectors(display, p.x + input.xroi, p.y + input.yroi, u, v)
             display.last_vectors = tic;
         end
     end
 
     %% result of this pass
-    [u, v] = find_displacements(total, p);
+    if p.use_rust
+        [u, v, correlation_map] = result_rust(p);
+    else
+        [u, v] = find_displacements(total, p);
+        correlation_map = gather(reshape(coefficients ./ max(coefficients_used, 1), p.ny, p.nx));
+    end
     xtable = p.x;
     ytable = p.y;
     utable = p.u + u;
@@ -167,7 +205,6 @@ xtable = xtable + input.xroi;
 ytable = ytable + input.yroi;
 typevector = ones(p.ny, p.nx);
 typevector(pairs_used == 0) = 0;
-correlation_map = gather(reshape(coefficients ./ max(coefficients_used, 1), p.ny, p.nx));
 end
 
 
@@ -310,6 +347,7 @@ p.last_pass = pass_nr == opts.passes;
 p.repeat = opts.repeat == 1 && p.last_pass;
 p.do_pad = opts.do_pad == 1 && p.last_pass;
 p.subpixfinder = opts.subpixfinder;
+p.use_rust = opts.use_rust;
 p.use_gpu = opts.use_gpu;
 
 %% first pixel of the windows, in the image with margin
@@ -341,6 +379,22 @@ if pass_nr > 1
     p.u = interp2(x_old, y_old, u_old, p.x, p.y, '*spline');
     p.v = interp2(x_old, y_old, v_old, p.x, p.y, '*spline');
 
+    p.deform = opts.imdeform;
+    if p.last_pass
+        p.deform = opts.imdeform_last_pass;
+    end
+end
+
+p.centre = floor(p.ia/2) + 1; % displacement 0
+p.weight = [];
+if opts.mask_auto == 1
+    p.weight = autocorrelation_weight(p.ia, p.centre, pass_nr);
+end
+if p.use_rust
+    return % all other settings: rust_piv/src/ensemble.rs
+end
+
+if pass_nr > 1
     % displacement of every pixel of the region. One more vector at every side for the border regions
     X = p.x(1) + (-1:p.nx) * p.step;
     Y = p.y(1) + (-1:p.ny)' * p.step;
@@ -348,10 +402,6 @@ if pass_nr > 1
     y_pixel = (Y(1) : Y(end)-1)';
     p.map_x = interp2(X, Y, padarray(p.u, [1 1], 'replicate'), x_pixel, y_pixel, '*linear') + x_pixel + margin;
     p.map_y = interp2(X, Y, padarray(p.v, [1 1], 'replicate'), x_pixel, y_pixel, '*linear') + y_pixel + margin;
-    p.deform = opts.imdeform;
-    if p.last_pass
-        p.deform = opts.imdeform_last_pass;
-    end
 end
 
 %% repeated correlation: 4 more correlations with shifted windows [y x]
@@ -382,12 +432,6 @@ if p.use_gpu
     p.batch = max(8, floor(2e7 / p.fft_size^2)); % many at once: the card has many small processors
 end
 
-p.centre = floor(p.ia/2) + 1; % displacement 0
-p.weight = [];
-if opts.mask_auto == 1
-    p.weight = autocorrelation_weight(p.ia, p.centre, pass_nr);
-end
-
 if p.use_gpu
     p.inside = gpuArray(int32(p.inside));
     p.start = gpuArray(int32(p.start));
@@ -400,7 +444,7 @@ end
 
 function data = on_card(data, p)
 % Copy to the memory of the graphics card, if it is used
-if p.use_gpu
+if p.use_gpu && ~p.use_rust
     data = gpuArray(data);
 end
 end
@@ -448,6 +492,31 @@ else
     disp('All interrogation areas must be larger than 8 pixels for disabling auto correlation successfully.')
 end
 weight = weight(:);
+end
+
+
+%% ------------------------------------------------------------------------------------------------------------------
+%% Rust version of the correlation, see rust_piv/src/ensemble.rs
+%% ------------------------------------------------------------------------------------------------------------------
+
+function start_rust(p, margin)
+u = [];
+v = [];
+if ~isempty(p.deform)
+    u = double(p.u);
+    v = double(p.v);
+end
+layout = [p.ia, p.step, p.ny, p.nx, p.first_y(1), p.first_x(1), margin];
+options = double([strcmp(p.deform, '*spline'), p.do_pad, p.repeat]);
+piv_rust.rust_mex('ensemble start', layout, u, v, options, maxNumCompThreads, double(p.use_gpu));
+end
+
+
+function [u, v, coefficient] = result_rust(p)
+r = double(piv_rust.rust_mex('ensemble result', single(p.weight), double(p.subpixfinder == 2)));
+u = r(:,:,1);
+v = r(:,:,2);
+coefficient = r(:,:,3);
 end
 
 

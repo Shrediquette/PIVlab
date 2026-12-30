@@ -1,6 +1,6 @@
-//! The parts of the least squares matching (lsm.rs) and of the FFT algorithm (piv.rs) that run on the graphics card. The
+//! The parts of the least squares matching (lsm.rs), the FFT algorithm (piv.rs) and the ensemble correlation (ensemble.rs) that run on the graphics card. The
 //! calculations with the vector grid (validation, smoothing, choice of the window size) stay on the processor.
-use crate::grid::Grid;
+use crate::grid::{Grid, Picture, Values};
 use crate::lsm::{Axis, DenseField, Weights};
 use crate::piv::{Layout, Vector};
 use rayon::prelude::*;
@@ -33,6 +33,23 @@ enum Correlation {
     /// see large_windows.wgsl. lines: FFT of all columns or rows, the number of lines per workgroup
     Large { start: wgpu::ComputePipeline, multiply: wgpu::ComputePipeline, keep: Option<wgpu::ComputePipeline>, finish: wgpu::ComputePipeline,
         lines: wgpu::ComputePipeline, factors: wgpu::Buffer, per_group: usize },
+}
+
+/// One pass of the FFT algorithm or of the ensemble correlation
+pub struct Job<'a> {
+    pub l: &'a Layout,
+    /// displacement for the deformation (not in the first pass)
+    pub field: Option<(&'a Grid, &'a Grid)>,
+    pub spline: bool,
+    /// weights for the correlation matrix. Ensemble: 1 value per window, 0 = masked
+    pub weight: Option<&'a [f32]>,
+    pub last: bool,
+    pub linear: bool,
+    pub gauss_2d: bool,
+    /// y, x
+    pub shifts: &'a [(isize, isize)],
+    /// ensemble correlation: Ensemble::reference
+    pub ensemble: Option<f32>,
 }
 
 pub struct Card {
@@ -148,6 +165,7 @@ impl Card {
         let mut pipelines = HashMap::new();
         for (code, names) in [
             (include_str!("deform.wgsl"), &["enlarge", "displace"][..]),
+            (include_str!("unpack.wgsl"), &["unpack"]),
             (include_str!("lsm_image.wgsl"), &["deform", "light_sums", "light", "gradients"]),
             (include_str!("lsm_match.wgsl"), &["vertical", "solve"]),
         ] {
@@ -186,8 +204,47 @@ impl Card {
 
     /// Copy the images to the graphics card. enlarge: calculate the enlarged image 2. needed: memory for the whole analysis
     pub fn load(&mut self, a: &Grid, b: &Grid, enlarge: bool, needed: usize) -> Result<(), String> {
-        (self.h, self.w) = (a.h, a.w);
-        let largest = (a.d.len() * 16).max(16 * (a.h + 20) * (a.w + 20)) as u64;
+        self.check_size(a.h, a.w, needed)?;
+        let (upload, starts) = self.upload(&[bytes(&a.d), bytes(&b.d)])?;
+        let mut encoder = self.device.create_command_encoder(&Default::default());
+        let size = a.d.len() * 4;
+        for (name, start) in ["a", "b"].into_iter().zip(starts) {
+            let buffer = self.buffer(name, size, Use::STORAGE | Use::COPY_DST);
+            encoder.copy_buffer_to_buffer(&upload, start as u64, &buffer, 0, size as u64);
+        }
+        self.finish_load(encoder, enlarge);
+        Ok(())
+    }
+
+    /// The same for 8 or 16 bit images without margin: less data, the graphics card adds the margin (width pad, value low)
+    pub fn load_pictures(&mut self, images: [&Picture; 2], pad: usize, low: f32, enlarge: bool, needed: usize) -> Result<(), String> {
+        let (ih, iw) = (images[0].h, images[0].w);
+        let (h, w) = (ih + 2 * pad, iw + 2 * pad);
+        self.check_size(h, w, needed)?;
+        let mut data = Vec::new();
+        for image in images {
+            data.push(match image.values {
+                Values::U8(d) => (d, 8),
+                Values::U16(d) => (bytes(d), 16),
+                _ => return Err("only 8 and 16 bit images".into()),
+            });
+        }
+        let (upload, starts) = self.upload(&[data[0].0, data[1].0])?;
+        let mut encoder = self.device.create_command_encoder(&Default::default());
+        let source = self.buffer("source", upload.size() as usize, Use::STORAGE | Use::COPY_DST);
+        encoder.copy_buffer_to_buffer(&upload, 0, &source, 0, upload.size());
+        for (k, name) in ["a", "b"].into_iter().enumerate() {
+            let buffer = self.buffer(name, h * w * 4, Use::STORAGE | Use::COPY_DST);
+            let p = self.constant(&uints(&[ih, iw, pad, data[k].1, starts[k] / 4, low.to_bits() as usize, 0, 0]), Use::UNIFORM);
+            self.run(&mut encoder, &self.pipelines["unpack"], &[(0, &p), (1, &source), (3, &buffer)], h.div_ceil(8), w.div_ceil(8));
+        }
+        self.finish_load(encoder, enlarge);
+        Ok(())
+    }
+
+    fn check_size(&mut self, h: usize, w: usize, needed: usize) -> Result<(), String> {
+        (self.h, self.w) = (h, w);
+        let largest = (h * w * 16).max(16 * (h + 20) * (w + 20)) as u64;
         let limits = self.device.limits();
         if largest > limits.max_storage_buffer_binding_size.min(limits.max_buffer_size) {
             return Err("the images are too large for this graphics card".into());
@@ -195,41 +252,48 @@ impl Card {
         if needed as f64 > 0.8 * self.info.memory as f64 {
             return Err(format!("too little graphics memory (about {:.1} GB are needed)", needed as f64 / 1e9));
         }
-        // own buffer for the transfer: getting new memory for every image pair would take longer than the transfer
-        let size = a.d.len() * 4;
-        let upload = self.buffer("upload", 2 * size, Use::MAP_WRITE | Use::COPY_SRC);
-        let slice = upload.slice(..2 * size as u64);
+        Ok(())
+    }
+
+    /// Own buffer for the transfer: getting new memory for every image pair would take longer than the transfer.
+    /// Result: this buffer, first byte of every part
+    fn upload(&mut self, data: &[&[u8]]) -> Result<(wgpu::Buffer, Vec<usize>), String> {
+        let mut size = 0;
+        let starts = data.iter().map(|d| {
+            size += d.len().next_multiple_of(4);
+            size - d.len().next_multiple_of(4)
+        }).collect();
+        let upload = self.buffer("upload", size, Use::MAP_WRITE | Use::COPY_SRC);
+        let slice = upload.slice(..size as u64);
         slice.map_async(wgpu::MapMode::Write, |_| ());
         self.device.poll(wgpu::PollType::wait_indefinitely()).map_err(|e| e.to_string())?;
         {
             let mut view = slice.get_mapped_range_mut().map_err(|e| e.to_string())?;
             let mut rest = view.slice(..);
             let mut parts = Vec::new();
-            for g in [a, b] {
-                for part in bytes(&g.d).chunks(1 << 20) {
+            for d in data {
+                for part in d.chunks(1 << 20) {
                     parts.push((rest.split_off(..part.len()).unwrap(), part));
                 }
+                rest.split_off(..d.len().next_multiple_of(4) - d.len());
             }
             parts.into_par_iter().for_each(|(mut to, from)| to.copy_from_slice(from));
         }
         upload.unmap();
-        let mut encoder = self.device.create_command_encoder(&Default::default());
-        for (k, name) in ["a", "b"].into_iter().enumerate() {
-            let buffer = self.buffer(name, size, Use::STORAGE | Use::COPY_DST);
-            encoder.copy_buffer_to_buffer(&upload, (k * size) as u64, &buffer, 0, size as u64);
+        Ok((upload, starts))
+    }
+
+    fn finish_load(&mut self, mut encoder: wgpu::CommandEncoder, enlarge: bool) {
+        if enlarge {
+            let (h, w) = (self.h, self.w);
+            let (h2, w2) = (2 * (h + 20), 2 * (w + 20));
+            let mut data = uints(&[0, 0, 0, 0, 0, h, w, 1, 0, 0, 0, 0]);
+            data.extend(bytes(&crate::piv::lanczos()));
+            let p = self.constant(&data, Use::UNIFORM);
+            let big = self.buffer("big", h2 * w2 * 4, Use::STORAGE);
+            self.run(&mut encoder, &self.pipelines["enlarge"], &[(0, &p), (1, &self.buffers["b"]), (3, &big)], h2.div_ceil(8), w2.div_ceil(8));
         }
-        if !enlarge {
-            self.queue.submit([encoder.finish()]);
-            return Ok(());
-        }
-        let (h2, w2) = (2 * (a.h + 20), 2 * (a.w + 20));
-        let mut data = uints(&[0, 0, 0, 0, 0, a.h, a.w, 1, 0, 0, 0, 0]);
-        data.extend(bytes(&crate::piv::lanczos()));
-        let p = self.constant(&data, Use::UNIFORM);
-        let big = self.buffer("big", h2 * w2 * 4, Use::STORAGE);
-        self.run(&mut encoder, &self.pipelines["enlarge"], &[(0, &p), (1, &self.buffers["b"]), (3, &big)], h2.div_ceil(8), w2.div_ceil(8));
         self.queue.submit([encoder.finish()]);
-        Ok(())
     }
 
     /// Image 2 moved by the displacement: buffer "deformed", h x w pixels
@@ -302,8 +366,9 @@ impl Card {
         key
     }
 
-    /// Correlate all windows. key: see correlation. buffers: binding 0 (settings), 2 (image 2), 3 (weights), 5 (results)
-    fn correlate_windows(&mut self, encoder: &mut wgpu::CommandEncoder, key: &str, l: &Layout, n: usize, shifts: usize, buffers: [&wgpu::Buffer; 4]) {
+    /// Correlate all windows. key: see correlation. buffers: binding 0 (settings), 2 (image 2), 3 (weights), 5 (results). total: 9 (ensemble)
+    #[allow(clippy::too_many_arguments)]
+    fn correlate_windows(&mut self, encoder: &mut wgpu::CommandEncoder, key: &str, l: &Layout, n: usize, shifts: usize, buffers: [&wgpu::Buffer; 4], total: Option<&wgpu::Buffer>) {
         let count = l.ny * l.nx;
         let [p, b, weight, out] = buffers;
         let a = self.buffers["a"].clone();
@@ -315,7 +380,9 @@ impl Card {
         } else { (None, None, None) };
         match &self.correlate[key] {
             Correlation::Small(main, factors) => {
-                self.run(encoder, main, &[(0, p), (1, &a), (2, b), (3, weight), (4, factors), (5, out)], count.min(1024), count.div_ceil(1024));
+                let mut all = vec![(0, p), (1, &a), (2, b), (3, weight), (4, factors), (5, out)];
+                all.extend(total.map(|t| (9, t)));
+                self.run(encoder, main, &all, count.min(1024), count.div_ceil(1024));
             }
             Correlation::Large { start, multiply, keep, finish, lines, factors, per_group } => {
                 let (z, notes) = (&z.unwrap(), &notes.unwrap());
@@ -340,10 +407,14 @@ impl Card {
                             self.run(encoder, keep, &[(4, z), (6, &now), (8, product.as_ref().unwrap())], number, 1);
                         }
                     }
-                    let mut all = vec![(0, p), (3, weight), (4, z), (5, out), (6, &now), (7, notes)];
-                    // the least squares matching has no product. The shader of the FFT algorithm always mentions it
+                    let mut all = vec![(3, weight), (4, z), (5, out), (6, &now), (7, notes)];
+                    if total.is_none() { // not needed in ensemble.wgsl
+                        all.push((0, p));
+                    }
+                    all.extend(total.map(|t| (9, t)));
+                    // the least squares matching has no product. The shaders of the other algorithms always mention it
                     let empty;
-                    if key.starts_with("fft") {
+                    if !key.starts_with("lsm") {
                         empty = self.constant(&[0; 16], Use::STORAGE);
                         all.push((8, product.as_ref().unwrap_or(&empty)));
                     }
@@ -355,10 +426,9 @@ impl Card {
         }
     }
 
-    /// One pass of the FFT algorithm. field: displacement for the deformation (not in the first pass). shifts: y, x
-    #[allow(clippy::too_many_arguments)]
-    pub fn fft_multi_pass(&mut self, l: &Layout, field: Option<(&Grid, &Grid)>, spline: bool, weight: Option<&[f32]>, last: bool, linear: bool,
-        gauss_2d: bool, shifts: &[(isize, isize)]) -> Result<Vec<Vector>, String> {
+    /// Deform image 2 and correlate all windows. Result: work that must be submitted, buffer with the results
+    fn deform_and_correlate(&mut self, job: &Job) -> Result<(wgpu::CommandEncoder, wgpu::Buffer), String> {
+        let &Job { l, field, spline, weight, last, linear, gauss_2d, shifts, ensemble } = job;
         let (ih, iw, n) = (self.h, self.w, l.ny * l.nx);
         let mut encoder = self.device.create_command_encoder(&Default::default());
         let (mut second, mut by, mut bx, mut bh, mut layer) = ("b", l.y0, l.x0, ih, 0);
@@ -372,7 +442,7 @@ impl Card {
             let uv = self.constant(bytes(&uv), Use::STORAGE);
             let out = self.buffer("deformed", layer * shifts.len() * 4, Use::STORAGE);
             for (k, &(dy, dx)) in shifts.iter().enumerate() {
-                let mut data = uints(&[l.step, l.ny, l.nx, l.y0.wrapping_add_signed(dy), l.x0.wrapping_add_signed(dx), ih, iw, spline as usize, h, w, k * layer, 0]);
+                let mut data = uints(&[l.step, l.ny, l.nx, l.y0.wrapping_add_signed(dy), l.x0.wrapping_add_signed(dx), ih, iw, spline as usize, h, w, k * layer, ensemble.is_some() as usize]);
                 data.extend(bytes(&crate::piv::lanczos()));
                 let p = self.constant(&data, Use::UNIFORM);
                 let source = &self.buffers[if spline { "big" } else { "b" }];
@@ -380,7 +450,7 @@ impl Card {
             }
             (second, by, bx, bh) = ("deformed", 0, 0, h);
         }
-        let mut data = uints(&[l.step, l.ny, l.nx, l.y0, l.x0, ih, by, bx, bh, field.is_none() as usize, last as usize, weight.is_some() as usize, gauss_2d as usize]);
+        let mut data = uints(&[l.step, l.ny, l.nx, l.y0, l.x0, ih, by, bx, bh, field.is_none() as usize, last as usize, weight.is_some() as usize, gauss_2d as usize, ensemble.unwrap_or(1.0).to_bits() as usize]);
         // start of the shifted windows in both images. Negative numbers: the unsigned addition in the shader overflows, that is correct
         let mut starts = [[0u32; 4]; 5];
         for (k, (s, &(dy, dx))) in starts.iter_mut().zip(shifts).enumerate() {
@@ -390,17 +460,79 @@ impl Card {
         data.extend(bytes(&starts));
         let p = self.constant(&data, Use::UNIFORM);
         let weight = self.constant(bytes(weight.unwrap_or(&[0.0])), Use::STORAGE);
-        let out = self.buffer("vectors", 2 * n * 16, Use::STORAGE | Use::COPY_SRC);
         let size = fft_size(l.ia, linear);
-        let key = self.correlation(l.ia, size, shifts.len(), "fft", include_str!("fft.wgsl"));
         let second = self.buffers[second].clone();
-        self.correlate_windows(&mut encoder, &key, l, size, shifts.len(), [&p, &second, &weight, &out]);
+        let (out, total, name, end) = if ensemble.is_some() {
+            let find = |name| self.buffers.get(name).cloned().ok_or("the memory was given back");
+            (find("sums")?, Some(find("total")?), "ensemble", include_str!("ensemble.wgsl"))
+        } else {
+            (self.buffer("vectors", 2 * n * 16, Use::STORAGE | Use::COPY_SRC), None, "fft", include_str!("fft_peaks.wgsl"))
+        };
+        let key = self.correlation(l.ia, size, shifts.len(), name, &[include_str!("fft.wgsl"), end].concat());
+        self.correlate_windows(&mut encoder, &key, l, size, shifts.len(), [&p, &second, &weight, &out], total.as_ref());
+        Ok((encoder, out))
+    }
+
+    /// One pass of the FFT algorithm
+    pub fn fft_multi_pass(&mut self, job: &Job) -> Result<Vec<Vector>, String> {
+        let (l, n) = (job.l, job.l.ny * job.l.nx);
+        let (encoder, out) = self.deform_and_correlate(job)?;
         let all = self.read(encoder, &[out], 2 * n).remove(0);
         let limit = l.ia as f32 / 2.0;
         Ok((0..n).map(|i| {
             let d = all[i].map(|d| if d <= limit { d } else { f32::NAN }); // too large, or no result
             [d[0], d[1], d[2], d[3], all[n + i][0]]
         }).collect())
+    }
+
+    /// New pass of the ensemble correlation: sums = 0. n: size of a correlation matrix
+    pub fn ensemble_start(&mut self, windows: usize, n: usize) -> Result<(), String> {
+        let limits = self.device.limits();
+        if (windows * n * 4) as u64 > limits.max_storage_buffer_binding_size.min(limits.max_buffer_size) {
+            return Err("the correlation matrices are too large for this graphics card".into());
+        }
+        let mut encoder = self.device.create_command_encoder(&Default::default());
+        for (name, size) in [("total", windows * n * 4), ("sums", windows * 16)] {
+            let buffer = self.buffer(name, size, Use::STORAGE | Use::COPY_SRC | Use::COPY_DST);
+            encoder.clear_buffer(&buffer, 0, None);
+        }
+        self.queue.submit([encoder.finish()]);
+        Ok(())
+    }
+
+    /// Add an image pair. Does not wait until the graphics card is ready
+    pub fn ensemble_add(&mut self, job: &Job) -> Result<(), String> {
+        let (encoder, _) = self.deform_and_correlate(job)?;
+        self.queue.submit([encoder.finish()]);
+        Ok(())
+    }
+
+    /// Correlation matrices (n values each) and sums of some windows
+    pub fn ensemble_read<T>(&mut self, first: usize, windows: usize, n: usize, f: impl FnOnce(&[f32], &[[f32; 4]]) -> T) -> Result<T, String> {
+        let mut encoder = self.device.create_command_encoder(&Default::default());
+        let sizes = [(windows * n * 4) as u64, (windows * 16) as u64];
+        let read = self.buffer("read", (sizes[0] + sizes[1]) as usize, Use::MAP_READ | Use::COPY_DST);
+        for (name, size, to) in [("total", sizes[0], 0), ("sums", sizes[1], sizes[0])] {
+            let source = self.buffers.get(name).ok_or("the memory was given back")?;
+            encoder.copy_buffer_to_buffer(source, first as u64 * (size / windows as u64), &read, to, size);
+        }
+        self.queue.submit([encoder.finish()]);
+        let slice = read.slice(..sizes[0] + sizes[1]);
+        slice.map_async(wgpu::MapMode::Read, |_| ());
+        self.device.poll(wgpu::PollType::wait_indefinitely()).map_err(|e| e.to_string())?;
+        let result = {
+            let view = slice.get_mapped_range().map_err(|e| e.to_string())?;
+            let (total, sums) = view.split_at(sizes[0] as usize);
+            f(bytemuck::cast_slice(total), bytemuck::cast_slice(sums))
+        };
+        read.unmap();
+        Ok(result)
+    }
+
+    /// Give the memory of the ensemble correlation back
+    pub fn ensemble_stop(&mut self) {
+        self.buffers.remove("total");
+        self.buffers.remove("sums");
     }
 
     /// One FFT pass of the least squares matching: first and second peak of all windows. field: displacement for the deformation (not in the first pass)
@@ -418,7 +550,7 @@ impl Card {
         let out = self.buffer("vectors", n * 16, Use::STORAGE | Use::COPY_SRC);
         let key = self.correlation(ia, ia, 1, "lsm", include_str!("lsm_fft.wgsl"));
         let second = self.buffers[second].clone();
-        self.correlate_windows(&mut encoder, &key, l, ia, 1, [&p, &second, &weight, &out]);
+        self.correlate_windows(&mut encoder, &key, l, ia, 1, [&p, &second, &weight, &out], None);
         self.read(encoder, &[out], n).remove(0)
     }
 

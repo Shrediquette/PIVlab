@@ -183,23 +183,42 @@ testCase.verifyEqual(double(median(u6(:))), double(median(u2(:))), 'AbsTol', 0.1
 end
 
 % -------------------------------------------------------------------------
-% Graphics card: same result as the processor
+% Graphics card, Rust version: same result as the MATLAB version on the processor
 % -------------------------------------------------------------------------
 
 function test_graphics_card(testCase)
 testCase.assumeTrue(piv.gpu_available, 'no suitable graphics card');
+compare_versions(testCase, 0, 1)
+end
+
+function test_rust(testCase)
+testCase.assumeTrue(piv_rust.available, 'no Rust version for this computer');
+compare_versions(testCase, 1, 0)
+end
+
+function test_rust_graphics_card(testCase)
+testCase.assumeTrue(piv_rust.available && piv_rust.gpu_available, 'no suitable graphics card');
+compare_versions(testCase, 1, 1)
+end
+
+function compare_versions(testCase, use_rust, use_gpu)
 masked = false(160);
 masked(1:60, 1:60) = true;
+none = false(160);
 o = {'filepath', testCase.TestData.filePaths, 'interrogationarea', 64, 'use_gui', false, 'verbose', false, ...
     'converted_mask', {masked; masked; masked; masked; masked; masked}};
 settings = {{'passes', 1}, {'passes', 1, 'mask_auto', 1}, {'passes', 3, 'int3', 32}, ...
     {'passes', 3, 'int3', 32, 'imdeform', '*spline', 'do_pad', 1}, ...
     {'passes', 3, 'int3', 32, 'imdeform', '*spline', 'do_pad', 1, 'repeat', 1}, ...
-    {'passes', 2, 'subpixfinder', 2, 'roi_inpt', [11 21 139 130]}};
+    {'passes', 2, 'subpixfinder', 2, 'roi_inpt', [11 21 139 130]}, ...
+    {'passes', 2, 'int2', 48, 'highp', 1}, ... % image with decimal numbers, other FFT on the graphics card
+    {'passes', 2, 'int2', 48, 'do_pad', 1, 'repeat', 1}, ...
+    {'passes', 2, 'converted_mask', {none; masked; none; none; none; none}}};
 for k = 1:numel(settings)
     [x,y,u,v,t,c] = piv.piv_FFTensemble(o{:}, settings{k}{:});
-    [x2,y2,u2,v2,t2,c2] = piv.piv_FFTensemble(o{:}, settings{k}{:}, 'use_gpu', 1);
+    text = evalc('[x2,y2,u2,v2,t2,c2] = piv.piv_FFTensemble(o{:}, settings{k}{:}, ''use_rust'', use_rust, ''use_gpu'', use_gpu);');
     name = sprintf('settings %d', k);
+    testCase.verifyEmpty(strtrim(text), [name ': error, another version was used']);
     testCase.verifyClass(u2, 'double', name);
     testCase.verifyClass(c2, 'double', name);
     testCase.verifyEqual({x2, y2, t2}, {x, y, t}, name);

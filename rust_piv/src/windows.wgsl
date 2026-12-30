@@ -1,5 +1,5 @@
 // Used by the FFT passes of both algorithms (fft.wgsl, lsm_fft.wgsl): sums and maxima of all 256 threads of a workgroup.
-// gpu.rs puts these parts together: constants, windows.wgsl, small_windows.wgsl or large_windows.wgsl, fft.wgsl or lsm_fft.wgsl.
+// gpu.rs puts these parts together: constants, windows.wgsl, small_windows.wgsl or large_windows.wgsl, fft.wgsl + fft_peaks.wgsl or ensemble.wgsl, or lsm_fft.wgsl.
 // Constants: N, LOG, NN (size of the FFT, log2(N), N*N), W, WW (window size, W*W; W < N: linear correlation with zeros
 // around the window), SHIFTS (5: product of the correlation matrices of 5 shifted windows, otherwise 1), PRODUCT (WW, or 1
 // if there is no product)

@@ -1,12 +1,12 @@
 # Rust versions of PIVlab algorithms
 
 This folder: source code, build script, comparisons with MATLAB. What PIVlab needs to run is in `+piv_rust` (one MEX file, Windows, processors with AVX2).
-`src/piv.rs` = `piv_rust.piv_FFTmulti`, `src/lsm.rs` = `piv_rust.piv_FFTlsm`.
+`src/piv.rs` = `piv_rust.piv_FFTmulti`, `src/lsm.rs` = `piv_rust.piv_FFTlsm`, `src/ensemble.rs` = correlation in `piv.piv_FFTensemble`.
 
 PIVlab picks the version itself (`piv.uses_rust`): Rust if it runs on this computer and has all the options (`piv_rust.possible`), otherwise MATLAB.
 Command line: `Rust=false` forces the MATLAB version. The stereo-PIV disparity analysis does the same.
 Some small window sizes, e.g. 12, 20 or 40 px, are faster on the processor (`piv_rust.gpu_windows`). All other passes run on the graphics card.
-Always MATLAB: `piv.SuggestPIVsettings` (needs correlation matrices or repeated correlation), ensemble.
+Always MATLAB: `piv.SuggestPIVsettings` (needs correlation matrices or repeated correlation).
 
 - `build_rust_mex` builds `+piv_rust/rust_mex.mexw64` (x86-64-v3). Close MATLAB first if the MEX file was used. Build files are in the temp folder.
 - `[ok, card, name, memory] = piv_rust.rust_mex()` checks the processor and looks for a graphics card (`piv_rust.available`, `piv_rust.gpu_available`).
@@ -127,6 +127,26 @@ Learned:
 - Windows whose grey values change only in x or only in y have no peak, only a ridge. MATLAB gives NaN there because of exact zeros. In Rust this must be tested (`is_stripe`), rounding errors looked like a peak.
 - Two windows share one FFT: all windows are scaled first, otherwise a bright one disturbs a dark one.
 - `smoothn` continues with the last smoothing parameter that `fminbnd` tested, not with the best one. The Rust version does the same.
+
+## Ensemble correlation
+`piv.piv_FFTensemble(use_rust=1)`. MATLAB reads the images and calculates the vectors between the passes, Rust does the image deformation, the
+correlation and the peaks: `ensemble start` (new pass), `ensemble add` (one pair), `ensemble result`, `ensemble stop` (gives the memory back).
+
+- Same windows, FFT and shaders as the multipass FFT. The correlation matrix of every pair is added to the sum, on the graphics card too.
+- Windows are scaled before the FFT. The matrix is multiplied with the contrast of both windows before it is added, so every pair counts as in MATLAB.
+- Windows whose grey values change only in x or only in y are not added (see Learned).
+- After an error of the graphics card: processor. After any other error: MATLAB version.
+- Unit test: `unittests/test_core_piv_ensemble.m`
+
+1936 x 1216, 64/32/16, 200 pairs, everything included, in s (i9-14900K, RTX 5060 Ti, 2026-12-30):
+
+| | MATLAB, processor | MATLAB, graphics card | Rust, processor | Rust, graphics card |
+|---|---|---|---|---|
+| Standard | 68 | 7.4 | 6.1 | 4.0 |
+| High | | 8.7 | 7.1 | 5.7 |
+| Extreme | | 32 | 13.4 | 13.0 |
+
+26 MP, s per pair (Standard / High / Extreme): MATLAB graphics card 0.75 / 1.0 / 2.2, Rust processor 0.33 / 0.40 / 0.77, Rust graphics card 0.23 / 0.32 / 0.73.
 
 ## Reading and pre-processing
 `piv_rust.image_step` does single steps and gives `[]` if a step is not possible (no Rust on this computer, other image or file type). Then the calling

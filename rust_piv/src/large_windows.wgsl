@@ -19,9 +19,11 @@ fn start(@builtin(workgroup_id) group: vec3<u32>, @builtin(local_invocation_inde
     slot = group.x;
     ok = now.shift == 0u || notes[slot].x > 0.5;
     coefficient = notes[slot].y;
+    size = notes[slot].w;
+    structured = notes[slot].x > 0.1;
     storageBarrier();
     load(now.first + slot, now.shift, li);
-    if (li == 0u) { notes[slot] = vec4(select(0.0, 1.0, ok), coefficient, offset, 0.0); }
+    if (li == 0u) { notes[slot] = vec4(select(select(0.0, 0.2, structured), 1.0, ok), coefficient, offset, size); }
 }
 @compute @workgroup_size(256)
 fn multiply_all(@builtin(workgroup_id) group: vec3<u32>, @builtin(local_invocation_index) li: u32) {
@@ -37,6 +39,6 @@ fn keep_product(@builtin(workgroup_id) group: vec3<u32>, @builtin(local_invocati
 fn finish(@builtin(workgroup_id) group: vec3<u32>, @builtin(local_invocation_index) li: u32) {
     slot = group.x;
     let n = notes[slot];
-    ok = n.x > 0.5; coefficient = n.y; offset = n.z;
+    ok = n.x > 0.5; structured = n.x > 0.1; coefficient = n.y; offset = n.z; size = n.w;
     peaks(now.first + slot, li);
 }

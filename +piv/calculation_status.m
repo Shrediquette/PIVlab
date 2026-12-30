@@ -9,7 +9,7 @@ use_gpu = false;
 name = '';
 reason = '';
 [rust, why_matlab] = piv.uses_rust(s);
-has_rust_version = ismember(s.algorithm, {'fft', 'lsm'});
+has_rust_version = ismember(s.algorithm, {'fft', 'lsm', 'ensemble'});
 if rust
     version = 'Version: Rust';
 elseif has_rust_version
@@ -17,7 +17,7 @@ elseif has_rust_version
 else
     version = 'Version: MATLAB';
 end
-if ~has_rust_version && ~strcmp(s.algorithm, 'ensemble')
+if ~has_rust_version
     % never on the graphics card
 elseif gui.get_preference('always_processor', 0) == 1
     reason = 'switched off';
