@@ -183,6 +183,33 @@ testCase.verifyEqual(double(median(u6(:))), double(median(u2(:))), 'AbsTol', 0.1
 end
 
 % -------------------------------------------------------------------------
+% Graphics card: same result as the processor
+% -------------------------------------------------------------------------
+
+function test_graphics_card(testCase)
+testCase.assumeTrue(piv.gpu_available, 'no suitable graphics card');
+masked = false(160);
+masked(1:60, 1:60) = true;
+o = {'filepath', testCase.TestData.filePaths, 'interrogationarea', 64, 'use_gui', false, 'verbose', false, ...
+    'converted_mask', {masked; masked; masked; masked; masked; masked}};
+settings = {{'passes', 1}, {'passes', 1, 'mask_auto', 1}, {'passes', 3, 'int3', 32}, ...
+    {'passes', 3, 'int3', 32, 'imdeform', '*spline', 'do_pad', 1}, ...
+    {'passes', 3, 'int3', 32, 'imdeform', '*spline', 'do_pad', 1, 'repeat', 1}, ...
+    {'passes', 2, 'subpixfinder', 2, 'roi_inpt', [11 21 139 130]}};
+for k = 1:numel(settings)
+    [x,y,u,v,t,c] = piv.piv_FFTensemble(o{:}, settings{k}{:});
+    [x2,y2,u2,v2,t2,c2] = piv.piv_FFTensemble(o{:}, settings{k}{:}, 'use_gpu', 1);
+    name = sprintf('settings %d', k);
+    testCase.verifyClass(u2, 'double', name);
+    testCase.verifyClass(c2, 'double', name);
+    testCase.verifyEqual({x2, y2, t2}, {x, y, t}, name);
+    testCase.verifyEqual(u2, u, 'AbsTol', 2e-3, name);
+    testCase.verifyEqual(v2, v, 'AbsTol', 2e-3, name);
+    testCase.verifyEqual(c2, c, 'AbsTol', 1e-3, name);
+end
+end
+
+% -------------------------------------------------------------------------
 % Errors of the version before 2026-12-30
 % -------------------------------------------------------------------------
 

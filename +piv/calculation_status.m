@@ -17,7 +17,7 @@ elseif has_rust_version
 else
     version = 'Version: MATLAB';
 end
-if ~has_rust_version
+if ~has_rust_version && ~strcmp(s.algorithm, 'ensemble')
     % never on the graphics card
 elseif gui.get_preference('always_processor', 0) == 1
     reason = 'switched off';

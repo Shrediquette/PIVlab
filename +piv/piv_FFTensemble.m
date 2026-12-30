@@ -16,6 +16,8 @@ function [xtable, ytable, utable, vtable, typevector, correlation_map] = piv_FFT
 %     gives the same result as adding up the correlation matrices.
 %   - Repeated correlation (repeat = 1) multiplies 5 correlation matrices per pair. Here every pair must be
 %     transformed back, and the matrices are added up.
+%   - use_gpu = 1: image deformation and correlation on the graphics card, with the same code. If the card fails (e.g.
+%     not enough memory), the analysis starts again on the processor.
 arguments
     opts.filepath                        % required: cell array of paths, or video reader object
     opts.interrogationarea               % required: window size of the first pass in pixels
@@ -50,6 +52,7 @@ arguments
     opts.use_gui            = []         % [] = use the PIVlab GUI if it is open, false = never touch the GUI
     opts.cam                = []         % camera undistortion (import.cam_settings); [] = from the GUI / none
     opts.verbose            = true       % false: no progress dots in the command window (without GUI)
+    opts.use_gpu            = 0          % 1: calculate on the graphics card (Parallel Computing Toolbox, NVIDIA)
     opts.image_memory       = []         % memory for prepared images in bytes. [] = half of the free memory
 end
 if ~all(isfield(opts, {'filepath', 'interrogationarea'}))
@@ -61,6 +64,26 @@ if isempty(opts.int2), opts.int2 = opts.interrogationarea / 2; end
 if isempty(opts.int3), opts.int3 = opts.int2 / 2; end
 if isempty(opts.int4), opts.int4 = opts.int3 / 2; end
 if isempty(opts.image_memory), opts.image_memory = free_memory / 2; end
+opts.use_gpu = opts.use_gpu == 1 && piv.gpu_available; % no supported graphics card: use the processor
+
+if opts.use_gpu
+    try
+        [xtable, ytable, utable, vtable, typevector, correlation_map] = analyze(opts);
+        return
+    catch problem
+        if ~startsWith(problem.identifier, 'parallel:gpu')
+            rethrow(problem)
+        end
+        disp(['Graphics card: ' problem.message ' Using the processor.'])
+        opts.use_gpu = false;
+    end
+end
+[xtable, ytable, utable, vtable, typevector, correlation_map] = analyze(opts);
+end
+
+
+function [xtable, ytable, utable, vtable, typevector, correlation_map] = analyze(opts)
+% The complete analysis, on the processor or on the graphics card
 xtable = []; ytable = []; utable = []; vtable = []; typevector = []; correlation_map = [];
 
 tic % the PIVlab window shows the time (piv.ensemble_piv_analyze_all)
@@ -102,10 +125,10 @@ for pass_nr = 1:opts.passes
                 p = prepare_pass(pass_nr, image_size, margin, opts, xtable, ytable, utable, vtable);
                 show_vectors(display, p.x + input.xroi, p.y + input.yroi, p.u, p.v)
             end
-            total = zeros(p.total_size, p.total_type); % sum of all pairs: one column per window
-            pairs_used = zeros(1, p.windows);          % number of pairs in which the window is not masked
-            coefficients = zeros(1, p.windows);        % sum of the correlation coefficients
-            coefficients_used = zeros(1, p.windows);
+            total = on_card(zeros(p.total_size, p.total_type), p); % sum of all pairs: one column per window
+            pairs_used = zeros(1, p.windows);                      % number of pairs in which the window is not masked
+            coefficients = on_card(zeros(1, p.windows), p);        % sum of the correlation coefficients
+            coefficients_used = coefficients;
         end
         if ~isequal(size(A), image_size) || ~isequal(size(B), image_size)
             error('PIVlab:imageSize', 'Image dimensions inconsistent! All images must have the same size.')
@@ -115,9 +138,9 @@ for pass_nr = 1:opts.passes
         valid = ~masked_windows(input, pair, p, margin);
         pairs_used = pairs_used + valid;
         constant_areas = piv.constant_areas(A, p.ia) || piv.constant_areas(B, p.ia);
-        lowest = min(A(:));
-        A = padarray(single(A), [margin margin], double(lowest));
-        B = padarray(single(B), [margin margin], double(lowest));
+        lowest = double(min(A(:)));
+        A = padarray(single(on_card(A, p)), [margin margin], lowest);
+        B = padarray(single(on_card(B, p)), [margin margin], lowest);
         [total, coefficient] = add_pair(total, shifted_regions(A, p), deformed_regions(B, p), valid, constant_areas, p);
         if p.last_pass
             ok = isfinite(coefficient); % NaN: masked, or a window with only one grey value
@@ -144,7 +167,7 @@ xtable = xtable + input.xroi;
 ytable = ytable + input.yroi;
 typevector = ones(p.ny, p.nx);
 typevector(pairs_used == 0) = 0;
-correlation_map = reshape(coefficients ./ max(coefficients_used, 1), p.ny, p.nx);
+correlation_map = gather(reshape(coefficients ./ max(coefficients_used, 1), p.ny, p.nx));
 end
 
 
@@ -287,6 +310,7 @@ p.last_pass = pass_nr == opts.passes;
 p.repeat = opts.repeat == 1 && p.last_pass;
 p.do_pad = opts.do_pad == 1 && p.last_pass;
 p.subpixfinder = opts.subpixfinder;
+p.use_gpu = opts.use_gpu;
 
 %% first pixel of the windows, in the image with margin
 first_y = window_positions(image_size(1), p.ia, p.step);
@@ -354,11 +378,30 @@ else
 end
 % So many windows at once that they fit into the cache of the processor
 p.batch = max(8, floor(1e5 / p.fft_size^2));
+if p.use_gpu
+    p.batch = max(8, floor(2e7 / p.fft_size^2)); % many at once: the card has many small processors
+end
 
 p.centre = floor(p.ia/2) + 1; % displacement 0
 p.weight = [];
 if opts.mask_auto == 1
     p.weight = autocorrelation_weight(p.ia, p.centre, pass_nr);
+end
+
+if p.use_gpu
+    p.inside = gpuArray(int32(p.inside));
+    p.start = gpuArray(int32(p.start));
+    p.map_x = gpuArray(single(p.map_x));
+    p.map_y = gpuArray(single(p.map_y));
+    p.weight = gpuArray(single(p.weight));
+end
+end
+
+
+function data = on_card(data, p)
+% Copy to the memory of the graphics card, if it is used
+if p.use_gpu
+    data = gpuArray(data);
 end
 end
 
@@ -449,7 +492,7 @@ function [total, coefficient] = add_pair(total, regions1, regions2, valid, const
 % Correlate all windows of an image pair and add the result to total.
 % regions1, regions2: from shifted_regions and deformed_regions
 % coefficient: correlation coefficient of every window (last pass only, otherwise NaN)
-coefficient = NaN(1, p.windows);
+coefficient = on_card(NaN(1, p.windows), p);
 for first = 1:p.batch:p.windows
     nr = first:min(first + p.batch - 1, p.windows);
     if ~all(valid(nr))
@@ -502,7 +545,7 @@ function matrix = to_matrix(spectrum, p)
 half = reshape(spectrum, p.half, p.fft_size, []);
 rest = p.half+1 : p.fft_size;
 full = [half; conj(half(p.fft_size - rest + 2, [1, p.fft_size:-1:2], :))];
-matrix = ifft2(full, 'symmetric');
+matrix = real(ifft2(full)); % the option 'symmetric' is slower, on the graphics card about 100 times
 matrix = reshape(matrix(p.order, p.order, :), p.ia^2, []);
 end
 
@@ -534,8 +577,10 @@ for first = 1:p.batch:p.windows
     if ~isempty(p.weight)
         matrix = matrix .* p.weight;
     end
-    lowest = min(matrix, [], 1);
+    lowest = double(gather(min(matrix, [], 1)));
     [highest, peak] = max(matrix, [], 1);
+    highest = double(gather(highest));
+    peak = double(gather(peak));
     height = highest - lowest;
     y = mod(peak - 1, p.ia) + 1;
     x = floor((peak - 1) / p.ia) + 1;
@@ -543,8 +588,8 @@ for first = 1:p.batch:p.windows
     if isempty(ok)
         continue
     end
-    points = double(matrix(neighbours + peak(ok) + (ok - 1) * p.ia^2));
-    points = log((points - double(lowest(ok))) ./ double(height(ok)) * 255);
+    points = double(gather(matrix(neighbours + peak(ok) + (ok - 1) * p.ia^2)));
+    points = log((points - lowest(ok)) ./ height(ok) * 255);
     if p.subpixfinder == 2
         [dx, dy] = fit_2d_gauss(points);
     else

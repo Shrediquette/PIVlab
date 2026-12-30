@@ -22,7 +22,7 @@ function res = analyze(imgs, opts)
 %   Uncertainty             true/false, compute the uncertainty map (fft only, not in the Rust version)
 %   Rust                    true (default) / false: use the fast Rust version of fft and lsm if it is possible (Windows,
 %                           not with uncertainty or odd window sizes). Practically the same results as the MATLAB version
-%   GPU                     true/false, calculate on the graphics card (fft, lsm). Rust version: most graphics
+%   GPU                     true/false, calculate on the graphics card (fft, lsm, ensemble). Rust version: most graphics
 %                           cards. MATLAB version: NVIDIA graphics card and Parallel Computing Toolbox. Without
 %                           a suitable graphics card, the processor is used. Fastest with Parallel=true
 %   OFVSmoothness, OFVPyramidLevels, OFVMedianFilter   optical flow parameters
@@ -134,7 +134,7 @@ rules = {
     'RepeatLastPassThreshold', ["fft"],       []
     'Uncertainty',             ["fft"],       false
     'Rust',                    ["fft","lsm"],          true
-    'GPU',                     ["fft","lsm"], false
+    'GPU',                     ["fft","lsm","ensemble"], false
     'OFVSmoothness',           "ofv",                    []
     'OFVPyramidLevels',        "ofv",                    []
     'OFVMedianFilter',         "ofv",                    []
@@ -225,7 +225,7 @@ end
     roi_inpt=k.roirect, converted_mask=converted_mask, ...
     step=k.step, subpixfinder=k.subpixfinder, passes=k.passes, ...
     int2=k.int2, int3=k.int3, int4=k.int4, mask_auto=k.mask_auto, ...
-    imdeform=k.imdeform, repeat=k.repeat, do_pad=k.do_pad, ...
+    imdeform=k.imdeform, repeat=k.repeat, do_pad=k.do_pad, use_gpu=k.use_gpu, ...
     use_gui=false, cam=fov.subset(imgs.cam, sel), verbose=verbose);
 if verbose
     fprintf('\n'); % piv_FFTensemble prints one dot per image pair
