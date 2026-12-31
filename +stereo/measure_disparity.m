@@ -105,7 +105,7 @@ disparity_background = {imgs{1}.background, imgs{2}.background};
 
 [s, d, workers] = pair_settings(area, opts);
 if s.use_gpu == 1
-    give_back = onCleanup(@() release_cards(opts.Parallel)); %#ok<NASGU> the PIV analysis needs the memory, too
+    give_back = onCleanup(@() release_cards(opts.Parallel)); % the PIV analysis needs the memory, too
 end
 imgs = stereo.rectified_images(imgs, calib, []);
 common = constant_inputs(imgs, area, s, d, opts.Parallel);
