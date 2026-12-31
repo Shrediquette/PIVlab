@@ -1,4 +1,4 @@
-// Instead of large_windows.wgsl, for the FFT of fast_fft.rs. start: mean values etc. (notes). Then fast_fft.rs: FFT of the columns (reads the
+// Large windows, they stay in the normal graphics memory. start: mean values etc. (notes). Then fast_fft.rs: FFT of the columns (reads the
 // images) and rows, square, FFT back (writes only the correlation: matrix). At last finish
 struct Part { first: u32, shift: u32, count: u32 }
 @group(0) @binding(4) var<storage, read_write> matrix: array<f32>;

@@ -1,4 +1,4 @@
-// Ensemble correlation (ensemble.rs), after fft.wgsl: the correlation matrix of a window is added to the sum of all image pairs.
+// Ensemble correlation (ensemble.rs), after fast_windows.wgsl: the correlation matrix of a window is added to the sum of all image pairs.
 // weight: one value per window, 0 = masked in this image pair. result: sum of offset, of the correlation coefficient, number of pairs
 @group(0) @binding(9) var<storage, read_write> total: array<f32>;
 

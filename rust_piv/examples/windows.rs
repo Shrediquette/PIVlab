@@ -1,5 +1,5 @@
 //! Window sizes on the graphics card: difference to the processor, and time (simulated particles).
-//! cargo run --release --example windows [size of the images] [window sizes, e.g. 128/64/32] [mode: fft, high, extreme or lsm]
+//! cargo run --release --example windows [size of the images] [window sizes, e.g. 128/64/32,20/10, or all] [mode: fft, high, extreme or lsm]
 use rust_piv::{gpu::Card, grid::Grid, lsm, particles::particles, piv};
 use std::time::Instant;
 
@@ -8,13 +8,16 @@ fn main() {
     let mut card = Card::new(None).unwrap();
     let (a, b) = particles(n, n * n / 15);
     println!("{}, {n} x {n} px", card.info.name);
-    let all: Vec<Vec<usize>> = vec![vec![100, 80, 40, 20], vec![96, 64, 48], vec![64, 32, 16], vec![128], vec![128, 64, 32], vec![256], vec![256, 128, 64], vec![48], vec![24], vec![48, 24, 12], vec![96, 48],
-        vec![200, 100], vec![512, 256], vec![746, 256]];
-    let (only, one_mode) = (std::env::args().nth(2), std::env::args().nth(3));
+    let mut all: Vec<Vec<usize>> = vec![vec![100, 80, 40, 20], vec![96, 64, 48], vec![64, 32, 16], vec![128], vec![128, 64, 32], vec![256], vec![256, 128, 64], vec![48], vec![24], vec![48, 24, 12], vec![96, 48],
+        vec![200, 100], vec![512, 256], vec![746, 256], vec![140, 70], vec![130, 66], vec![150, 90], vec![180, 74]];
+    let one_mode = std::env::args().nth(3);
+    if let Some(one) = std::env::args().nth(2).filter(|a| a != "all") {
+        all = one.split(',').map(|w| w.split('/').map(|n| n.parse().unwrap()).collect()).collect();
+    }
     for windows in all {
         let name = format!("{windows:?}").replace(", ", "/").replace(['[', ']'], "");
         for mode in ["fft", "high", "extreme", "lsm"] {
-            if only.as_ref().is_some_and(|o| *o != name) || one_mode.as_ref().is_some_and(|o| o != mode) { continue }
+            if one_mode.as_ref().is_some_and(|o| o != mode) { continue }
             if windows[0] * 2 > n || (mode == "lsm" && windows.len() == 1) { continue }
             let step = windows[0] / 2;
             let run = |card: Option<&mut Card>| -> Vec<Grid> {

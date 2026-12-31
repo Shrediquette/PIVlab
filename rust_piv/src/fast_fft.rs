@@ -1,15 +1,34 @@
-//! Shaders for the correlation of the FFT algorithm (piv.rs) and of the ensemble correlation (ensemble.rs) on the graphics card, if the
-//! size of the FFT is 2^a or 3 * 2^a. 4 to 16 values are calculated at once, so there are only few steps through the shared memory.
+//! Shaders for the correlation of all algorithms (piv.rs, ensemble.rs, lsm.rs) on the graphics card. 4 to 16 values are calculated at once,
+//! so there are only few steps through the shared memory.
 //! Forward: normal order -> mixed up order, squared, back: mixed up order -> normal order. So nothing has to be sorted.
 use std::fmt::Write;
 
-/// 2^a or 3 * 2^a
+/// Can n be divided into steps? Even, and no prime factor above 13
 pub fn possible(n: usize) -> bool {
-    n >= 8 && (n.is_power_of_two() || n % 3 == 0 && (n / 3).is_power_of_two())
+    n >= 8 && n % 2 == 0 && [2, 3, 5, 7, 11, 13].iter().fold(n, |mut n, p| { while n % p == 0 { n /= p } n }) == 1
+}
+
+/// Size of the FFT for a periodic correlation of windows of ia px. If ia is not possible: zeros around the window, and the matrix is
+/// folded (one_plane in fast_windows.wgsl)
+pub fn periodic_size(ia: usize) -> usize {
+    if possible(ia) { return ia }
+    let n = (2 * ia - 1).next_power_of_two().max(8);
+    if n >= 16 && n / 4 * 3 >= 2 * ia - 1 { n / 4 * 3 } else { n }
+}
+
+/// Few steps, then small ones. The product is n
+fn search(n: usize, largest: usize) -> Option<Vec<usize>> {
+    if n == 1 { return Some(Vec::new()) }
+    [16, 14, 13, 12, 11, 10, 8, 7, 6, 5, 4, 3, 2].into_iter().filter(|&r| r <= largest && n % r == 0)
+        .filter_map(|r| search(n / r, r).map(|mut all| { all.insert(0, r); all }))
+        .min_by_key(|all| (all.len(), all[0]))
 }
 
 /// Radix of every step, the product is n
 fn radices(n: usize) -> Vec<usize> {
+    if !n.is_power_of_two() && !(n % 3 == 0 && (n / 3).is_power_of_two()) {
+        return search(n, 16).unwrap();
+    }
     let first = if n % 3 == 0 { if n / 3 >= 16 && n / 12 < 16 { vec![12] } else { vec![6] } } else { vec![] };
     let mut rest = n / first.iter().product::<usize>().max(1);
     let mut all = Vec::new();
@@ -41,6 +60,24 @@ fn dft(code: &mut String, x: Vec<String>, back: bool, count: &mut usize) -> Vec<
         let e = new(code, format!("{} - 0.5 * {sum}", x[0]));
         let f = new(code, if back { format!("vec2(-{d}.y, {d}.x)") } else { format!("vec2({d}.y, -{d}.x)") });
         return vec![new(code, format!("{} + {sum}", x[0])), new(code, format!("{e} + {f}")), new(code, format!("{e} - {f}"))];
+    }
+    if n % 2 == 1 { // 5, 7, 11, 13: pairs of values from both ends
+        let pairs: Vec<_> = (1..=n / 2).map(|j| (new(code, format!("{} + {}", x[j], x[n - j])), new(code, format!("{} - {}", x[j], x[n - j])))).collect();
+        let mut y = vec![String::new(); n];
+        y[0] = new(code, pairs.iter().fold(x[0].clone(), |all, (s, _)| all + " + " + s));
+        for k in 1..=n / 2 {
+            let (mut e, mut f) = (x[0].clone(), String::from("vec2(0.0)"));
+            for (j, (s, d)) in pairs.iter().enumerate() {
+                let (sin, cos) = (2.0 * std::f64::consts::PI * ((j + 1) * k % n) as f64 / n as f64).sin_cos();
+                write!(e, " + ({cos:.17}) * {s}").unwrap();
+                write!(f, " + ({sin:.17}) * {d}").unwrap();
+            }
+            let (e, f) = (new(code, e), new(code, f));
+            let f = new(code, if back { format!("vec2(-{f}.y, {f}.x)") } else { format!("vec2({f}.y, -{f}.x)") });
+            y[k] = new(code, format!("{e} + {f}"));
+            y[n - k] = new(code, format!("{e} - {f}"));
+        }
+        return y;
     }
     let half = n / 2;
     let (mut s, mut d) = (Vec::new(), Vec::new());
@@ -103,6 +140,9 @@ fn steps(n: usize) -> Vec<Step> {
     let mut len = n;
     radices(n).into_iter().map(|r| { let s = Step { n, len, r }; len /= r; s }).collect()
 }
+
+/// With only one step, no factors are needed (binding 4 of the small windows)
+pub fn needs_factors(n: usize) -> bool { radices(n).len() > 1 }
 
 const MUL: &str = "fn mul(a: vec2<f32>, b: vec2<f32>) -> vec2<f32> { return vec2(a.x * b.x - a.y * b.y, a.x * b.y + a.y * b.x); }\n";
 
@@ -212,9 +252,9 @@ fn main(@builtin(workgroup_id) group: vec3<u32>, @builtin(local_invocation_index
 }
 
 /// First part of the shaders: constants, and the functions for loading and for the peaks
-pub fn head(ia: usize, n: usize, shifts: usize, g: usize, end: &str) -> String {
+pub fn head(ia: usize, n: usize, fold: bool, shifts: usize, g: usize, end: &str) -> String {
     let t = 256 / g;
-    format!("const N: u32 = {n}u; const NN: u32 = {}u; const W: u32 = {ia}u; const WW: u32 = {}u; const SHIFTS: u32 = {shifts}u; const PRODUCT: u32 = {}u; const G: u32 = {g}u; const T: u32 = {t}u; const T1: u32 = {}u;\n{MUL}{}{}",
+    format!("const FOLD: bool = {fold}; const N: u32 = {n}u; const NN: u32 = {}u; const W: u32 = {ia}u; const WW: u32 = {}u; const SHIFTS: u32 = {shifts}u; const PRODUCT: u32 = {}u; const G: u32 = {g}u; const T: u32 = {t}u; const T1: u32 = {}u;\n{MUL}{}{}",
         n * n, ia * ia, if shifts > 1 { ia * ia } else { 1 }, (t / 16).max(1), include_str!("fast_windows.wgsl"), end.replace("256u", "T"))
 }
 

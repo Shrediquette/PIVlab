@@ -32,6 +32,8 @@ cases = {
 	{'interrogationarea', 64, 'step', 32, 'passes', 4, 'int2', 48, 'int3', 24, 'int4', 12}
 	{'interrogationarea', 48, 'step', 13, 'passes', 2, 'int2', 20, 'mask_auto', 1}
 	{'interrogationarea', 64, 'passes', 2}
+	{'interrogationarea', 100, 'step', 50, 'passes', 3, 'int2', 40, 'int3', 20}
+	{'interrogationarea', 104, 'step', 52, 'passes', 4, 'int2', 74, 'int3', 44, 'int4', 34}
 	{'interrogationarea', 128, 'step', 64, 'passes', 3, 'int2', 64, 'int3', 32}
 	{'interrogationarea', 64, 'step', 32, 'passes', 2, 'int2', 32, 'mask_inpt', masked, 'roi_inpt', [21 11 250 220]}
 	{'interrogationarea', 64, 'step', 32, 'passes', 2, 'int2', 32, 'matching_passes', 1}

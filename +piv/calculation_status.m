@@ -27,8 +27,6 @@ elseif rust
         reason = 'too slow';
     elseif ~ok
         reason = 'no suitable card';
-    elseif ~piv_rust.gpu_windows(s)
-        reason = 'window sizes';
     elseif ~isempty(image_size) && piv_rust.gpu_memory(s, image_size) > 0.8 * memory
         reason = 'too little memory';
     else

@@ -631,22 +631,26 @@ pub fn fit(n: usize, i: usize, two_d: bool, value: impl Fn(usize) -> f32) -> (f3
     (dx, dy, (-2.0 / c).max(0.0).sqrt())
 }
 
+/// Correlation coefficient. Blocks of 8 values are fast. If the window size is not a multiple of 4, 4 values remain
 fn coefficient(f: &[Complex32]) -> f32 {
     let n = f.len() as f32;
+    let rest = f.chunks_exact(8).remainder();
     let sum: Complex32 = f.chunks_exact(8).fold([Complex32::default(); 8], |mut s, c| {
         for i in 0..8 { s[i] += c[i] }
         s
-    }).iter().sum();
+    }).iter().chain(rest).sum();
     let (ma, mb) = (sum.re / n, sum.im / n);
     let (mut ab, mut aa, mut bb) = ([0.0f32; 8], [0.0f32; 8], [0.0f32; 8]);
+    let mut add = |i: usize, c: Complex32| {
+        let (a, b) = (c.re - ma, c.im - mb);
+        ab[i] += a * b;
+        aa[i] += a * a;
+        bb[i] += b * b;
+    };
     for c in f.chunks_exact(8) {
-        for i in 0..8 {
-            let (a, b) = (c[i].re - ma, c[i].im - mb);
-            ab[i] += a * b;
-            aa[i] += a * a;
-            bb[i] += b * b;
-        }
+        for i in 0..8 { add(i, c[i]) }
     }
+    rest.iter().enumerate().for_each(|(i, &c)| add(i, c));
     ab.iter().sum::<f32>() / (aa.iter().sum::<f32>() * bb.iter().sum::<f32>()).sqrt()
 }
 
@@ -684,14 +688,16 @@ fn has_structure(f: &[Complex32]) -> bool {
         return false;
     }
     let (mut lo, mut hi) = ([f32::INFINITY; 16], [f32::NEG_INFINITY; 16]);
-    for c in f.chunks_exact(8) {
-        for i in 0..8 {
-            for (k, v) in [(2 * i, c[i].re), (2 * i + 1, c[i].im)] {
-                lo[k] = if v < lo[k] { v } else { lo[k] };
-                hi[k] = if v > hi[k] { v } else { hi[k] };
-            }
+    let mut add = |i: usize, c: Complex32| {
+        for (k, v) in [(2 * i, c.re), (2 * i + 1, c.im)] {
+            lo[k] = if v < lo[k] { v } else { lo[k] };
+            hi[k] = if v > hi[k] { v } else { hi[k] };
         }
+    };
+    for c in f.chunks_exact(8) {
+        for i in 0..8 { add(i, c[i]) }
     }
+    f.chunks_exact(8).remainder().iter().enumerate().for_each(|(i, &c)| add(i, c));
     (0..2).all(|p| {
         let l = lo.iter().skip(p).step_by(2).copied().fold(f32::INFINITY, f32::min);
         let h = hi.iter().skip(p).step_by(2).copied().fold(f32::NEG_INFINITY, f32::max);
@@ -751,7 +757,7 @@ pub fn analyse(image1: &Grid, image2: &Grid, masked: Option<&[bool]>, set: &Sett
         let field = if pass > 0 { Some((&u, &v)) } else { None };
         let mut found: Vec<Vector> = vec![[f32::NAN; 5]; n];
         if no_vectors {
-        } else if let Some(card) = card.as_deref_mut().filter(|c| c.supports_fft(ia, linear, shifts.len())) {
+        } else if let Some(card) = card.as_deref_mut().filter(|c| c.supports_fft(ia, linear)) {
             found = card.fft_multi_pass(&Job { l: &l, field, spline: spline(last), weight: weight.as_deref(), last, linear, gauss_2d: set.gauss_2d, shifts, ensemble: None })?;
         } else {
             if pass > 0 && spline(last) && big.d.is_empty() {

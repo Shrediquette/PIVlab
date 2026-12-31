@@ -6,7 +6,7 @@ This folder: source code, build script, comparisons with MATLAB. What PIVlab nee
 
 PIVlab picks the version itself (`piv.uses_rust`): Rust if it runs on this computer and has all the options (`piv_rust.possible`), otherwise MATLAB.
 Command line: `Rust=false` forces the MATLAB version. The stereo-PIV disparity analysis does the same.
-Some small window sizes, e.g. 12, 20 or 40 px, are faster on the processor (`piv_rust.gpu_windows`). All other passes run on the graphics card.
+The graphics card calculates all window sizes.
 Always MATLAB: `piv.SuggestPIVsettings` (needs correlation matrices or repeated correlation).
 
 - `build_rust_mex` builds `+piv_rust/rust_mex.mexw64` (x86-64-v3). Close MATLAB first if the MEX file was used. Build files are in the temp folder.
@@ -118,18 +118,20 @@ almost all in the dark strip at the right edge without particles; MATLAB on the 
 Compared with a version in double precision, Rust was closer than MATLAB for Jet pairs 1 and 3. Pair 2: one vector is exactly at the limit of the median test (5.0005, limit 5).
 
 Graphics card:
-- FFT algorithm and ensemble correlation, FFT of 2^a or 3 * 2^a (2026-12-31): `fast_fft.rs` writes the shaders, with `fast_windows.wgsl` (small windows) and `fast_large.wgsl`.
+- Vulkan (package `wgpu`). One FFT for all algorithms and window sizes (2026-12-31): `fast_fft.rs` writes the shaders. Small windows: one workgroup calculates several windows in
+  its fast memory (`fast_windows.wgsl`). Large windows stay in the graphics memory, FFT line by line (`fast_large.wgsl`).
   Image 1 is turned by 180 degrees and image 2 is the imaginary part: the correlation is the imaginary part of the inverse FFT of the squared FFT. No sorting and few steps through the memory.
-  The correlation alone is 2.7 to 4 times faster than before (128 to 16 px, 2560 x 2560).
-- Least squares matching and all other sizes, Vulkan (package `wgpu`): FFT up to 64 px (2^a): `small_windows.wgsl`, one workgroup calculates one window in its fast memory (32 to 48 KB). Larger windows and other sizes:
-  `large_windows.wgsl` and `fft_lines.wgsl`, windows stay in the graphics memory, FFT line by line. Sizes 2^a and 3 * 2^a directly, all others with the method of Bluestein (2 to 3x slower).
-  The processor is faster below 64 px with sizes such as 12, 20 or 40 px (`supports_fft`). `cargo run --release --example windows` compares all sizes.
+- Sizes with prime factors up to 13 directly. The others (e.g. 34, 74, 746 px): zeros around the window, then the matrix is folded. These are 1.5 to 2x slower than their neighbours.
+  `cargo run --release --example windows` compares all sizes with the processor.
+- Before (small sizes such as 20 or 40 px on the processor, 100 px with the method of Bluestein) / now, 2560 x 2160, ms per pair (`piv_rust`): FFT 80/40/20 101 / 41, 200/100/50 114 / 52, 746/256 121 / 128,
+  least squares matching 64/32/16 74 / 58, 128/64/32 63 / 50, 100/40/20 109 / 53. `pivlab.analyze`, 200 pairs, 8 workers: FFT 80/40/20 6.9 / 2.5 s, least squares matching 64/32/16 3.0 / 2.7 s.
 - With several cards: the one with the largest own memory. Chips without own memory are not used: Intel UHD 770 was 2 to 3.5x slower than the processor.
 - Least squares matching needs 76 bytes per pixel + 0.34 GB, FFT 36 (robustness Extreme: 52) + 0.15 GB, at most 80 % of the memory of the card. After an error of the card, PIVlab calculates the pair on the processor.
 - `examples/lsm_card.rs` compares processor and graphics card (argument: number of the card).
 - MATLAB does not give back the memory of the graphics card. Measure the Rust version first.
 
 Learned:
+- Loops over blocks of 8 values forget the rest: until 2026-12-31, the correlation coefficient on the processor was up to 0.013 wrong for windows such as 34, 42 or 74 px (not a multiple of 4).
 - Windows whose grey values change only in x or only in y have no peak, only a ridge. MATLAB gives NaN there because of exact zeros. In Rust this must be tested (`is_stripe`), rounding errors looked like a peak.
 - Two windows share one FFT: all windows are scaled first, otherwise a bright one disturbs a dark one.
 - `smoothn` continues with the last smoothing parameter that `fminbnd` tested, not with the best one. The Rust version does the same.

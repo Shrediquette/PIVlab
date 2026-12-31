@@ -1,4 +1,4 @@
-// First and second peak of a window of the FFT algorithm (piv.rs), after fft.wgsl
+// First and second peak of a window of the FFT algorithm (piv.rs), after fast_windows.wgsl
 var<private> rest: f32; // value outside of the search area
 fn searched(i: u32) -> f32 {
     if (p.weighted == 1u) { return plane(i) * weight[i] + rest * (1.0 - weight[i]); }

@@ -48,7 +48,7 @@ impl Ensemble {
         let (n, count) = (l.ia * l.ia, l.ny * l.nx);
         let shifts = shifts(l.step, set.repeat);
         let mut on_card = false;
-        if let Some(card) = card.filter(|c| c.supports_fft(l.ia, set.linear_correlation, shifts.len())) {
+        if let Some(card) = card.filter(|c| c.supports_fft(l.ia, set.linear_correlation)) {
             card.ensemble_start(count, n)?;
             on_card = true;
         }

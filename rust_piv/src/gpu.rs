@@ -5,7 +5,6 @@ use crate::grid::{Grid, Picture, Values};
 use crate::lsm::{Axis, DenseField, Weights};
 use crate::piv::{Layout, Vector};
 use rayon::prelude::*;
-use rustfft::{num_complex::Complex64, FftPlanner};
 use std::collections::HashMap;
 use wgpu::util::DeviceExt;
 pub(crate) use wgpu::BufferUsages as Use;
@@ -29,15 +28,11 @@ pub struct Info {
 
 /// Shaders for the correlation with one window size, and the factors for the FFT
 enum Correlation {
-    /// see small_windows.wgsl
-    Small(wgpu::ComputePipeline, wgpu::Buffer),
-    /// the same with a faster FFT (fast_fft.rs). With the number of windows per workgroup
-    FastSmall(wgpu::ComputePipeline, wgpu::Buffer, usize),
-    /// see fast_large.wgsl. lines: columns, rows, columns back
-    FastLarge { start: wgpu::ComputePipeline, lines: [wgpu::ComputePipeline; 3], keep: Option<wgpu::ComputePipeline>, finish: wgpu::ComputePipeline, factors: wgpu::Buffer, per_group: usize },
-    /// see large_windows.wgsl. lines: FFT of all columns or rows, the number of lines per workgroup
-    Large { start: wgpu::ComputePipeline, multiply: wgpu::ComputePipeline, keep: Option<wgpu::ComputePipeline>, finish: wgpu::ComputePipeline,
-        lines: wgpu::ComputePipeline, factors: wgpu::Buffer, per_group: usize },
+    /// together: windows per workgroup, one workgroup does everything in its fast memory
+    Small { main: wgpu::ComputePipeline, factors: wgpu::Buffer, together: usize },
+    /// see fast_large.wgsl. lines: columns, rows, columns back. per_group: lines per workgroup. each: columns back that are needed
+    Large { start: wgpu::ComputePipeline, lines: [wgpu::ComputePipeline; 3], keep: Option<wgpu::ComputePipeline>, finish: wgpu::ComputePipeline,
+        factors: wgpu::Buffer, per_group: usize, each: usize },
 }
 
 /// One pass of the FFT algorithm or of the ensemble correlation
@@ -333,76 +328,40 @@ impl Card {
 
     /// Can the least squares matching correlate windows of this size on the graphics card?
     pub fn supports(&self, ia: usize) -> bool {
-        self.supports_fft(ia, false, 1)
+        self.supports_fft(ia, false)
     }
 
-    /// Can this pass of the FFT algorithm run on the graphics card? shifts: number of correlations per window
-    pub fn supports_fft(&self, ia: usize, linear: bool, shifts: usize) -> bool {
+    /// Can this pass of the FFT algorithm run on the graphics card?
+    pub fn supports_fft(&self, ia: usize, linear: bool) -> bool {
         let n = fft_size(ia, linear);
         let limits = self.device.limits();
-        // the processor is faster with other sizes below 64 px, and with very small windows
-        let fast = n >= 24 && (line_size(n) == n || ia >= 64);
-        self.is_small(ia, n, shifts)
-            || fast && ia % 2 == 0 && line_size(n) * 8 <= limits.max_compute_workgroup_storage_size as usize
-            && (n * n * 8) as u64 <= limits.max_storage_buffer_binding_size
+        ia % 2 == 0 && n * 8 <= limits.max_compute_workgroup_storage_size as usize
+            && (n * 16) as u64 <= limits.max_uniform_buffer_binding_size as u64 && (n * n * 8) as u64 <= limits.max_storage_buffer_binding_size
     }
 
-    /// Does everything for one window fit into the fast memory of a workgroup?
-    fn is_small(&self, ia: usize, n: usize, shifts: usize) -> bool {
-        let product = if shifts > 1 { ia * ia * 4 } else { 4 };
-        n.is_power_of_two() && (8..=64).contains(&n) && n * n * 8 + product + 4096 + 256 <= self.device.limits().max_compute_workgroup_storage_size as usize
-    }
-
-    /// Can the FFT of fast_fft.rs calculate this size?
-    fn is_fast(&self, n: usize) -> bool {
-        let limits = self.device.limits();
-        fast_fft::possible(n) && n * 8 <= limits.max_compute_workgroup_storage_size as usize && (n * 16) as u64 <= limits.max_uniform_buffer_binding_size as u64
-    }
-
-    /// Shaders for the correlation. n: size of the FFT. source: shader of the algorithm, end: only its last part, if fast_fft.rs can be used.
-    /// Result: key in self.correlate
-    fn correlation(&mut self, ia: usize, n: usize, shifts: usize, name: &str, source: &str, end: Option<&str>) -> String {
-        let key = format!("{name} {ia} {n} {shifts}");
+    /// Shaders for the correlation (fast_fft.rs). end: their last part, it depends on the algorithm. Result: key in self.correlate
+    fn correlation(&mut self, ia: usize, linear: bool, shifts: usize, name: &str, end: &str) -> String {
+        let key = format!("{name} {ia} {linear} {shifts}");
         if self.correlate.contains_key(&key) {
             return key;
         }
-        if let Some(end) = end.filter(|_| self.is_fast(n)) {
-            let memory = self.device.limits().max_compute_workgroup_storage_size as usize;
-            let factors = self.constant(bytes(&fast_fft::factors(n)), Use::UNIFORM);
-            let new = |module: &wgpu::ShaderModule, name| fast_pipeline(&self.device, module, name);
-            let fast = if let Some(together) = fast_fft::together(ia, n, shifts, memory) {
-                let all = fast_module(&self.device, fast_fft::head(ia, n, shifts, together, end) + &fast_fft::small(n));
-                Correlation::FastSmall(new(&all, "main"), factors, together)
-            } else {
-                let head = fast_fft::head(ia, n, shifts, 1, end);
-                let all = fast_module(&self.device, head.clone() + include_str!("fast_large.wgsl"));
-                let per_group = fast_fft::lines_together(n, memory);
-                let lines = [fast_fft::Kind::Columns, fast_fft::Kind::Rows, fast_fft::Kind::Back]
-                    .map(|kind| new(&fast_module(&self.device, fast_fft::lines(n, per_group, kind, &head)), "main"));
-                Correlation::FastLarge { start: new(&all, "start"), lines, keep: (shifts > 1).then(|| new(&all, "keep_product")), finish: new(&all, "finish"), factors, per_group }
-            };
-            self.correlate.insert(key.clone(), fast);
-            return key;
-        }
-        let small = self.is_small(ia, n, shifts);
-        let constants = format!("const N: u32 = {n}u; const LOG: u32 = {}u; const NN: u32 = {}u; const W: u32 = {ia}u; const WW: u32 = {}u; const SHIFTS: u32 = {shifts}u; const PRODUCT: u32 = {}u;\n",
-            n.trailing_zeros(), n * n, ia * ia, if shifts > 1 { ia * ia } else { 1 });
-        let windows = if small { include_str!("small_windows.wgsl") } else { include_str!("large_windows.wgsl") };
-        let module = |code: String| self.device.create_shader_module(wgpu::ShaderModuleDescriptor { label: None, source: wgpu::ShaderSource::Wgsl(code.into()) });
-        let all = module([&constants, include_str!("windows.wgsl"), windows, source].concat());
-        let new = |name| pipeline(&self.device, &all, name);
-        let correlation = if small {
-            Correlation::Small(new("main"), self.constant(bytes(&factors(n)), Use::STORAGE))
+        let n = fft_size(ia, linear);
+        let fold = !linear && n > ia;
+        let memory = self.device.limits().max_compute_workgroup_storage_size as usize;
+        let factors = self.constant(bytes(&fast_fft::factors(n)), Use::UNIFORM);
+        let new = |module: &wgpu::ShaderModule, name| fast_pipeline(&self.device, module, name);
+        let correlation = if let Some(together) = fast_fft::together(ia, n, shifts, memory) {
+            let all = fast_module(&self.device, fast_fft::head(ia, n, fold, shifts, together, end) + &fast_fft::small(n));
+            Correlation::Small { main: new(&all, "main"), factors, together }
         } else {
-            let m = line_size(n);
-            let k = if m.is_power_of_two() { m } else { m / 3 };
-            let per_group = (2048 / m).max(1);
-            let constants = format!("const N: u32 = {n}u; const M: u32 = {m}u; const K: u32 = {k}u; const LOG: u32 = {}u; const THREE: bool = {}; const LINES: u32 = {per_group}u; const SIZE: u32 = {}u;\n",
-                k.trailing_zeros(), m != k, per_group * m);
-            let lines = module(constants + include_str!("fft_lines.wgsl"));
+            let head = fast_fft::head(ia, n, fold, shifts, 1, end);
+            let all = fast_module(&self.device, head.clone() + include_str!("fast_large.wgsl"));
+            let per_group = fast_fft::lines_together(n, memory);
+            let lines = [fast_fft::Kind::Columns, fast_fft::Kind::Rows, fast_fft::Kind::Back]
+                .map(|kind| new(&fast_module(&self.device, fast_fft::lines(n, per_group, kind, &head)), "main"));
             Correlation::Large {
-                start: new("start"), multiply: new("multiply_all"), keep: (shifts > 1).then(|| new("keep_product")), finish: new("finish"),
-                lines: pipeline(&self.device, &lines, "main"), factors: self.constant(bytes(&line_factors(n, m)), Use::STORAGE), per_group,
+                start: new(&all, "start"), lines, keep: (shifts > 1).then(|| new(&all, "keep_product")), finish: new(&all, "finish"),
+                factors, per_group, each: if fold { n } else { ia },
             }
         };
         self.correlate.insert(key.clone(), correlation);
@@ -415,101 +374,53 @@ impl Card {
         let count = l.ny * l.nx;
         let [p, b, weight, out] = buffers;
         let a = self.buffers["a"].clone();
+        if let Correlation::Small { main, factors, together } = &self.correlate[key] {
+            let mut all = vec![(0, p), (1, &a), (2, b), (3, weight), (5, out)];
+            if fast_fft::needs_factors(n) {
+                all.push((4, factors));
+            }
+            all.extend(total.map(|t| (9, t)));
+            let groups = count.div_ceil(*together);
+            self.run(encoder, main, &all, groups.min(1024), groups.div_ceil(1024));
+            return;
+        }
         // windows that are calculated together
         let together = (WINDOWS / (n * n * 8)).clamp(1, 1024).min(count);
-        let (z, notes, product) = if let Correlation::Large { .. } | Correlation::FastLarge { .. } = &self.correlate[key] {
-            (Some(self.buffer("windows", together * n * n * 8, Use::STORAGE)), Some(self.buffer("notes", 1024 * 32, Use::STORAGE)),
-                if shifts > 1 { Some(self.buffer("product", together * l.ia * l.ia * 4, Use::STORAGE)) } else { None })
-        } else { (None, None, None) };
-        let matrix = matches!(&self.correlate[key], Correlation::FastLarge { .. }).then(|| self.buffer("matrix", together * n * n * 4, Use::STORAGE));
-        match &self.correlate[key] {
-            Correlation::Small(main, factors) => {
-                let mut all = vec![(0, p), (1, &a), (2, b), (3, weight), (4, factors), (5, out)];
-                all.extend(total.map(|t| (9, t)));
-                self.run(encoder, main, &all, count.min(1024), count.div_ceil(1024));
-            }
-            Correlation::FastSmall(main, factors, g) => {
-                let mut all = vec![(0, p), (1, &a), (2, b), (3, weight), (5, out)];
-                if n > 16 {
-                    all.push((4, factors)); // smaller: only one step, no factors
+        let z = &self.buffer("windows", together * n * n * 8, Use::STORAGE);
+        let matrix = &self.buffer("matrix", together * n * n * 4, Use::STORAGE);
+        let notes = &self.buffer("notes", 1024 * 32, Use::STORAGE);
+        let product = &if shifts > 1 { self.buffer("product", together * l.ia * l.ia * 4, Use::STORAGE) } else { self.constant(&[0; 16], Use::STORAGE) };
+        let Correlation::Large { start, lines, keep, finish, factors, per_group, each } = &self.correlate[key] else { return };
+        for first in (0..count).step_by(together) {
+            let number = together.min(count - first);
+            let mut now = self.constant(&[0; 16], Use::UNIFORM);
+            for shift in 0..shifts {
+                now = self.constant(&uints(&[first, shift, number * n]), Use::UNIFORM);
+                self.run(encoder, start, &[(0, p), (1, &a), (2, b), (6, &now), (7, notes)], number, 1);
+                // image 1 is turned: with zeros around the window, no column is empty
+                for (k, each) in [n, n, *each].into_iter().enumerate() {
+                    let groups = (number * each).div_ceil(*per_group);
+                    let info = self.constant(&uints(&[number * each, each]), Use::UNIFORM);
+                    let mut all = vec![(9, z), (10, factors)];
+                    match k {
+                        0 => all.extend([(0, p), (1, &a), (2, b), (6, &now), (7, notes)]),
+                        1 => all.push((8, &info)),
+                        _ => all.extend([(8, &info), (11, matrix)]),
+                    }
+                    self.run(encoder, &lines[k], &all, groups.min(32768), groups.div_ceil(32768));
                 }
-                all.extend(total.map(|t| (9, t)));
-                let groups = count.div_ceil(*g);
-                self.run(encoder, main, &all, groups.min(1024), groups.div_ceil(1024));
-            }
-            Correlation::FastLarge { start, lines, keep, finish, factors, per_group } => {
-                let (z, notes, matrix) = (&z.unwrap(), &notes.unwrap(), &matrix.unwrap());
-                for first in (0..count).step_by(together) {
-                    let number = together.min(count - first);
-                    let mut now = self.constant(&[0; 16], Use::UNIFORM);
-                    for shift in 0..shifts {
-                        now = self.constant(&uints(&[first, shift, number * n]), Use::UNIFORM);
-                        self.run(encoder, start, &[(0, p), (1, &a), (2, b), (6, &now), (7, notes)], number, 1);
-                        // image 1 is turned: with zeros around the window, no column is empty
-                        for (k, each) in [n, n, l.ia].into_iter().enumerate() {
-                            let groups = (number * each).div_ceil(*per_group);
-                            let info = self.constant(&uints(&[number * each, each]), Use::UNIFORM);
-                            let mut all = vec![(9, z), (10, factors)];
-                            match k {
-                                0 => all.extend([(0, p), (1, &a), (2, b), (6, &now), (7, notes)]),
-                                1 => all.push((8, &info)),
-                                _ => all.extend([(8, &info), (11, matrix)]),
-                            }
-                            self.run(encoder, &lines[k], &all, groups.min(32768), groups.div_ceil(32768));
-                        }
-                        if let Some(keep) = keep {
-                            self.run(encoder, keep, &[(4, matrix), (6, &now), (8, product.as_ref().unwrap())], number, 1);
-                        }
-                    }
-                    let empty = self.constant(&[0; 16], Use::STORAGE);
-                    let mut all = vec![(3, weight), (4, matrix), (5, out), (6, &now), (7, notes), (8, product.as_ref().unwrap_or(&empty))];
-                    if total.is_none() { // not needed in ensemble.wgsl
-                        all.push((0, p));
-                    }
-                    all.extend(total.map(|t| (9, t)));
-                    self.run(encoder, finish, &all, number, 1);
-                    self.queue.submit([std::mem::replace(encoder, self.device.create_command_encoder(&Default::default())).finish()]);
+                if let Some(keep) = keep {
+                    self.run(encoder, keep, &[(4, matrix), (6, &now), (8, product)], number, 1);
                 }
             }
-            Correlation::Large { start, multiply, keep, finish, lines, factors, per_group } => {
-                let (z, notes) = (&z.unwrap(), &notes.unwrap());
-                for first in (0..count).step_by(together) {
-                    let number = together.min(count - first);
-                    let fft = |encoder: &mut wgpu::CommandEncoder, back: bool| {
-                        // linear correlation: at first, the columns behind the window are empty. In the end, only small displacements are needed
-                        for (rows, each) in if back { [(1, n), (0, l.ia)] } else { [(0, l.ia), (1, n)] } {
-                            let groups = (number * each).div_ceil(*per_group);
-                            let p = self.constant(&uints(&[number * each, rows, back as usize, each]), Use::UNIFORM);
-                            self.run(encoder, lines, &[(0, &p), (1, z), (2, factors)], groups.min(32768), groups.div_ceil(32768));
-                        }
-                    };
-                    let mut now = self.constant(&uints(&[first, 0]), Use::UNIFORM);
-                    for shift in 0..shifts {
-                        now = self.constant(&uints(&[first, shift]), Use::UNIFORM);
-                        self.run(encoder, start, &[(0, p), (1, &a), (2, b), (4, z), (6, &now), (7, notes)], number, 1);
-                        fft(encoder, false);
-                        self.run(encoder, multiply, &[(4, z)], number, 1);
-                        fft(encoder, true);
-                        if let Some(keep) = keep {
-                            self.run(encoder, keep, &[(4, z), (6, &now), (8, product.as_ref().unwrap())], number, 1);
-                        }
-                    }
-                    let mut all = vec![(3, weight), (4, z), (5, out), (6, &now), (7, notes)];
-                    if total.is_none() { // not needed in ensemble.wgsl
-                        all.push((0, p));
-                    }
-                    all.extend(total.map(|t| (9, t)));
-                    // the least squares matching has no product. The shaders of the other algorithms always mention it
-                    let empty;
-                    if !key.starts_with("lsm") {
-                        empty = self.constant(&[0; 16], Use::STORAGE);
-                        all.push((8, product.as_ref().unwrap_or(&empty)));
-                    }
-                    self.run(encoder, finish, &all, number, 1);
-                    // several short jobs: Windows stops a job on the graphics card after 2 s
-                    self.queue.submit([std::mem::replace(encoder, self.device.create_command_encoder(&Default::default())).finish()]);
-                }
+            let mut all = vec![(3, weight), (4, matrix), (5, out), (6, &now), (7, notes), (8, product)];
+            if total.is_none() { // not needed in ensemble.wgsl
+                all.push((0, p));
             }
+            all.extend(total.map(|t| (9, t)));
+            self.run(encoder, finish, &all, number, 1);
+            // several short jobs: Windows stops a job on the graphics card after 2 s
+            self.queue.submit([std::mem::replace(encoder, self.device.create_command_encoder(&Default::default())).finish()]);
         }
     }
 
@@ -555,7 +466,7 @@ impl Card {
         } else {
             (self.buffer("vectors", 2 * n * 16, Use::STORAGE | Use::COPY_SRC), None, "fft", include_str!("fft_peaks.wgsl"))
         };
-        let key = self.correlation(l.ia, size, shifts.len(), name, &[include_str!("fft.wgsl"), end].concat(), Some(end));
+        let key = self.correlation(l.ia, linear, shifts.len(), name, end);
         self.correlate_windows(&mut encoder, &key, l, size, shifts.len(), [&p, &second, &weight, &out], total.as_ref());
         Ok((encoder, out))
     }
@@ -642,12 +553,14 @@ impl Card {
             self.deform(&mut encoder, field, l.x0, (l.nx - 1) * l.step + ia, last);
             (second, by, bx, bh) = ("deformed", 0, 0, field.rows.len());
         }
-        let p = self.constant(&uints(&[l.step, l.ny, l.nx, l.y0, l.x0, self.h, by, bx, bh, field.is_none() as usize, last as usize, weight.is_some() as usize]), Use::UNIFORM);
+        let mut data = uints(&[l.step, l.ny, l.nx, l.y0, l.x0, self.h, by, bx, bh, field.is_none() as usize, last as usize, weight.is_some() as usize, 0, 1f32.to_bits() as usize]);
+        data.resize(144, 0); // the rest of Pass in fast_windows.wgsl is not needed
+        let p = self.constant(&data, Use::UNIFORM);
         let weight = self.constant(bytes(weight.unwrap_or(&[0.0])), Use::STORAGE);
         let out = self.buffer("vectors", n * 16, Use::STORAGE | Use::COPY_SRC);
-        let key = self.correlation(ia, ia, 1, "lsm", include_str!("lsm_fft.wgsl"), None);
+        let key = self.correlation(ia, false, 1, "lsm", include_str!("lsm_peaks.wgsl"));
         let second = self.buffers[second].clone();
-        self.correlate_windows(&mut encoder, &key, l, ia, 1, [&p, &second, &weight, &out], None);
+        self.correlate_windows(&mut encoder, &key, l, fft_size(ia, false), 1, [&p, &second, &weight, &out], None);
         self.read(encoder, &[out], n).remove(0)
     }
 
@@ -735,37 +648,7 @@ impl Card {
 /// Size of the FFT on the graphics card. linear: with zeros around the windows, at least 1.5 x the size
 fn fft_size(ia: usize, linear: bool) -> usize {
     let n = (3 * ia / 2).next_power_of_two();
-    if !linear { ia } else if n > 64 && n / 4 * 3 >= 3 * ia / 2 { n / 4 * 3 } else { n }
-}
-
-/// Size of the FFT of one line: n if it is 2^a or 3 * 2^a, otherwise large enough for the method of Bluestein (see fft_lines.wgsl)
-fn line_size(n: usize) -> usize {
-    if n.is_power_of_two() || n % 3 == 0 && (n / 3).is_power_of_two() { n } else { (2 * n - 1).next_power_of_two() }
-}
-
-/// exp(-2 pi i k / n), k = 0 .. n / 2 - 1
-fn factors(n: usize) -> Vec<[f32; 2]> {
-    (0..n / 2).map(|k| {
-        let f = -2.0 * std::f64::consts::PI * k as f64 / n as f64;
-        [f.cos() as f32, f.sin() as f32]
-    }).collect()
-}
-
-/// All factors for fft_lines.wgsl
-fn line_factors(n: usize, m: usize) -> Vec<[f32; 2]> {
-    let mut all = factors(m);
-    if m != n {
-        let chirp: Vec<Complex64> = (0..n).map(|k| Complex64::from_polar(1.0, -std::f64::consts::PI * (k * k % (2 * n)) as f64 / n as f64)).collect();
-        let mut filter = vec![Complex64::default(); m];
-        for (k, c) in chirp.iter().enumerate() {
-            filter[k] = c.conj() / m as f64;
-            filter[(m - k) % m] = filter[k];
-        }
-        FftPlanner::new().plan_fft_forward(m).process(&mut filter);
-        all.extend(chirp.iter().map(|c| [c.re as f32, c.im as f32]));
-        all.extend((0..m).map(|k| filter[k.reverse_bits() >> (usize::BITS - m.trailing_zeros())]).map(|c| [c.re as f32, c.im as f32]));
-    }
-    all
+    if !linear { fast_fft::periodic_size(ia) } else if n > 64 && n / 4 * 3 >= 3 * ia / 2 { n / 4 * 3 } else { n }
 }
 
 fn pipeline(device: &wgpu::Device, module: &wgpu::ShaderModule, entry: &str) -> wgpu::ComputePipeline {

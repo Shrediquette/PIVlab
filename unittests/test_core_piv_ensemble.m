@@ -224,6 +224,7 @@ settings = {{'passes', 1}, {'passes', 1, 'mask_auto', 1}, {'passes', 3, 'int3', 
     {'passes', 2, 'subpixfinder', 2, 'roi_inpt', [11 21 139 130]}, ...
     {'passes', 2, 'int2', 48, 'highp', 1}, ... % image with decimal numbers, other FFT on the graphics card
     {'passes', 2, 'int2', 48, 'do_pad', 1, 'repeat', 1}, ...
+    {'passes', 3, 'int2', 40, 'int3', 34}, ... % 34 = 2 * 17: other method for the FFT
     {'passes', 2, 'converted_mask', {none; masked; none; none; none; none}}};
 for k = 1:numel(settings)
     [x,y,u,v,t,c] = piv.piv_FFTensemble(o{:}, settings{k}{:});
