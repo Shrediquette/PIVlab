@@ -1,5 +1,6 @@
 //! piv.piv_FFTmulti (piv), piv.piv_FFTlsm (lsm), piv.piv_FFTensemble (ensemble) and wOFV.analyze (wofv) in Rust, used by PIVlab
 pub mod ensemble;
+mod fast_fft;
 pub mod gpu;
 pub mod grid;
 pub mod live;

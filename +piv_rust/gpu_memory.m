@@ -16,7 +16,7 @@ else % with a margin of one window
     if s.repeat == 1
         bytes = 52;
     end
-    bytes = bytes * (image_size(1) + margin) * (image_size(2) + margin) + 112 * 2^20;
+    bytes = bytes * (image_size(1) + margin) * (image_size(2) + margin) + 144 * 2^20;
     if strcmp(s.algorithm, 'ensemble') % correlation matrices of all windows, 4 bytes per value
         [~, ia] = piv_rust.possible(s.algorithm, s);
         step = [double(s.step), ia(2:end) / 2];

@@ -21,16 +21,18 @@ later pass. There, PIVlab uses `piv.piv_FFTmulti`.
 - `matlab_fft_test` compares with `piv_FFTmulti` (23 settings x 6 images), `matlab_fft_speed` measures time and difference. Unit test: `unittests/test_core_piv_fftmulti_rust.m`.
 - Without MATLAB: `matlab -batch "matlab_reference"`, then `cargo run --release` (or `cargo run --release series`, needs `matlab_series`).
 
-Time per pair in ms, without reading and pre-processing (`matlab_fft_speed`; i9-14900K, all cores, RTX 5060 Ti, 2026-12-30):
+Time per pair in ms, without reading and pre-processing (`matlab_fft_speed`; i9-14900K, all cores, RTX 5060 Ti, 2026-12-30; last column 2026-12-31 with the new FFT, before in brackets):
 
 | Image, passes | MATLAB | MATLAB graphics card | Rust | Rust graphics card |
 |---|---|---|---|---|
-| 1392 x 1040, 64/32 | 214 | 39 | 20 | 15 |
-| 1392 x 1040, 64/32/16 | 312 | 57 | 23 | 19 |
-| 2560 x 2160, 64/32 | 584 | 122 | 59 | 45 |
-| 2560 x 2160, 64/32/16 | 1013 | 208 | 74 | 58 |
-| 5120 x 5120, 64/32 | 2642 | 569 | 256 | 190 |
-| 5120 x 5120, 64/32/16 | 4716 | 767 | 338 | 260 |
+| 1392 x 1040, 64/32 | 214 | 39 | 20 | 12 (15) |
+| 1392 x 1040, 64/32/16 | 312 | 57 | 23 | 14 (18) |
+| 2560 x 2160, 64/32 | 584 | 122 | 59 | 33 (42) |
+| 2560 x 2160, 64/32/16 | 1013 | 208 | 74 | 41 (54) |
+| 5120 x 5120, 64/32 | 2642 | 569 | 256 | 140 (181) |
+| 5120 x 5120, 64/32/16 | 4716 | 767 | 338 | 190 (252) |
+
+Other tables: measured before the new FFT. `pivlab.analyze`, 200 pairs, 8 workers, 3 passes, median of 3 runs: 2.3 instead of 2.5 s.
 
 PIVlab window, demo images (200 pairs, 2.4 MP), everything included, in s:
 
@@ -116,11 +118,14 @@ almost all in the dark strip at the right edge without particles; MATLAB on the 
 Compared with a version in double precision, Rust was closer than MATLAB for Jet pairs 1 and 3. Pair 2: one vector is exactly at the limit of the median test (5.0005, limit 5).
 
 Graphics card:
-- Vulkan (package `wgpu`). FFT up to 64 px (2^a): `small_windows.wgsl`, one workgroup calculates one window in its fast memory (32 to 48 KB). Larger windows and other sizes:
+- FFT algorithm and ensemble correlation, FFT of 2^a or 3 * 2^a (2026-12-31): `fast_fft.rs` writes the shaders, with `fast_windows.wgsl` (small windows) and `fast_large.wgsl`.
+  Image 1 is turned by 180 degrees and image 2 is the imaginary part: the correlation is the imaginary part of the inverse FFT of the squared FFT. No sorting and few steps through the memory.
+  The correlation alone is 2.7 to 4 times faster than before (128 to 16 px, 2560 x 2560).
+- Least squares matching and all other sizes, Vulkan (package `wgpu`): FFT up to 64 px (2^a): `small_windows.wgsl`, one workgroup calculates one window in its fast memory (32 to 48 KB). Larger windows and other sizes:
   `large_windows.wgsl` and `fft_lines.wgsl`, windows stay in the graphics memory, FFT line by line. Sizes 2^a and 3 * 2^a directly, all others with the method of Bluestein (2 to 3x slower).
   The processor is faster below 64 px with sizes such as 12, 20 or 40 px (`supports_fft`). `cargo run --release --example windows` compares all sizes.
 - With several cards: the one with the largest own memory. Chips without own memory are not used: Intel UHD 770 was 2 to 3.5x slower than the processor.
-- Least squares matching needs 76 bytes per pixel + 0.34 GB, FFT 36 (robustness Extreme: 52) + 0.12 GB, at most 80 % of the memory of the card. After an error of the card, PIVlab calculates the pair on the processor.
+- Least squares matching needs 76 bytes per pixel + 0.34 GB, FFT 36 (robustness Extreme: 52) + 0.15 GB, at most 80 % of the memory of the card. After an error of the card, PIVlab calculates the pair on the processor.
 - `examples/lsm_card.rs` compares processor and graphics card (argument: number of the card).
 - MATLAB does not give back the memory of the graphics card. Measure the Rust version first.
 
@@ -148,6 +153,8 @@ correlation and the peaks: `ensemble start` (new pass), `ensemble add` (one pair
 | Extreme | | 32 | 13.4 | 13.0 |
 
 26 MP, s per pair (Standard / High / Extreme): MATLAB graphics card 0.75 / 1.0 / 2.2, Rust processor 0.33 / 0.40 / 0.77, Rust graphics card 0.23 / 0.32 / 0.73.
+
+New FFT on the graphics card (2026-12-31, not in the tables above): 80 demo pairs, 64/32/16, Standard / High / Extreme 1.6 / 2.0 / 3.8 s before, 1.5 / 1.5 / 1.8 s now.
 
 ## Reading and pre-processing
 `piv_rust.image_step` does single steps and gives `[]` if a step is not possible (no Rust on this computer, other image or file type). Then the calling
