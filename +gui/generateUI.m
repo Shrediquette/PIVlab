@@ -869,12 +869,12 @@ item=[0 0 0 0];
 item=[0 item(2)+item(4)+margin/4 parentitem(3) 1.5];
 gui.ui_setting(handles.uipanel35, 'popupmenu', pos(parentitem,item,margin), default.analysis, 'algorithm_selection', ...
     'String',{'Multipass FFT window deformation','Ensemble multipass FFT window deformation','Single pass direct cross-correlation (DCC)', 'Optical flow (wavelet-based)','FFT + adaptive least squares matching'}, ...
-    'TooltipString',sprintf('* Multipass FFT window deformation is the standard algorithm, suitable for most cases.\n* Ensemble correlation is for sparsely seeded flows (e.g. micro-piv). \n* DCC is the first algorithm that was implemented in PIVlab. \n* Optical flow can yield higher resolution with appropriate image data (but is slower), implemented by Schmidt et al. from case.edu\n* FFT + adaptive least squares matching starts with the multipass FFT analysis. Then it compares the grey values of both images directly, with the best window size for every vector. More accurate, can use the graphics card.'), ...
+    'TooltipString',sprintf('* Multipass FFT window deformation is the standard algorithm, suitable for most cases.\n* Ensemble correlation is for sparsely seeded flows (e.g. micro-piv). \n* DCC is the first algorithm that was implemented in PIVlab. \n* Optical flow can yield higher resolution with appropriate image data, implemented by Schmidt et al. from case.edu\n* FFT + adaptive least squares matching starts with the multipass FFT analysis. Then it compares the grey values of both images directly, with the best window size for every vector. More accurate, can use the graphics card.'), ...
     'Callback',@piv.algorithm_selection_Callback);
 
 item=[0 item(2)+item(4)+margin/4 parentitem(3) 2];
 gui.ui_text(handles.uipanel35, pos(parentitem,item,margin), {'Version:';'Graphics card:'}, 'Tag','calculation_status', ...
-    'TooltipString',sprintf('Multipass FFT and least squares matching: PIVlab uses the fast Rust version when it can. Otherwise, it uses the MATLAB version, with practically the same results.\nThe graphics card of the MATLAB version must be from NVIDIA, and it needs the Parallel Computing Toolbox. The graphics card can be switched off in File -> Preferences.'));
+    'TooltipString',sprintf('PIVlab uses the fast Rust version when it can. Otherwise, it uses the MATLAB version, with practically the same results.\nThe graphics card of the MATLAB version must be from NVIDIA, and it needs the Parallel Computing Toolbox. The graphics card can be switched off in File -> Preferences.'));
 
 parentitem=get(handles.multip04, 'Position');
 item=[0 0 0 0];
@@ -893,7 +893,7 @@ gui.ui_text(handles.uipanel_ofv1, pos(parentitem,item,margin), 'Parallel process
 
 item=[parentitem(3)/3*2 item(2) parentitem(3)/3*1 1.5];
 gui.ui_setting(handles.uipanel_ofv1, 'popupmenu', pos(parentitem,item,margin), default.analysis, 'ofv_parallelpatches', ...
-    'String',{'Off' '128' '256' '512' '1024' 'Default'}, 'TooltipString','Parallel processing of patches');
+    'String',{'Off' '128' '256' '512' '1024' 'Default'}, 'TooltipString','Size of the patches [px]. Off and Default: as large as possible. Only the MATLAB version: with Off, the patches are calculated one after the other.');
 
 item=[0 item(2)+item(4) parentitem(3)/3*2 1.5];
 gui.ui_text(handles.uipanel_ofv1, pos(parentitem,item,margin), 'Inter-pass median filter:');

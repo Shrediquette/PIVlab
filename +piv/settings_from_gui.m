@@ -43,6 +43,16 @@ s.repeat_last_pass = 0; % only on the command line (pivlab.analyze, RepeatLastPa
 s.delta_diff_min = 0;
 s.compute_uncertainty = get(handles.uncertainty_enable,'Value');
 s.do_correlation_matrices = 0;
+% optical flow
+s.ofv.smoothness = str2double(get(handles.ofv_eta,'String'));
+levels = get(handles.ofv_pyramid_levels,'String');
+s.ofv.levels = str2double(levels{get(handles.ofv_pyramid_levels,'Value')});
+filters = [0 3 5 9]; % off, 3x3, 5x5, 9x9
+s.ofv.median = filters(get(handles.ofv_median,'Value'));
+patches = {[], 128, 256, 512, 1024, []}; % off, 128 ... 1024, default
+s.ofv.patch_size = patches{get(handles.ofv_parallelpatches,'Value')};
+s.ofv.parallel = double(get(handles.ofv_parallelpatches,'Value') > 1);
+s.ofv.show_progress = 0;
 s.use_rust = 1;
 [use_gpu, status] = piv.calculation_status(s, gui.retr('expected_image_size'));
 s.use_gpu = double(use_gpu);

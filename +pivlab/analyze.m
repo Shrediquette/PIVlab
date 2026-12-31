@@ -20,13 +20,13 @@ function res = analyze(imgs, opts)
 %   RepeatLastPass          true/false, repeat the last pass until the result converges
 %   RepeatLastPassThreshold stop criterion for RepeatLastPass (default 0.025)
 %   Uncertainty             true/false, compute the uncertainty map (fft only, not in the Rust version)
-%   Rust                    true (default) / false: use the fast Rust version of fft, lsm and ensemble if it is possible (Windows,
+%   Rust                    true (default) / false: use the fast Rust version of fft, lsm, ensemble and ofv if it is possible (Windows,
 %                           not with uncertainty or odd window sizes). Practically the same results as the MATLAB version
-%   GPU                     true/false, calculate on the graphics card (fft, lsm, ensemble). Rust version: most graphics
+%   GPU                     true/false, calculate on the graphics card (fft, lsm, ensemble, ofv). Rust version: most graphics
 %                           cards. MATLAB version: NVIDIA graphics card and Parallel Computing Toolbox. Without
 %                           a suitable graphics card, the processor is used. Fastest with Parallel=true
 %   OFVSmoothness, OFVPyramidLevels, OFVMedianFilter   optical flow parameters
-%   Parallel                true/false, use a parallel pool (Parallel Computing Toolbox; not ensemble, ofv)
+%   Parallel                true/false, use a parallel pool (Parallel Computing Toolbox; not ensemble)
 %   Pairs                   indices of the image pairs to analyze (default: all)
 %   Verbose                 true (default) / false: print progress messages
 %   Settings                settings struct from pivlab.defaults or pivlab.loadSettings
@@ -97,12 +97,10 @@ end
 
 t0 = tic;
 switch ana.Algorithm
-    case {"fft","dcc","lsm"}
+    case {"fft","dcc","lsm","ofv"}
         R = run_pairs(imgs, pairs, k, logical(ana.Parallel), verbose);
     case "ensemble"
         R = run_ensemble(imgs, pairs, k, verbose);
-    case "ofv"
-        R = run_ofv(imgs, pairs, k, ana, verbose);
 end
 if verbose
     fprintf('PIV analysis (%s) of %d image pair(s) finished in %.1f s.\n', ana.Algorithm, numel(pairs), toc(t0));
@@ -133,12 +131,12 @@ rules = {
     'RepeatLastPass',          ["fft"],       false
     'RepeatLastPassThreshold', ["fft"],       []
     'Uncertainty',             ["fft"],       false
-    'Rust',                    ["fft","lsm","ensemble"], true
-    'GPU',                     ["fft","lsm","ensemble"], false
+    'Rust',                    ["fft","lsm","ensemble","ofv"], true
+    'GPU',                     ["fft","lsm","ensemble","ofv"], false
     'OFVSmoothness',           "ofv",                    []
     'OFVPyramidLevels',        "ofv",                    []
     'OFVMedianFilter',         "ofv",                    []
-    'Parallel',                ["fft","dcc","lsm"],      false
+    'Parallel',                ["fft","dcc","lsm","ofv"], false
     };
 for k = 1:size(rules,1)
     name = rules{k,1};
@@ -232,45 +230,6 @@ if verbose
 end
 R = {struct('x',x,'y',y,'u',u,'v',v,'typevector',typevector,'correlation_map',correlation_map, ...
     'u2',[],'v2',[],'umap',[])};
-end
-
-function R = run_ofv(imgs, pairs, k, ana, verbose)
-addpath(genpath(fullfile(fileparts(fileparts(mfilename('fullpath'))),'OptimizationSolvers')));
-eta = 10^(ana.OFVSmoothness*0.1 - 5);
-PydLev = ana.OFVPyramidLevels;
-medf = lower(string(ana.OFVMedianFilter));
-if medf == "off"
-    MedFiltFlag = false; MedFiltSize = [3,3];
-else
-    MedFiltFlag = true; sz = sscanf(medf,'%dx%d')'; MedFiltSize = sz;
-end
-roirect = k.roirect;
-first = import.read_frame(imgs, 1, imgs.cam, imgs.background);
-if isempty(roirect)
-    roirect = [1,1,size(first,2)-1,size(first,1)-1];
-end
-tempImg = first(roirect(2):roirect(2)+roirect(4)-1,roirect(1):roirect(1)+roirect(3)-1);
-PatchSize = 2^floor(log2(min(size(tempImg))));
-Fmats = wOFV.getFmatPyramid(PatchSize,PydLev);
-vartheta = ones(size(tempImg));
-n = numel(pairs);
-R = cell(1,n);
-k.roirect = roirect;
-for i = 1:n
-    p = pairs(i);
-    image1 = piv.prepare_image(import.read_frame(imgs, 2*p-1, imgs.cam, imgs.background), k);
-    image2 = piv.prepare_image(import.read_frame(imgs, 2*p, imgs.cam, imgs.background), k);
-    m = mask_of_pair(imgs, p);
-    if ~islogical(m)
-        m = mask.convert_masks_to_binary(size(image1(:,:,1)), m);
-    end
-    [x,y,u,v,typevector] = wOFV.RunMain_DatasetProc(image1,image2,m,roirect,eta,vartheta,MedFiltFlag,MedFiltSize,PydLev,Fmats,PatchSize);
-    R{i} = struct('x',x,'y',y,'u',u,'v',v,'typevector',typevector,'correlation_map',zeros(size(x)), ...
-        'u2',[],'v2',[],'umap',[]);
-    if verbose
-        fprintf('  pair %d of %d done\n', i, n);
-    end
-end
 end
 
 function m = mask_of_pair(imgs, p)

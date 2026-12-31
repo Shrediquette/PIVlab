@@ -1,96 +1,55 @@
-function [EtaPred,PatchSizePred] = PredictSmoothnessCoefficient(x,y,u_filt,v_filt,I0,I1)
+function [EtaPred, PatchSizePred] = PredictSmoothnessCoefficient(x, y, u, v, I0, I1)
+%PREDICTSMOOTHNESSCOEFFICIENT Suggest the smoothness and the patch size of the optical flow.
+%   [EtaPred, PatchSizePred] = wOFV.PredictSmoothnessCoefficient(x, y, u, v, I0, I1)
+%   x, y, u, v      result of a correlation analysis
+%   I0, I1          image pair
+%   EtaPred         smoothness setting (0 ... 100)
+%   PatchSizePred   patch size [px]
+%   See section "Automatic parameter adjustment" of Jassal et al. (2025), Journal of Open Research Software 13.
 
-%takes in an image pair, along with the correlation
-%velocity field, and returns the smoothness parameter eta
-%EtaPred is the etaUnScaled variable in PIVLab
-%note roirect should select a square region -- preferrably of size 256x256
-%(but it would work otherwise)
+%% The largest square with a size of 2^k px
+n = 2^floor(log2(min(size(I0))));
+I0 = im2double(I0(1:n,1:n));
+I1 = im2double(I1(1:n,1:n));
+[X, Y] = ndgrid(1:n, 1:n);
+interpolant = griddedInterpolant(x', y', v, 'linear', 'linear');
+V1 = double(interpolant(X, Y));
+interpolant = griddedInterpolant(x', y', u, 'linear', 'linear');
+V2 = double(interpolant(X, Y));
 
-%need to normalize the images to [0,1] as that's what wOFV takes
-I0 = im2double(I0);
-I1 = im2double(I1);
-
-%interpolate the results to the full image size
-[X,Y] = ndgrid(1:size(I0,1),1:size(I0,2));
-InterpObju = griddedInterpolant(x',y',u_filt,'linear','linear');
-InterpObjv = griddedInterpolant(x',y',v_filt,'linear','linear');
-VInt = double(cat(3,InterpObjv(X,Y),InterpObju(X,Y)));
-
-%if the image isn't square, crop the image and velocties to be square
-NearImSqSize = nextpow2(min(size(I0)));
-if (size(I0,1) == size(I0,2)) && (size(I0,1) == 2^NearImSqSize)
-    I0 = I0(1:2^NearImSqSize,1:2^NearImSqSize);
-    I1 = I1(1:2^NearImSqSize,1:2^NearImSqSize);
-    VInt = VInt(1:2^NearImSqSize,1:2^NearImSqSize,:);
-else
-    I0 = I0(1:2^(NearImSqSize-1),1:2^(NearImSqSize-1));
-    I1 = I1(1:2^(NearImSqSize-1),1:2^(NearImSqSize-1));
-    VInt = VInt(1:2^(NearImSqSize-1),1:2^(NearImSqSize-1),:);
+%% Smoothness term of the correlation result
+F = wOFV.filter_matrices(n);
+N = cell(1, 5);
+for d = 0:4
+    N{d+1} = F.N(:,:,d+1);
 end
+T1 = F.Fw*V1*F.Fw';
+T2 = F.Fw*V2*F.Fw';
+[R1, R2] = wOFV.viscosity(T1, T2, N);
+JR = sum(T1.*R1 + T2.*R2, 'all')/2;
 
-[Grid.n,Grid.m] = size(VInt(:,:,1));
-[Grid.X,Grid.Y] = meshgrid(1:Grid.n,1:Grid.m); Grid.X=Grid.X';Grid.Y=Grid.Y'; Grid.n=Grid.n+1; Grid.m = Grid.m+1;
+%% Image term: difference of both images after they were moved with the correlation result
+A = moved(I0, X - V1/2, Y - V2/2);
+B = moved(I1, X + V1/2, Y + V2/2);
+sigma = 2;
+JD = trapz(trapz(log(1 + 0.5*(A - B).^2/sigma^2)));
 
-
-%% check if the filter matrix exists, if it doesn't generate them
-[filepath,~,~]=  fileparts(which('PIVlab_GUI.m'));
-if ~exist(fullfile(filepath,'+wOFV','Filter matrices','bior6.8',num2str(size(I0,1)) ,'Fmats.mat'),'file')
-    wOFV.FetchFilterMatrices();
-end
-
-
-
-%% Load the Ni's and Fmat for JD and JR Computation
-%JR
-FMat  = load(fullfile(filepath,'+wOFV','Filter matrices','bior6.8',num2str(size(I0,1)) ,'Fmats.mat'));
-
-Ni = cat(3,FMat.N0,FMat.N1,FMat.N2,FMat.N3,FMat.N4);
-Fw = FMat.Fw;
-
-JR = wOFV.RegComputeFromVel(VInt,Fw,Ni,log2(size(I0,1)) - 1);
-
-%JD
-n = size(VInt,1);
-%Create a gridded interpolant object for I1
-[X1,Y1]=ndgrid(1:n+1,1:n+1);
-%Extend I1 by one pixel (using symmetric BC) to avoid boundary issues
-I1Mod=[I1,I1(:,end)]';
-I1Mod=[I1Mod,I1Mod(:,end)]';
-I1Int=griddedInterpolant(X1,Y1,double(I1Mod),'spline');
-
-%Create a gridded interpolant object for I0
-[X1,Y1]=ndgrid(1:n+1,1:n+1);
-%Extend I1 by one pixel (using symmetric BC) to avoid boundary issues
-I0Mod=[I0,I0(:,end)]';
-I0Mod=[I0Mod,I0Mod(:,end)]';
-I0Int=griddedInterpolant(X1,Y1,double(I0Mod),'spline');
-
-%Motion-compensated image (Org)
-% IwF = wOFV_warpS(I0Int,VInt/2);
-% IwR = wOFV_warpS(I1Int,-VInt/2);
-IwF = wOFV.warpS(I0Int,VInt/2,Grid);
-IwR = wOFV.warpS(I1Int,-VInt/2,Grid);
-sigma=2;
-JD = trapz(trapz(log(1+.5*(IwF-IwR).^2/sigma^2)));
-
-%% Compute n (filter size estimate) -- based on the spacing between vectors
-VecSpacing = x(1,2) - x(1,1);
-n = log2(VecSpacing); %for testing, n = 3 for 16x16 final window size with 50% overlap
-
-%% Prediciton
-%predict the smoothness coefficient
-EtaPred = wOFV.OrderOfMag(JD) - wOFV.OrderOfMag(JR) - n; 
-EtaPred = round(10*(EtaPred + 5)); %scaling eta to [0,100]
-
-%predict patch size
-mag = sqrt(u_filt.^2 + v_filt.^2);
-MostProbableVectorMag = round(mode(mag,'all'),0);
-
-if MostProbableVectorMag > 14
+%% Prediction
+spacing = log2(x(1,2) - x(1,1));
+EtaPred = floor(log10(abs(JD))) - floor(log10(abs(JR))) - spacing;
+EtaPred = round(10*(EtaPred + 5)); % setting 0 ... 100
+magnitude = sqrt(u.^2 + v.^2);
+if round(mode(magnitude, 'all')) > 14
     PatchSizePred = 512;
 else
     PatchSizePred = 256;
 end
+PatchSizePred = min(n, PatchSizePred); % not larger than the image
+end
 
-%Ensure that the patch size predicted isn't larger than the image size itself
-PatchSizePred = min(min(size(I0)),PatchSizePred); 
+function I = moved(I, X, Y)
+% grey values at the positions X, Y. The image is mirrored at its borders
+n = size(I, 1) + 1;
+I = griddedInterpolant(I([1:n-1 n-1], [1:n-1 n-1]), 'spline');
+I = I(n - abs(n - 1 - abs(X - 1)), n - abs(n - 1 - abs(Y - 1)));
+end

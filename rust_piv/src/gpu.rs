@@ -7,7 +7,7 @@ use rayon::prelude::*;
 use rustfft::{num_complex::Complex64, FftPlanner};
 use std::collections::HashMap;
 use wgpu::util::DeviceExt;
-use wgpu::BufferUsages as Use;
+pub(crate) use wgpu::BufferUsages as Use;
 
 /// Size of the intermediate sums, larger images are calculated in several parts
 const PART: usize = 256 << 20;
@@ -53,18 +53,20 @@ pub struct Job<'a> {
 }
 
 pub struct Card {
-    device: wgpu::Device,
-    queue: wgpu::Queue,
+    pub(crate) device: wgpu::Device,
+    pub(crate) queue: wgpu::Queue,
     pub info: Info,
     pipelines: HashMap<&'static str, wgpu::ComputePipeline>,
     /// Key: algorithm and constants
     correlate: HashMap<String, Correlation>,
-    buffers: HashMap<&'static str, wgpu::Buffer>,
+    pub(crate) buffers: HashMap<&'static str, wgpu::Buffer>,
+    /// optical flow, see wofv_card.rs
+    pub(crate) flow: crate::wofv_card::Shaders,
     h: usize,
     w: usize,
 }
 
-fn bytes<T: bytemuck::Pod>(v: &[T]) -> &[u8] {
+pub(crate) fn bytes<T: bytemuck::Pod>(v: &[T]) -> &[u8] {
     bytemuck::cast_slice(v)
 }
 
@@ -174,11 +176,11 @@ impl Card {
                 pipelines.insert(name, pipeline(&device, &module, name));
             }
         }
-        Ok(Card { info, device, queue, pipelines, correlate: HashMap::new(), buffers: HashMap::new(), h: 0, w: 0 })
+        Ok(Card { info, device, queue, pipelines, correlate: HashMap::new(), buffers: HashMap::new(), flow: Default::default(), h: 0, w: 0 })
     }
 
     /// buffer with at least this size (reused in the next analysis)
-    fn buffer(&mut self, name: &'static str, size: usize, usage: Use) -> wgpu::Buffer {
+    pub(crate) fn buffer(&mut self, name: &'static str, size: usize, usage: Use) -> wgpu::Buffer {
         let size = size as u64;
         if self.buffers.get(name).is_none_or(|b| b.size() < size) {
             self.buffers.remove(name);
@@ -188,7 +190,7 @@ impl Card {
         self.buffers[name].clone()
     }
 
-    fn constant(&self, data: &[u8], usage: Use) -> wgpu::Buffer {
+    pub(crate) fn constant(&self, data: &[u8], usage: Use) -> wgpu::Buffer {
         self.device.create_buffer_init(&wgpu::util::BufferInitDescriptor { label: None, contents: data, usage })
     }
 
@@ -257,7 +259,7 @@ impl Card {
 
     /// Own buffer for the transfer: getting new memory for every image pair would take longer than the transfer.
     /// Result: this buffer, first byte of every part
-    fn upload(&mut self, data: &[&[u8]]) -> Result<(wgpu::Buffer, Vec<usize>), String> {
+    pub(crate) fn upload(&mut self, data: &[&[u8]]) -> Result<(wgpu::Buffer, Vec<usize>), String> {
         let mut size = 0;
         let starts = data.iter().map(|d| {
             size += d.len().next_multiple_of(4);

@@ -4,10 +4,6 @@ name = "PIVlab"
 [folders]
 path = [
     "Example_scripts",
-    "OptimizationSolvers/minFunc",
-    "OptimizationSolvers/minFunc/autoDif",
-    "OptimizationSolvers/minFunc/logisticExample",
-    "OptimizationSolvers/minFunc/minFunc",
     "PIVlab_capture_resources",
     "PIVlab_capture_resources/OPTOcam",
     "PIVlab_capture_resources/OPTOcam/20_9",
@@ -69,10 +65,6 @@ supported-platforms = [
 path = [
     ".",
     "Example_scripts",
-    "OptimizationSolvers/minFunc",
-    "OptimizationSolvers/minFunc/autoDif",
-    "OptimizationSolvers/minFunc/logisticExample",
-    "OptimizationSolvers/minFunc/minFunc",
     "PIVlab_capture_resources",
     "PIVlab_capture_resources/OPTOcam",
     "PIVlab_capture_resources/OPTOcam/20_9",

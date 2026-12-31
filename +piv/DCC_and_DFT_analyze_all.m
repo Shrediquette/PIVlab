@@ -56,7 +56,11 @@ if ok==1
 	if gui.retr('parallel')==1 && gui.retr('video_selection_done') == 1
 		disp('Parallel processing of video files not yet supported.')
 	end
-	if gui.retr('parallel')==1 && gui.retr('video_selection_done') == 0
+	parallel_pairs = gui.retr('parallel')==1 && gui.retr('video_selection_done') == 0;
+	if get(handles.algorithm_selection,'Value')==4 && num_frames_to_process/2 < misc.pivparpool('size')/2
+		parallel_pairs = false; %optical flow with a few image pairs: faster one after the other, because every pair is calculated in parallel
+	end
+	if parallel_pairs
 		%parallel toolbox available
 		%drawnow; %#ok<*NBRAK>
 		set(handles.progress, 'string' , ['Frame progress: 100%']);
@@ -139,7 +143,7 @@ if ok==1
 		set(handles.totaltime,'string', ['Time elapsed: ' sprintf('%2.2d', hrs) 'h ' sprintf('%2.2d', mins) 'm ' sprintf('%2.2d', secs) 's']);
 	end
 	%% serial (standard) calculation
-	if gui.retr('parallel')==0 ||  gui.retr('video_selection_done') == 1
+	if ~parallel_pairs
 		set (handles.cancelbutt, 'enable', 'on');
 
 		masks_in_frame=gui.retr('masks_in_frame');

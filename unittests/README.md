@@ -37,7 +37,6 @@ Notes
   (`PIVlab_test_preferences`, see `helper_setup_once`).
 * Tests that need data or toolboxes that are not always there are skipped (shown as "Incomplete"),
   not failed: the pco.panda images in `D:\PIV Data\micro_PIV_panda_excelitas\micro_piv_boundary_layer1`,
-  the wOFV filter matrices (`+wOFV/Filter matrices`, downloaded at the first optical flow analysis),
   the Parallel Computing Toolbox, more than 12 GB free memory (`test_large_session`).
 * The unit tests are not part of the PIVlab toolbox (`package.ignore`).
 
@@ -47,6 +46,7 @@ Notes
 |---|---|
 | `test_core_piv_fftmulti.m` | `piv.piv_FFTmulti`: known shift with double / uint8 / uint16 images, single and multi pass, fractions of a pixel, correlation map, second peak, missing inputs |
 | `test_core_piv_ensemble.m` | `piv.piv_FFTensemble`: known shift, single and multi pass, fractions of a pixel, correlation map, number of pairs, masks, black areas, cancel, memory limit |
+| `test_core_optical_flow.m` | `wOFV.analyze`: known displacement with all versions (MATLAB, Rust, graphics card), mask, ROI, median filter, wrong inputs |
 | `test_core_second_peak.m` | second-peak substitution in `validate.filtervectors_all_parallel` |
 | `test_core_rescale_map.m` | `plot.rescale_map_core`: derived maps on the image grid, border (mean / extrapolated), masked vectors, ROI, angles |
 | `test_core_camcal.m` | camera calibration and undistortion without OpenCV (`+camcal`): same results as the former OpenCV MEX files (`camcal_reference.mat`), image classes, no rescaling of the grey values, model functions |

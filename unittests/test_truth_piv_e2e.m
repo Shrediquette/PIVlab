@@ -2,9 +2,7 @@ function tests = test_truth_piv_e2e
 %TEST_TRUTH_PIV_E2E The whole chain with PIV error: synthetic particle images (300 x 300 px) of a known
 %   linear flow -> pivlab.analyze (fft multipass, least squares matching, ensemble, dcc, wavelet optical flow) -> pivlab.filter
 %   -> pivlab.toMetric -> pivlab.derive, for all axis settings and calibrations: velocities,
-%   coordinates and gradients match the truth within the PIV error. The optical flow test needs the
-%   wOFV filter matrices (+wOFV/Filter matrices, downloaded at the first use of the optical flow in
-%   PIVlab) and is skipped without them. No PIVlab window.
+%   coordinates and gradients match the truth within the PIV error. No PIVlab window.
 %   Run with: run_pivlab_tests('test_truth_piv_e2e')
 tests = functiontests(localfunctions);
 end
@@ -79,8 +77,6 @@ end
 function test_optical_flow(testCase)
 % dense result (one vector per pixel, patch size 256 px). Measured: rms error about 0.01 px/frame,
 % max 0.05 inside, up to 0.2 in the outermost 8 px, which are left out.
-testCase.assumeTrue(isfolder(fullfile(testCase.TestData.Root, '+wOFV', 'Filter matrices')), ...
-    'wOFV filter matrices not downloaded yet');
 testCase.TestData.Res.ofv = pivlab.analyze(testCase.TestData.Imgs, Algorithm="ofv", Verbose=false);
 check_algorithm(testCase, "ofv", 4, 8);
 end

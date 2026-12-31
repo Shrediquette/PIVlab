@@ -3,7 +3,6 @@ function tests = test_api_analyze
 %   Each option is checked for: it runs, it has the documented effect, wrong values give a clear
 %   error, options without effect give a warning. No PIVlab window is opened.
 %   Run with: results = runtests('unittests/test_api_analyze.m')
-%   test_analyze_optical_flow needs the wOFV filter matrices (+wOFV/Filter matrices).
 tests = functiontests(localfunctions);
 end
 
@@ -346,9 +345,6 @@ end
 end
 
 function test_analyze_optical_flow(testCase)
-% (needs the wavelet filter matrices, about 260 MB, downloaded at the first use of the optical flow)
-testCase.assumeTrue(isfolder(fullfile(testCase.TestData.Root,'+wOFV','Filter matrices')), ...
-    'wOFV filter matrices not downloaded yet');
 % a small region keeps the optical flow fast (patch size 256 px)
 imgs = pivlab.preprocess(pivlab.readImages(testCase.TestData.Files(1:2), "pairwise"), Roi=[300 300 300 300], Verbose=false);
 r = pivlab.analyze(imgs, Algorithm="ofv", OFVPyramidLevels=3, Verbose=false);
@@ -371,7 +367,7 @@ for k = 1:size(O,1)
     testCase.verifyNotEqual(o.px.u_raw, r.px.u_raw, sprintf('%s = %s', O{k,1}, string(O{k,2})));
 end
 % options of the correlation algorithms: warning
-W = {'InterrogationArea', 32; 'Step', 16; 'Passes', 3; 'SubpixelFinder', "gauss2d"; 'Parallel', true};
+W = {'InterrogationArea', 32; 'Step', 16; 'Passes', 3; 'SubpixelFinder', "gauss2d"};
 for k = 1:size(W,1)
     out = helper_warning_message('pivlab:analyze:noEffect', 'pivlab.analyze', imgs, 'Algorithm', "ofv", 'OFVPyramidLevels', 3, W{k,1}, W{k,2}, 'Verbose', false);
     testCase.verifySubstring(out, [W{k,1} ' has no effect'], W{k,1});

@@ -1,19 +1,24 @@
 function [ok, ia, reason] = possible(algorithm, s)
 %POSSIBLE Can the Rust version calculate this analysis on this computer?
 %   [ok, ia, reason] = piv_rust.possible(algorithm, s)
-%   algorithm  'fft' (piv.piv_FFTmulti), 'lsm' (piv.piv_FFTlsm) or 'ensemble' (piv.piv_FFTensemble)
+%   algorithm  'fft' (piv.piv_FFTmulti), 'lsm' (piv.piv_FFTlsm), 'ensemble' (piv.piv_FFTensemble) or 'ofv' (wOFV.analyze)
 %   s          struct with the settings, names as in these functions or as in piv.analyze_pair
 %   ia         window size of every pass
 %   reason     why not, e.g. 'uncertainty'
 %   Not in the Rust version: uncertainty, correlation matrices, odd window sizes, windows that are larger than in the first pass.
 ok = false;
 ia = [];
-if ~ismember(algorithm, {'fft', 'lsm', 'ensemble'})
+if ~ismember(algorithm, {'fft', 'lsm', 'ensemble', 'ofv'})
     reason = 'no Rust version of this algorithm';
     return
 end
 if ~piv_rust.available
     reason = 'Rust needs Windows, AVX2';
+    return
+end
+if strcmp(algorithm, 'ofv') % all settings are possible
+    ok = true;
+    reason = '';
     return
 end
 sizes = {s.interrogationarea, s.int2, s.int3, s.int4};

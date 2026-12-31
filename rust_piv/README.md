@@ -1,7 +1,8 @@
 # Rust versions of PIVlab algorithms
 
 This folder: source code, build script, comparisons with MATLAB. What PIVlab needs to run is in `+piv_rust` (one MEX file, Windows, processors with AVX2).
-`src/piv.rs` = `piv_rust.piv_FFTmulti`, `src/lsm.rs` = `piv_rust.piv_FFTlsm`, `src/ensemble.rs` = correlation in `piv.piv_FFTensemble`.
+`src/piv.rs` = `piv_rust.piv_FFTmulti`, `src/lsm.rs` = `piv_rust.piv_FFTlsm`, `src/ensemble.rs` = correlation in `piv.piv_FFTensemble`,
+`src/wofv.rs` = `wOFV.analyze` (optical flow, see `dev_notes/optical_flow.md`).
 
 PIVlab picks the version itself (`piv.uses_rust`): Rust if it runs on this computer and has all the options (`piv_rust.possible`), otherwise MATLAB.
 Command line: `Rust=false` forces the MATLAB version. The stereo-PIV disparity analysis does the same.

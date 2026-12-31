@@ -1,4 +1,4 @@
-//! piv.piv_FFTmulti (piv), piv.piv_FFTlsm (lsm) and piv.piv_FFTensemble (ensemble) in Rust, used by PIVlab
+//! piv.piv_FFTmulti (piv), piv.piv_FFTlsm (lsm), piv.piv_FFTensemble (ensemble) and wOFV.analyze (wofv) in Rust, used by PIVlab
 pub mod ensemble;
 pub mod gpu;
 pub mod grid;
@@ -15,3 +15,6 @@ pub mod rectify;
 pub mod series;
 pub mod tiff;
 pub mod vectors;
+pub mod wavelet;
+pub mod wofv;
+mod wofv_card;

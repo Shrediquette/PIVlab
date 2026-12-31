@@ -3,12 +3,9 @@ if stereo.redirect('analyze_all') % stereo-PIV: both cameras, then U, V, W (ster
 	return
 end
 handles=gui.gethand;
-if ismember(get(handles.algorithm_selection,'value'), [1 3 5]) %FFT, DCC, least squares matching
+if ismember(get(handles.algorithm_selection,'value'), [1 3 4 5]) %FFT, DCC, optical flow, least squares matching
 	piv.DCC_and_DFT_analyze_all
 end
 if get(handles.algorithm_selection,'value')==2
 	piv.ensemble_piv_analyze_all
-end
-if get(handles.algorithm_selection,'value')==4 %optical flow
-	piv.wOFV_analyze_all
 end

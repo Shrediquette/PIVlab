@@ -3,7 +3,6 @@ function tests = test_apigui_results
 %   sessions go from one to the other (bit-identical numbers). The full comparison over many GUI
 %   scenarios is unittests/parity (parity_check).
 %   Run with: results = runtests('unittests/test_apigui_results.m')
-%   test_optical_flow_gui_equals_api needs the wOFV filter matrices (+wOFV/Filter matrices).
 %   Optional real data (skipped if missing): pco.panda double images in
 %   D:\PIV Data\micro_PIV_panda_excelitas\micro_piv_boundary_layer1
 tests = functiontests(localfunctions);
@@ -59,7 +58,6 @@ end
 end
 
 function test_optical_flow_gui_equals_api(testCase)
-testCase.assumeTrue(isfolder(fullfile(testCase.TestData.Root,'+wOFV','Filter matrices')), 'wOFV filter matrices not downloaded');
 J = helper_files('jet', 2);
 roi = [300 300 256 256];
 helper_start_pivlab();

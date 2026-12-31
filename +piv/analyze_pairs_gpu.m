@@ -5,7 +5,7 @@ function R = analyze_pairs_gpu(src, pairs, cam, bg, masks, s, hbar)
 %   src, cam, bg  see import.read_frame
 %   pairs         numbers of the image pairs
 %   masks         cell, the mask of every pair in pairs (see piv.analyze_pair)
-%   s             settings struct of piv.analyze_pair, with s.algorithm = 'fft' or 'lsm' and s.use_gpu = 1
+%   s             settings struct of piv.analyze_pair, with s.algorithm = 'fft', 'lsm' or 'ofv' and s.use_gpu = 1
 %   hbar          gui.pivprogress of the PIVlab window, or [] (command line). With the window, the
 %                 Cancel button stops the analysis: the remaining cells of R are empty.
 %   R             cell with the results of piv.analyze_pair

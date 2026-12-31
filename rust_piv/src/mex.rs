@@ -31,6 +31,12 @@
 //! rust_mex('ensemble add', image1, image2, valid)                  valid: ny x nx logical, false = masked
 //! result = rust_mex('ensemble result', weight, gauss_2d)           ny x nx x 3: u, v, correlation coefficient. weight: single, or []
 //! rust_mex('ensemble stop')                                        gives the memory back
+//! Optical flow (wofv.rs):
+//! result = rust_mex('optical flow', image1, image2, valid, patches, options, threads, use_gpu)
+//!   image1, image2   single, 0 ... 1. valid: single, 1 = image, 0 = masked
+//!   patches          2 x number of patches: first row and column (1 = first)
+//!   options          [patch size, eta, pyramid levels, size of the median filter]
+//!   result           h x w x 2: displacement in y and x direction
 //! Images (pre-processing). The answer is [] if this image or file is not possible here, then PIVlab uses MATLAB:
 //! [lo hi] = rust_mex('limits', image, threads)                     stretchlim, uint8 or uint16
 //! image = rust_mex('clahe', image, [lo hi], tile, threads)         imadjust + adapthisteq, uint8 or uint16
@@ -40,7 +46,7 @@ use crate::gpu::Card;
 use crate::grid::{Grid, Picture, Values};
 use crate::matlab::*;
 use crate::ensemble::{self, Ensemble};
-use crate::{live, lsm, piv, prepare, rectify, tiff};
+use crate::{live, lsm, piv, prepare, rectify, tiff, wofv};
 use std::collections::HashMap;
 use std::ffi::{c_int, c_void};
 use std::sync::mpsc::{channel, Receiver, TryRecvError};
@@ -464,6 +470,46 @@ unsafe fn ensemble(output: *mut Array, n_in: c_int, input: *const *const c_void)
     }
 }
 
+unsafe fn optical_flow_run(input: &[*const c_void]) -> Result<Array, String> {
+    if text(input[0]) != "optical flow" {
+        return Err("Unknown command, or wrong number of inputs.".into());
+    }
+    let (h, w) = size(input[1]);
+    if input[1..4].iter().any(|&a| mxGetClassID(a) != SINGLE || mxIsComplex(a) || mxIsSparse(a) || size(a) != (h, w)) {
+        return Err("The images and the mask must be single, with the same size.".into());
+    }
+    let image = |k: usize| Grid { h, w, d: values::<f32>(input[k]).to_vec() };
+    let &[n, eta, levels, median] = numbers(input[5])? else { return Err("Wrong number of options.".into()) };
+    let whole = |v: f64, from: f64, to: f64| v.fract() == 0.0 && (from..=to).contains(&v);
+    if !whole(n, 64.0, 8192.0) || !(n as usize).is_power_of_two() || !(eta > 0.0) || !whole(levels, 1.0, n.log2() - 3.0) || !whole(median, 0.0, 99.0) || median != 0.0 && median % 2.0 == 0.0 {
+        return Err("Wrong settings.".into());
+    }
+    let n = n as usize;
+    let patches = numbers(input[4])?;
+    if patches.is_empty() || patches.len() % 2 != 0 || n > h.min(w)
+        || patches.chunks_exact(2).any(|p| !whole(p[0], 1.0, (h - n + 1) as f64) || !whole(p[1], 1.0, (w - n + 1) as f64)) {
+        return Err("Wrong position of the patches.".into());
+    }
+    let patches: Vec<(usize, usize)> = patches.chunks_exact(2).map(|p| (p[0] as usize - 1, p[1] as usize - 1)).collect();
+    let set = wofv::Settings { eta: eta as f32, levels: levels as usize, median: median as usize };
+    let pool = threads(input[6])?;
+    let (a, b, valid) = (image(1), image(2), image(3));
+    let calculate = |card: Option<&mut Card>| pool.install(|| wofv::analyse(&a, &b, &valid, &patches, n, &set, card));
+    let result = if number(input[7])? != 0.0 { with_card(|card| calculate(Some(card)))? } else { calculate(None)? };
+    Ok(all_layers(&result))
+}
+
+#[inline(never)]
+unsafe fn optical_flow(output: *mut Array, input: *const *const c_void) {
+    match guarded(|| unsafe { optical_flow_run(std::slice::from_raw_parts(input, 8)) }) {
+        Ok(a) => *output = a,
+        Err(text) => {
+            let id = if text.contains(CARD_ERROR) { c"PIVlab:graphicsCard" } else { c"PIVlab:rust_mex" };
+            stop(text, id)
+        }
+    }
+}
+
 fn ensemble_stop() {
     let old = ENSEMBLE.lock().unwrap_or_else(|e| e.into_inner()).take();
     if let Some(card) = CARD.lock().unwrap_or_else(|e| e.into_inner()).as_mut() {
@@ -551,6 +597,8 @@ pub unsafe extern "C-unwind" fn mexFunction(n_out: c_int, output: *mut Array, n_
         ensemble(output, n_in, input);
     } else if ok && n_in == 7 {
         live(n_in, input);
+    } else if ok && n_in == 8 {
+        optical_flow(output, input);
     } else if ok && (3..=5).contains(&n_in) {
         prepare_image(output, n_in, input);
     } else if ok {

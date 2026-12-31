@@ -56,7 +56,7 @@
       </tr>
       <tr>
         <td>Optical flow (wavelet-based, wOFV)</td>
-        <td>Can reach higher spatial resolution with suitable image data, at the cost of speed.
+        <td>Can reach higher spatial resolution with suitable image data.
         Implemented by Schmidt et al.</td>
       </tr>
       <tr>
@@ -113,7 +113,7 @@
     </figure>
     <table class="ref">
       <tr><th>Field</th><th>Meaning</th></tr>
-      <tr><td>Parallel process patches</td><td>Splits the image into patches processed in parallel (Off, a fixed size, or Default).</td></tr>
+      <tr><td>Parallel process patches</td><td>Size of the patches into which the image is divided. Off and Default: as large as possible.</td></tr>
       <tr><td>Inter-pass median filter</td><td>Optional median filtering between the coarse-to-fine pyramid levels.</td></tr>
       <tr><td>Pyramid levels</td><td>Number of coarse-to-fine steps; larger displacements need more levels.</td></tr>
       <tr><td>Smoothness (eta)</td><td>Regularization parameter controlling how smooth the resulting flow field is.</td></tr>

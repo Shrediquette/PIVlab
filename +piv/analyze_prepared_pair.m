@@ -45,8 +45,23 @@ switch s.algorithm
         end
         [x, y, u, v, typevector, correlation_map, u2, v2] = run_with_fallback(algorithm, settings, s.use_gpu);
         correlation_matrices=[]; all_xy_tables=[];
+    case 'ofv'
+        settings = s.ofv;
+        settings.use_rust = piv.uses_rust(s);
+        settings.use_gpu = s.use_gpu;
+        try
+            [x, y, u, v, typevector] = wOFV.analyze(image1, image2, converted_mask, s.roirect, settings);
+        catch ME
+            if ~graphics_card_failed(ME, s.use_gpu)
+                rethrow(ME)
+            end
+            settings.use_gpu = 0;
+            [x, y, u, v, typevector] = wOFV.analyze(image1, image2, converted_mask, s.roirect, settings);
+        end
+        correlation_map=zeros(size(x)); %no correlation coefficient
+        correlation_matrices=[]; all_xy_tables=[];
     otherwise
-        error('piv:analyze_pair:algorithm','Unknown algorithm "%s" (use ''fft'', ''lsm'' or ''dcc'').', s.algorithm)
+        error('piv:analyze_pair:algorithm','Unknown algorithm "%s" (use ''fft'', ''lsm'', ''dcc'' or ''ofv'').', s.algorithm)
 end
 r = struct('x',x,'y',y,'u',u,'v',v,'typevector',typevector,'correlation_map',correlation_map, ...
     'u2',u2,'v2',v2,'umap',umap);
@@ -63,10 +78,17 @@ try
     [varargout{1:nargout}] = algorithm(settings{:}, 'use_gpu', use_gpu);
 catch ME
     warning(warning_state);
-    if use_gpu ~= 1 || ~(startsWith(ME.identifier, 'parallel:gpu') || strcmp(ME.identifier, 'PIVlab:graphicsCard'))
+    if ~graphics_card_failed(ME, use_gpu)
         rethrow(ME)
     end
-    disp(['Graphics card: ' erase(ME.message, 'Graphics card: ') ' Using the processor for this image pair.'])
     [varargout{1:nargout}] = algorithm(settings{:});
+end
+end
+
+function failed = graphics_card_failed(ME, use_gpu)
+% true: the error comes from the graphics card
+failed = use_gpu == 1 && (startsWith(ME.identifier, 'parallel:gpu') || strcmp(ME.identifier, 'PIVlab:graphicsCard'));
+if failed
+    disp(['Graphics card: ' erase(ME.message, 'Graphics card: ') ' Using the processor for this image pair.'])
 end
 end

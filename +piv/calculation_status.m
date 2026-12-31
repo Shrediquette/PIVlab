@@ -9,7 +9,7 @@ use_gpu = false;
 name = '';
 reason = '';
 [rust, why_matlab] = piv.uses_rust(s);
-has_rust_version = ismember(s.algorithm, {'fft', 'lsm', 'ensemble'});
+has_rust_version = ismember(s.algorithm, {'fft', 'lsm', 'ensemble', 'ofv'});
 if rust
     version = 'Version: Rust';
 elseif has_rust_version

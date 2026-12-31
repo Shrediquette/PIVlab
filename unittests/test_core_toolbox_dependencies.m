@@ -20,8 +20,7 @@ end
 function test_no_unexpected_toolbox(testCase)
 allowed = {'MATLAB', 'Image Processing Toolbox'};
 optional = {'Computer Vision Toolbox', 'Parallel Computing Toolbox', 'Image Acquisition Toolbox', 'MATLAB Compiler'};
-% minFunc only uses the Optimization Toolbox line search with LS_type ~= 0 (wOFV uses the Wolfe line search)
-ignored_folders = {'OptimizationSolvers', 'unittests', 'dev_notes', '_tests', 'mocks_imaq', 'explore', 'benchmark'};
+ignored_folders = {'unittests', 'dev_notes', '_tests', 'mocks_imaq', 'explore', 'benchmark'};
 root = helper_root();
 d = dir(fullfile(root, '**', '*.m'));
 unexpected = {};

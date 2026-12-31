@@ -47,4 +47,13 @@ k.compute_uncertainty = double(ana.Uncertainty);
 k.use_gpu = double(ana.GPU);
 k.use_rust = double(ana.Rust);
 k.do_correlation_matrices = 0;
+k.ofv.smoothness = ana.OFVSmoothness;
+k.ofv.levels = ana.OFVPyramidLevels;
+k.ofv.median = 0;
+if ~strcmpi(ana.OFVMedianFilter, "off")
+    k.ofv.median = sscanf(char(ana.OFVMedianFilter), '%d', 1); % "3x3" -> 3
+end
+k.ofv.patch_size = [];
+k.ofv.parallel = 0;
+k.ofv.show_progress = 0;
 end
