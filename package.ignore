@@ -38,4 +38,5 @@ package.ignore
 **/unittests/**/*
 **/dev_notes/**/*
 **/rust_piv/**/*
+**/algorithm_benchmark/**/*
 **/BitFlow_registry_backup.reg
