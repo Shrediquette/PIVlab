@@ -131,8 +131,8 @@ rules = {
     'RepeatLastPass',          ["fft"],       false
     'RepeatLastPassThreshold', ["fft"],       []
     'Uncertainty',             ["fft"],       false
-    'Rust',                    ["fft","lsm","ensemble","ofv"], true
-    'GPU',                     ["fft","lsm","ensemble","ofv"], false
+    'Rust',                    piv.fast_algorithms,      true
+    'GPU',                     piv.fast_algorithms,      false
     'OFVSmoothness',           "ofv",                    []
     'OFVPyramidLevels',        "ofv",                    []
     'OFVMedianFilter',         "ofv",                    []
@@ -160,7 +160,6 @@ end
 
 function R = run_pairs(imgs, pairs, k, parallel, verbose)
 n = numel(pairs);
-R = cell(1,n);
 cam = imgs.cam;
 bg = imgs.background;
 masks = cell(1,n);
@@ -175,17 +174,9 @@ if parallel
         fprintf('Analyzing %d image pairs in parallel...\n', n);
     end
     src = struct('filepath',{imgs.filepath},'framenum',imgs.framenum,'framepart',imgs.framepart);
-    if piv.runs_on_gpu(k)
-        R = piv.analyze_pairs_gpu(src, pairs, cam, bg, masks, k, []); % the workers prepare the images for the graphics card
-        return
-    end
-    parfor i = 1:n
-        p = pairs(i);
-        image1 = import.read_frame(src, 2*p-1, cam, bg); %#ok<PFBNS>
-        image2 = import.read_frame(src, 2*p, cam, bg);
-        R{i} = piv.analyze_pair(image1, image2, masks{i}, k);
-    end
+    R = piv.analyze_pairs(src, pairs, cam, bg, masks, k, []);
 else
+    R = cell(1,n);
     report = unique(round(linspace(1,n,min(n,10))));
     for i = 1:n
         p = pairs(i);
@@ -204,7 +195,7 @@ sel = reshape([2*pairs-1; 2*pairs], [], 1);
 converted_mask = cell(numel(pairs),1);
 for i = 1:numel(pairs)
     m = mask_of_pair(imgs, pairs(i));
-    if ~islogical(m)
+    if ~islogical(m) && ~isempty(m) % empty: no mask
         m = mask.convert_masks_to_binary(imgs.imageSize, m);
     end
     converted_mask{i} = m;
@@ -213,18 +204,11 @@ bgA = []; bgB = [];
 if ~isempty(imgs.background)
     bgA = imgs.background.A; bgB = imgs.background.B;
 end
-[x, y, u, v, typevector, correlation_map] = piv.piv_FFTensemble( ...
-    filepath=imgs.filepath(sel), interrogationarea=k.interrogationarea, ...
-    autolimit=k.autolimit, minintens=k.minintens, maxintens=k.maxintens, framenum=imgs.framenum(sel), framepart=imgs.framepart(sel,:), ...
-    video_frame_selection=[], bg_img_A=bgA, bg_img_B=bgB, ...
-    clahe=k.clahe, highp=k.highp, intenscap=k.intenscap, ...
-    clahesize=k.clahesize, highpsize=k.highpsize, ...
-    wienerwurst=k.wienerwurst, wienerwurstsize=k.wienerwurstsize, ...
-    roi_inpt=k.roirect, converted_mask=converted_mask, ...
-    step=k.step, subpixfinder=k.subpixfinder, passes=k.passes, ...
-    int2=k.int2, int3=k.int3, int4=k.int4, mask_auto=k.mask_auto, ...
-    imdeform=k.imdeform, repeat=k.repeat, do_pad=k.do_pad, use_rust=piv.uses_rust(k), use_gpu=k.use_gpu, ...
-    use_gui=false, cam=fov.subset(imgs.cam, sel), verbose=verbose);
+inputs = piv.ensemble_inputs(k);
+[x, y, u, v, typevector, correlation_map] = piv.piv_FFTensemble(inputs{:}, ...
+    'filepath', imgs.filepath(sel), 'framenum', imgs.framenum(sel), 'framepart', imgs.framepart(sel,:), ...
+    'bg_img_A', bgA, 'bg_img_B', bgB, 'converted_mask', converted_mask, ...
+    'use_gui', false, 'cam', fov.subset(imgs.cam, sel), 'verbose', verbose);
 if verbose
     fprintf('\n'); % piv_FFTensemble prints one dot per image pair
 end

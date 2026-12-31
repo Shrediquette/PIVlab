@@ -12,7 +12,6 @@ function [x, y, u, v, typevector] = analyze(image1, image2, masked, roi, s)
 %     parallel      1 = patches on the workers of the parallel pool (if there is one)
 %     use_gpu       1 = graphics card
 %     use_rust      1 = Rust version, if it runs on this computer
-%     show_progress 1 = progress bar of the PIVlab window
 %   u, v            displacement [px], 0 where masked. typevector: 1 = vector, 0 = masked
 %
 %   The method is described in Jassal, G. R., Thielicke, W., Schmidt, B. E. (2025), "An Optical Flow Algorithm with
@@ -37,13 +36,9 @@ typevector = valid;
 u = zeros(size(A));
 v = zeros(size(A));
 
-largest = min(2048, 2^floor(log2(min(size(A)))));
-if largest < 64
+M = wOFV.patch_size(s.patch_size, size(A));
+if M < 64
     error('PIVlab:areaTooSmall', 'The optical flow needs an image area of at least 64 x 64 px. Use a larger ROI.');
-end
-M = largest;
-if ~isempty(s.patch_size)
-    M = min(max(s.patch_size, 64), largest);
 end
 if ~any(valid(:)) % everything is masked
     return
@@ -85,9 +80,6 @@ else
             patch{k} = wOFV.solve_patch(A(r,c), B(r,c), valid(r,c), s);
         else
             patch{k} = zeros(M, M, 2);
-        end
-        if s.show_progress == 1
-            gui.update_progress(k/n*100);
         end
     end
 end

@@ -40,13 +40,13 @@ Notes
 
 * Run the scenarios in a fresh MATLAB without an open PIVlab window.
 * PIVlab stores preferences (MATLAB preferences of the group `PIVlab`; PIVlab 3.x: the file
-  `PIVlab_settings_default.mat`) and creates the LIC MEX file and the wOFV filter matrices while
-  the scenarios run. `parity_run` starts without the preferences and restores / removes all of it
+  `PIVlab_settings_default.mat`) and creates the LIC MEX file (older versions
+  also the wOFV filter matrices) while the scenarios run. `parity_run` starts without the preferences and restores / removes all of it
   afterwards.
 * Session and settings files of PIVlab 3.x cannot be read by PIVlab 4: comparing with a 3.x
   reference, `api_vs_gui_more` skips the part that reads the files saved by the reference GUI.
 * `mocks/` contains `uigetfile` / `uiputfile` replacements for the file dialogs, `mocks_video/`
   a `uiwait` replacement that fills in the video import dialog. These folders are only on the path
   while `parity_run` (resp. its video scenario) runs.
-* Optical flow is not part of the API comparison: `pivlab.analyze(Algorithm="ofv")` uses the correct
-  per-image intensity stretch, the GUI's wOFV loop does not (known GUI bug).
+* Optical flow is not part of the API comparison: in versions before the new optical flow, the GUI's wOFV
+  loop did not use the correct per-image intensity stretch.

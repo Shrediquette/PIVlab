@@ -55,6 +55,15 @@ pub struct Layout {
     pub x0: usize,
 }
 
+impl Layout {
+    /// First pixel of window k in image 1 (h1 rows) and in image 2 (h2 rows). deformed: image 2 is only the part with the windows
+    pub fn start(&self, k: usize, (dy, dx): (isize, isize), h1: usize, h2: usize, deformed: bool) -> (usize, usize) {
+        let (iy, ix) = (k % self.ny * self.step, k / self.ny * self.step);
+        let first = |h: usize| (self.y0 + iy).wrapping_add_signed(dy) + (self.x0 + ix).wrapping_add_signed(dx) * h;
+        (first(h1), if deformed { iy + ix * h2 } else { first(h2) })
+    }
+}
+
 pub fn layout(ia: usize, step: usize, h: usize, w: usize, pad: usize) -> Layout {
     let one = |n: usize| {
         let first = 1 + pad;
@@ -155,6 +164,20 @@ pub fn cubic(t: f32) -> [f32; 4] {
     [0.5 * (-t3 + 2.0 * t2 - t), 0.5 * (3.0 * t3 - 5.0 * t2 + 2.0), 0.5 * (-3.0 * t3 + 4.0 * t2 + t), 0.5 * (t3 - t2)]
 }
 
+/// Cubic interpolation: 4 x 4 values of an image with h rows (o: the first one) and their weights in x and y direction
+#[inline(always)]
+pub fn cubic_at(image: &[f32], o: usize, h: usize, wx: [f32; 4], wy: [f32; 4]) -> f32 {
+    let block = &image[o..o + 3 * h + 4];
+    let mut s = [0.0f32; 4];
+    for i in 0..4 {
+        let part: &[f32; 4] = block[i * h..i * h + 4].try_into().unwrap();
+        for j in 0..4 {
+            s[j] += wx[i] * part[j];
+        }
+    }
+    s[0] * wy[0] + s[1] * wy[1] + s[2] * wy[2] + s[3] * wy[3]
+}
+
 /// Repeated correlation: 4 more correlations with shifted windows (y, x)
 pub fn shifts(step: usize, repeat: bool) -> Vec<(isize, isize)> {
     let ms = (step as isize + 2) / 4;
@@ -211,15 +234,7 @@ pub fn deform_to(img: &Grid, big: Option<&Grid>, l: &Layout, u: &Grid, v: &Grid,
                     let (bx, by) = (qx as i32, qy as i32);
                     let (cx, cy) = (cubic(qx - bx as f32), cubic(qy - by as f32));
                     let o = (by as usize - 1) + (bx as usize - 1) * bh;
-                    let block = &data[o..o + 3 * bh + 4];
-                    let mut s = [0.0f32; 4];
-                    for i in 0..4 {
-                        let part: &[f32; 4] = block[i * bh..i * bh + 4].try_into().unwrap();
-                        for j in 0..4 {
-                            s[j] += cx[i] * part[j];
-                        }
-                    }
-                    col[y] = s[0] * cy[0] + s[1] * cy[1] + s[2] * cy[2] + s[3] * cy[3];
+                    col[y] = cubic_at(data, o, bh, cx, cy);
                 }
             } else {
                 let data = &img.d[..];
@@ -481,9 +496,7 @@ impl Correlator<'_> {
                     let second = deformed.get(s).unwrap_or(b);
                     let mut at = [(0, 0); 2];
                     for (k, p) in at[..out.len()].iter_mut().enumerate() {
-                        let (iy, ix) = ((2 * pair + k) % l.ny * l.step, (2 * pair + k) / l.ny * l.step);
-                        let first = |h: usize| (l.y0 + iy).wrapping_add_signed(dy) + (l.x0 + ix).wrapping_add_signed(dx) * h;
-                        *p = (first(a.h), if deformed.is_empty() { first(b.h) } else { iy + ix * second.h });
+                        *p = l.start(2 * pair + k, (dy, dx), a.h, second.h, !deformed.is_empty());
                     }
                     let coefficients = if s == 0 && self.last { Some(&mut coefficients) } else { None };
                     self.planes.two_windows(a, second, &at[..out.len()], ws, coefficients, |k, plane, buffer, level| {

@@ -57,7 +57,8 @@ if ok==1
 		disp('Parallel processing of video files not yet supported.')
 	end
 	parallel_pairs = gui.retr('parallel')==1 && gui.retr('video_selection_done') == 0;
-	if get(handles.algorithm_selection,'Value')==4 && num_frames_to_process/2 < misc.pivparpool('size')/2
+	names=piv.algorithm_names;
+	if names(get(handles.algorithm_selection,'Value'))=="ofv" && num_frames_to_process/2 < misc.pivparpool('size')/2
 		parallel_pairs = false; %optical flow with a few image pairs: faster one after the other, because every pair is calculated in parallel
 	end
 	if parallel_pairs
@@ -96,21 +97,7 @@ if ok==1
 		n = size(slicedfilepath1,2);
 		masks = cell(1,n); %pairs without a stored mask: empty
 		masks(1:min(n,numel(masks_in_frame))) = masks_in_frame(1:min(n,numel(masks_in_frame)));
-		if piv.runs_on_gpu(s) %the workers prepare the images, the graphics card does the PIV
-			R = piv.analyze_pairs_gpu(src, 1:n, cam, bg, masks, s, hbar);
-		else
-			R = cell(1,n);
-			parfor i=1:n
-				if exist(fullfile(userpath,'cancel_piv'),'file')
-					close(hbar);
-					continue
-				end
-				image1 = import.read_frame(src, 2*i-1, cam, bg);
-				image2 = import.read_frame(src, 2*i, cam, bg);
-				R{i} = piv.analyze_pair(image1, image2, masks{i}, s);
-				hbar.iterate(1);
-			end
-		end
+		R = piv.analyze_pairs(src, 1:n, cam, bg, masks, s, hbar);
 		close(hbar);
 		zeit=toc(calc_time_start);
 		hrs=zeit/60^2;
@@ -179,9 +166,6 @@ if ok==1
 				resultslist{4,(i+1)/2}=v;
 				resultslist{5,(i+1)/2}=typevector;
 				resultslist{6,(i+1)/2}=[];
-				if get(handles.algorithm_selection,'Value')==3 %dcc
-					correlation_map=zeros(size(x));
-				end
 				%correlation_matrices_list{(i+1)/2}=correlation_matrices;
 				resultslist{12,(i+1)/2}=correlation_map;
 				resultslist{13,(i+1)/2}=u2;

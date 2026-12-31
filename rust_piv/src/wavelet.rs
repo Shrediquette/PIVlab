@@ -1,13 +1,14 @@
 //! Wavelet transform (bior6.8) for the optical flow (wofv.rs). The same matrices as +wOFV/filter_matrices.m, but only the
 //! values that are not 0: every level of the transform is a short filter, with other values at the borders.
 use std::collections::HashMap;
-use std::sync::{Arc, Mutex};
+use std::sync::{Arc, Mutex, OnceLock};
 
 /// Number of lines that are calculated at the same time
 pub const L: usize = 32;
 pub type Lanes = [f32; L];
 
 /// Matrix with a few values per row that are not 0
+#[derive(Clone)]
 struct Sparse {
     columns: usize,
     rows: Vec<Vec<(usize, f64)>>,
@@ -34,6 +35,7 @@ impl Sparse {
 }
 
 /// The same for the calculation: the values of a row are neighbours
+#[derive(Default)]
 pub struct Band {
     /// first column, position of the first value, number of values
     rows: Vec<(u32, u32, u32)>,
@@ -101,6 +103,7 @@ impl Band {
 }
 
 /// One level of the transform, k values <-> k/2 coarse and k/2 fine values
+#[derive(Default)]
 pub struct Level {
     /// signal -> coarse, signal -> fine
     pub low: Band,
@@ -113,17 +116,14 @@ pub struct Level {
     pub from_high: Band,
 }
 
-struct Exact {
-    low_r: Sparse,
-    from_low: Sparse,
-}
-
 /// Everything for signals with n values
 pub struct Tables {
-    /// levels[j]: k = 2^j
-    pub levels: Vec<Arc<Level>>,
+    /// levels[j]: k = 2^j (j = 0 is not used)
+    pub levels: Vec<Level>,
     /// derivatives[j][d]: derivative of order d of a signal with m = 2^j values that stands for a signal with n values, m <= n/2
     pub derivatives: Vec<[Band; 5]>,
+    /// for Level::curvature in wofv.rs, calculated when it is needed for the first time
+    pub curvature: OnceLock<[Vec<f64>; 4]>,
 }
 
 fn filters() -> [Vec<f64>; 4] {
@@ -206,22 +206,17 @@ fn derivative_filter(f: &[f64], d: i32) -> Vec<f64> {
 
 /// coarse -> signal and fine -> signal: the inverse of low and high
 fn inverse(k: usize, low: &Sparse, high: &Sparse) -> [Sparse; 2] {
-    const SMALL: usize = 64;
     let rows: Vec<Vec<f64>> = low.rows.iter().chain(&high.rows).map(|row| {
         let mut all = vec![0.0; k];
         row.iter().for_each(|&(j, v)| all[j] = v);
         all
     }).collect();
     let one = (0..k).map(|i| (0..k).map(|j| (i == j) as u8 as f64).collect()).collect();
-    if k <= SMALL {
-        let x = solve(rows, one);
-        [0, k / 2].map(|from| Sparse {
-            columns: k / 2,
-            rows: x.iter().map(|r| r[from..from + k / 2].iter().copied().enumerate().filter(|v| v.1.abs() > 1e-13).collect()).collect(),
-        })
-    } else {
-        unreachable!()
-    }
+    let x = solve(rows, one);
+    [0, k / 2].map(|from| Sparse {
+        columns: k / 2,
+        rows: x.iter().map(|r| r[from..from + k / 2].iter().copied().enumerate().filter(|v| v.1.abs() > 1e-13).collect()).collect(),
+    })
 }
 
 /// The inverse of a long signal has the same values as the one of a short signal, only the regular part in the middle is longer
@@ -248,39 +243,35 @@ impl Tables {
 
     fn new(n: usize) -> Tables {
         let [low, high, low_r, high_r] = filters();
-        let mut levels = Vec::new();
-        let mut exact = Vec::new();
+        let mut levels = vec![Level::default()];
+        let mut exact = Vec::new(); // low_r and from_low of all levels
         let mut short: Option<[Sparse; 2]> = None;
-        for j in 0..=n.trailing_zeros() {
+        for j in 1..=n.trailing_zeros() {
             let k = 1usize << j;
-            if k == 1 { // never used
-                let empty = || Band { rows: Vec::new(), values: Vec::new() };
-                levels.push(Arc::new(Level { low: empty(), high: empty(), low_r: empty(), high_r: empty(), from_low: empty(), from_high: empty() }));
-                exact.push(Exact { low_r: Sparse { columns: 1, rows: Vec::new() }, from_low: Sparse { columns: 1, rows: Vec::new() } });
-                continue;
-            }
             let half = |f: &[f64], first| filter_matrix(f, k, first, 2);
-            let (l, h) = (half(&low, 0), half(&high, 1));
-            let [from_low, from_high] = if k <= 64 { inverse(k, &l, &h) } else { short.as_ref().unwrap().each_ref().map(|s| longer(s, k)) };
-            let lr = half(&low_r, 0);
-            levels.push(Arc::new(Level {
+            let (l, h, lr) = (half(&low, 0), half(&high, 1), half(&low_r, 0));
+            let [from_low, from_high] = match &short {
+                Some(short) => short.each_ref().map(|s| longer(s, k)),
+                None => inverse(k, &l, &h),
+            };
+            levels.push(Level {
                 low: Band::new(&l), high: Band::new(&h), low_r: Band::new(&lr), high_r: Band::new(&half(&high_r, 1)),
                 from_low: Band::new(&from_low), from_high: Band::new(&from_high),
-            }));
-            if k == 64 {
-                short = Some(inverse(k, &l, &h));
+            });
+            if k == 64 { // all longer ones are made from this one
+                short = Some([from_low.clone(), from_high]);
             }
-            exact.push(Exact { low_r: lr, from_low });
+            exact.push((lr, from_low));
         }
         // derivative at the finest level, then level by level for the coarser signals
         let mut now: Vec<Sparse> = (0..5).map(|d| filter_matrix(&derivative_filter(&low_r, d), n, 0, 1)).collect();
         let mut derivatives = Vec::new();
-        for e in exact[1..].iter().rev() {
-            now = now.iter().map(|q| e.low_r.times(q).times(&e.from_low)).collect();
+        for (low_r, from_low) in exact.iter().rev() {
+            now = now.iter().map(|q| low_r.times(q).times(from_low)).collect();
             derivatives.push(std::array::from_fn(|d| Band::new(&now[d])));
         }
         derivatives.reverse();
-        Tables { levels, derivatives }
+        Tables { levels, derivatives, curvature: OnceLock::new() }
     }
 
     /// All filters for the graphics card: rows (first column, first value, number of values) and values.
@@ -339,5 +330,19 @@ impl Tables {
             level.low.apply(&x[..k], &mut work[..k / 2]);
             x[..k / 2].copy_from_slice(&work[..k / 2]);
         }
+    }
+
+    /// Signal (x) -> m wavelet coefficients of the coarse signal
+    pub fn to_wavelets(&self, m: usize, x: &mut [Lanes], to: &mut [Lanes], work: &mut [Lanes]) {
+        self.coarser(m, x, work);
+        self.analysis(&mut x[..m], work, false);
+        to.copy_from_slice(&x[..m]);
+    }
+
+    /// m wavelet coefficients (x) -> signal
+    pub fn from_wavelets(&self, m: usize, x: &mut [Lanes], to: &mut [Lanes], work: &mut [Lanes]) {
+        self.synthesis(x, work);
+        to[..m].copy_from_slice(x);
+        self.finer(m, to, work);
     }
 }

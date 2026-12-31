@@ -3,7 +3,7 @@ function weight = correlation_weight(ia, first_pass, mask_auto)
 %   First pass:   with mask_auto = 1, the 3 x 3 points in the centre are weakened (no autocorrelation).
 %   Later passes: the peak must be near the centre, because the displacement is already known roughly.
 %   []: no weights needed.
-%   Used by piv.fft_pass_gpu and piv.piv_FFTlsm. piv.piv_FFTmulti has the same rules in its own code.
+%   Used by piv.fft_pass_gpu, piv.piv_FFTlsm and piv.piv_FFTensemble. piv.piv_FFTmulti has the same rules in its own code.
 weight = [];
 centre = floor(ia/2) + 1;
 r = floor(ia/3);

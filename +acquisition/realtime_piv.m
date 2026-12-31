@@ -68,10 +68,8 @@ end
 function possible = card_possible(use_rust)
 if gui.get_preference('always_processor', 0) == 1
     possible = 0;
-elseif use_rust
-    possible = double(piv_rust.gpu_available);
 else
-    possible = double(piv.gpu_available);
+    possible = double(piv.gpu_available(use_rust));
 end
 end
 

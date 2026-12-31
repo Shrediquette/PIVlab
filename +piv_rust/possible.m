@@ -8,7 +8,7 @@ function [ok, ia, reason] = possible(algorithm, s)
 %   Not in the Rust version: uncertainty, correlation matrices, odd window sizes, windows that are larger than in the first pass.
 ok = false;
 ia = [];
-if ~ismember(algorithm, {'fft', 'lsm', 'ensemble', 'ofv'})
+if ~ismember(algorithm, piv.fast_algorithms)
     reason = 'no Rust version of this algorithm';
     return
 end

@@ -95,19 +95,6 @@ fn load(window: u32, s: u32, li: u32) {
         set_value(k, value(k) * scale);
     }
 }
-// conj(A) * B
-fn multiply(li: u32) {
-    for (var i = li; i < NN; i += 256u) {
-        let m = (N - i % N) % N + ((N - i / N) % N) * N;
-        if (i <= m) {
-            let v = value(i); let w = value(m) * vec2(1.0, -1.0);
-            let f = v + w; let g = v - w;
-            let r = mul(vec2(f.x, -f.y), g);
-            set_value(i, vec2(r.y, -r.x));
-            set_value(m, vec2(r.y, r.x));
-        }
-    }
-}
 fn keep(s: u32, li: u32) {}
 // Search the first and the second peak
 fn peaks(window: u32, li: u32) {

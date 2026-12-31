@@ -129,6 +129,10 @@ struct Pass {
     along: usize,
 }
 
+/// Settings of wofv_lines.wgsl. half: multiply the result by 0.5
+#[derive(Default)]
+struct Lines { k_in: usize, k_out: usize, from: usize, r: usize, add: usize, half: bool, src: [usize; 4], dst: [usize; 4], step: usize }
+
 impl Card {
     /// How many patches can be calculated at the same time?
     pub fn flow_patches(&self, n: usize) -> Result<usize, String> {
@@ -186,16 +190,16 @@ impl Card {
     }
 
     /// Submit the work and get the first values of a buffer
-    fn flow_read(&mut self, mut encoder: wgpu::CommandEncoder, from: &wgpu::Buffer, values: usize) -> Result<Vec<f32>, String> {
-        let read = self.buffer("flow read", values * 4, Use::MAP_READ | Use::COPY_DST);
-        encoder.copy_buffer_to_buffer(from, 0, &read, 0, values as u64 * 4);
-        self.queue.submit([encoder.finish()]);
-        let slice = read.slice(..values as u64 * 4);
-        slice.map_async(wgpu::MapMode::Read, |_| ());
-        self.device.poll(wgpu::PollType::wait_indefinitely()).map_err(|e| e.to_string())?;
-        let result = bytemuck::cast_slice(&slice.get_mapped_range().map_err(|e| e.to_string())?).to_vec();
-        read.unmap();
-        Ok(result)
+    fn flow_read(&mut self, encoder: wgpu::CommandEncoder, from: &wgpu::Buffer, values: usize) -> Result<Vec<f32>, String> {
+        self.download(encoder, &[(from, 0, values * 4)], |all| bytemuck::cast_slice(all).to_vec())
+    }
+
+    /// size: 0 = shader in wofv.wgsl, otherwise in wofv_lines.wgsl
+    fn flow_pass(&mut self, size: usize, name: &'static str, settings: &[u32], buffers: &[(u32, &wgpu::Buffer)], count: [usize; 3], along: usize) -> Pass {
+        let pipeline = self.flow_pipeline(size, name);
+        let settings = self.constant(bytes(settings), Use::UNIFORM);
+        let group = self.group(&pipeline, &[&[(0, &settings)], buffers].concat());
+        Pass { pipeline, group, count, along }
     }
 
     /// Level::minimize for all patches. size: size of the patches at the finest pyramid level. x: start values and result
@@ -231,56 +235,35 @@ impl Card {
         }
 
         // all steps of one calculation
-        let mut passes: Vec<Pass> = Vec::new();
-        {
-            let mut add = |card: &mut Card, size: usize, name: &'static str, settings: &[u32], buffers: &[(u32, &wgpu::Buffer)], count: [usize; 3], along: usize| {
-                let pipeline = card.flow_pipeline(size, name);
-                let settings = card.constant(bytes(settings), Use::UNIFORM);
-                let entries: Vec<wgpu::BindGroupEntry> = [(0, &settings)].iter().chain(buffers)
-                    .map(|&(binding, b)| wgpu::BindGroupEntry { binding, resource: b.as_entire_binding() }).collect();
-                let group = card.device.create_bind_group(&wgpu::BindGroupDescriptor { label: None, layout: &pipeline.get_bind_group_layout(0), entries: &entries });
-                passes.push(Pass { pipeline, group, count, along });
-            };
-            let general = |first: usize| [n as u32, length as u32, levels[0].eta.to_bits(), first as u32, results as u32, 0, 0, 0];
-            add(self, 0, "combine", &general(0), &[(1, &commands), (7, &vectors)], [groups, 1, 1], 1);
-            #[derive(Default)]
-            struct Lines { k_in: usize, k_out: usize, from: usize, r: usize, add: usize, src: [usize; 4], dst: [usize; 4], step: usize }
-            let mut lines = |card: &mut Card, name: &'static str, count: usize, l: Lines, from: &wgpu::Buffer, to: &wgpu::Buffer| {
-                let factor = if l.k_out == n && l.src[3] == m && count == n && name == "up" { 0.5f32 } else { 1.0 };
-                let mut s = [m, l.k_in, l.k_out, l.from, l.r, l.add, 0, nn / 256].map(|v| v as u32).to_vec();
-                s[6] = factor.to_bits();
-                s.extend(l.src.iter().chain(&l.dst).chain(&[l.step, 2 * length, results, 0]).map(|&v| v as u32));
-                let mut buffers = vec![(1, &commands), (3, to), (4, &rows), (5, &values), (2, from)];
-                if name == "down" { buffers.push((6, &result)) }
-                add(card, size, name, &s, &buffers, [count, 2, 1], 1);
-            };
-            // displacement of all pixels
-            lines(self, "up", m, Lines { k_in: m, k_out: m, from: 1, src: [2 * length, own, mm, m], dst: [0, 2 * mm, mm, 1], step: m, ..Default::default() }, &vectors, &part);
-            lines(self, "up", m, Lines { k_in: m, k_out: m, from: 1, src: [0, 2 * mm, mm, m], dst: [0, 2 * mm, mm, 1], step: m, ..Default::default() }, &part, &coarse);
-            lines(self, "up", m, Lines { k_in: m, k_out: n, src: [0, 2 * mm, mm, m], dst: [0, 2 * m * n, m * n, 1], step: m, ..Default::default() }, &coarse, &part);
-            lines(self, "up", n, Lines { k_in: m, k_out: n, src: [0, 2 * m * n, m * n, m], dst: [0, 2 * nn, nn, 1], step: n, ..Default::default() }, &part, &v);
+        let general = |first: usize| [n as u32, length as u32, levels[0].eta.to_bits(), first as u32, results as u32, 0, 0, 0];
+        let lines = |card: &mut Card, name: &'static str, count: usize, l: Lines, from: &wgpu::Buffer, to: &wgpu::Buffer| {
+            let mut s = [m, l.k_in, l.k_out, l.from, l.r, l.add, 0, nn / 256].map(|v| v as u32).to_vec();
+            s[6] = if l.half { 0.5f32 } else { 1.0 }.to_bits();
+            s.extend(l.src.iter().chain(&l.dst).chain(&[l.step, 2 * length, results, 0]).map(|&v| v as u32));
+            let mut buffers = vec![(1, &commands), (3, to), (4, &rows), (5, &values), (2, from)];
+            if name == "down" { buffers.push((6, &result)) }
+            card.flow_pass(size, name, &s, &buffers, [count, 2, 1], 1)
+        };
+        // place of the gradient in the vectors
+        let gradient = |step: usize| [3 * length, own, mm, step];
+        let all = 12 * mm;
+        let passes = [
+            self.flow_pass(0, "combine", &general(0), &[(1, &commands), (7, &vectors)], [groups, 1, 1], 1),
+            // displacement of all pixels. Both images are moved by one half
+            lines(self, "up", m, Lines { k_in: m, k_out: m, from: 1, src: [2 * length, own, mm, m], dst: [0, 2 * mm, mm, 1], step: m, ..Default::default() }, &vectors, &part),
+            lines(self, "up", m, Lines { k_in: m, k_out: m, from: 1, src: [0, 2 * mm, mm, m], dst: [0, 2 * mm, mm, 1], step: m, ..Default::default() }, &part, &coarse),
+            lines(self, "up", m, Lines { k_in: m, k_out: n, src: [0, 2 * mm, mm, m], dst: [0, 2 * m * n, m * n, 1], step: m, ..Default::default() }, &coarse, &part),
+            lines(self, "up", n, Lines { k_in: m, k_out: n, half: true, src: [0, 2 * m * n, m * n, m], dst: [0, 2 * nn, nn, 1], step: n, ..Default::default() }, &part, &v),
             // image term and its gradient
-            let image = Lines { k_in: n, k_out: m, from: 1, src: [0, 2 * nn, 0, n], dst: [0, 2 * m * n, m * n, 1], step: n, ..Default::default() };
-            let gradient = [3 * length, own, mm];
-            let second = Lines { k_in: n, k_out: m, src: [0, 2 * m * n, m * n, n], dst: [gradient[0], own, mm, 1], step: m, ..Default::default() };
+            self.flow_pass(0, "image", &general(0), &[(1, &commands), (2, &images), (3, &valid), (4, &v), (5, &moved), (6, &result)], [n / 16, n / 16, 1], 2),
+            lines(self, "down", n, Lines { k_in: n, k_out: m, from: 1, src: [0, 2 * nn, 0, n], dst: [0, 2 * m * n, m * n, 1], step: n, ..Default::default() }, &moved, &part),
+            lines(self, "down", m, Lines { k_in: n, k_out: m, src: [0, 2 * m * n, m * n, n], dst: gradient(1), step: m, ..Default::default() }, &part, &vectors),
             // smoothness term
-            let all = 12 * mm;
-            let derive = Lines { k_in: m, k_out: 5 * m, src: [0, 2 * mm, mm, m], dst: [0, all, 5 * mm, 1], step: m, ..Default::default() };
-            let smooth = Lines { k_in: m, k_out: m, from: 2, r: 2, src: [0, all, 0, m], dst: [0, 2 * mm, mm, 1], step: m, ..Default::default() };
-            let last = Lines { k_in: m, k_out: m, r: 2, add: 1, src: [0, 2 * mm, mm, m], dst: [gradient[0], own, mm, m], step: 1, ..Default::default() };
-            let mut later = Vec::new();
-            later.push(("down", n, image, &moved, &part));
-            later.push(("down", m, second, &part, &vectors));
-            later.push(("derive", m, derive, &coarse, &derived));
-            later.push(("down", m, smooth, &derived, &part));
-            later.push(("down", m, last, &part, &vectors));
-            for (name, count, l, from, to) in later {
-                lines(self, name, count, l, from, to);
-            }
-            add(self, 0, "image", &general(0), &[(1, &commands), (2, &images), (3, &valid), (4, &v), (5, &moved), (6, &result)], [n / 16, n / 16, 1], 2);
-            add(self, 0, "dots", &general(nn / 256 + 2 * m), &[(1, &commands), (6, &result), (7, &vectors)], [groups, 1, 1], 1);
-        }
-        passes[5..11].rotate_right(1); // the image term comes before its gradient
+            lines(self, "derive", m, Lines { k_in: m, k_out: 5 * m, src: [0, 2 * mm, mm, m], dst: [0, all, 5 * mm, 1], step: m, ..Default::default() }, &coarse, &derived),
+            lines(self, "down", m, Lines { k_in: m, k_out: m, from: 2, r: 2, src: [0, all, 0, m], dst: [0, 2 * mm, mm, 1], step: m, ..Default::default() }, &derived, &part),
+            lines(self, "down", m, Lines { k_in: m, k_out: m, r: 2, add: 1, src: [0, 2 * mm, mm, m], dst: gradient(m), step: 1, ..Default::default() }, &part, &vectors),
+            self.flow_pass(0, "dots", &general(nn / 256 + 2 * m), &[(1, &commands), (6, &result), (7, &vectors)], [groups, 1, 1], 1),
+        ];
 
         // search
         let mut search: Vec<Search> = (0..count).map(|_| Search::default()).collect();

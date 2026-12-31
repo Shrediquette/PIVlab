@@ -107,7 +107,7 @@ Afterwards the workers give the memory back (`piv_rust.release_gpu`), otherwise 
 If the memory is full, Windows moves it to the normal memory: 200 pairs of 2.4 MP took 18 s with 14 workers after a run of piv_FFTmulti on the card (MATLAB keeps 1.6 GB), 6 s with the right number.
 Vulkan does not know the memory of other programs, the performance counters of Windows do (`memory_in_use` in `gpu.rs`).
 
-To go back to read-ahead only: delete the first `if` block and `all_on_the_workers` in `+piv/analyze_pairs_gpu.m`, and `+piv_rust/gpu_workers.m`.
+To go back to read-ahead only: delete the `if piv.uses_rust(s)` block in `+piv/analyze_pairs.m`, and `+piv_rust/gpu_workers.m`.
 
 25 megapixels: 4 workers at the same time are too much for 8 GB, the graphics card is lost (error `PIVlab:graphicsCard`).
 

@@ -1,7 +1,7 @@
 function r = analyze_prepared_pair(image1, image2, mask_positions, s)
 %ANALYZE_PREPARED_PAIR PIV analysis of one image pair that is already pre-processed (see piv.prepare_image).
 %   r = piv.analyze_prepared_pair(image1, image2, mask_positions, s)
-%   Second half of piv.analyze_pair, same inputs and outputs. piv.analyze_pairs_gpu uses it directly, because
+%   Second half of piv.analyze_pair, same inputs and outputs. piv.analyze_pairs uses it directly, because
 %   there, the parallel workers have pre-processed the images.
 
 if islogical(mask_positions) && isequal(size(mask_positions),size(image1(:,:,1)))
@@ -14,11 +14,11 @@ else
 end
 
 u2=[]; v2=[]; umap=[];
+correlation_matrices=[]; all_xy_tables=[];
 switch s.algorithm
     case 'dcc'
         [x, y, u, v, typevector] = piv.piv_DCC (image1,image2,s.interrogationarea, s.step, s.subpixfinder, converted_mask, s.roirect);
         correlation_map=zeros(size(x)); %no correlation coefficient in DCC.
-        correlation_matrices=[]; all_xy_tables=[];
     case 'fft'
         settings = {'image1', image1, 'image2', image2, 'interrogationarea', s.interrogationarea, 'step', s.step, ...
             'subpixfinder', s.subpixfinder, 'mask_inpt', converted_mask, 'roi_inpt', s.roirect, ...
@@ -33,7 +33,7 @@ switch s.algorithm
             algorithm = @piv.piv_FFTmulti;
         end
         [x, y, u, v, typevector,correlation_map,correlation_matrices,all_xy_tables,u2,v2,umap] = ...
-            run_with_fallback(algorithm, settings, s.use_gpu);
+            run_with_fallback(@(use_gpu) algorithm(settings{:}, 'use_gpu', use_gpu), s.use_gpu);
     case 'lsm'
         settings = {'image1', image1, 'image2', image2, 'interrogationarea', s.interrogationarea, 'step', s.step, ...
             'mask_inpt', converted_mask, 'roi_inpt', s.roirect, ...
@@ -43,23 +43,14 @@ switch s.algorithm
         else
             algorithm = @piv.piv_FFTlsm;
         end
-        [x, y, u, v, typevector, correlation_map, u2, v2] = run_with_fallback(algorithm, settings, s.use_gpu);
-        correlation_matrices=[]; all_xy_tables=[];
+        [x, y, u, v, typevector, correlation_map, u2, v2] = ...
+            run_with_fallback(@(use_gpu) algorithm(settings{:}, 'use_gpu', use_gpu), s.use_gpu);
     case 'ofv'
         settings = s.ofv;
         settings.use_rust = piv.uses_rust(s);
-        settings.use_gpu = s.use_gpu;
-        try
-            [x, y, u, v, typevector] = wOFV.analyze(image1, image2, converted_mask, s.roirect, settings);
-        catch ME
-            if ~graphics_card_failed(ME, s.use_gpu)
-                rethrow(ME)
-            end
-            settings.use_gpu = 0;
-            [x, y, u, v, typevector] = wOFV.analyze(image1, image2, converted_mask, s.roirect, settings);
-        end
+        [x, y, u, v, typevector] = run_with_fallback(@(use_gpu) wOFV.analyze(image1, image2, converted_mask, s.roirect, ...
+            setfield(settings, 'use_gpu', use_gpu)), s.use_gpu); %#ok<SFLD>
         correlation_map=zeros(size(x)); %no correlation coefficient
-        correlation_matrices=[]; all_xy_tables=[];
     otherwise
         error('piv:analyze_pair:algorithm','Unknown algorithm "%s" (use ''fft'', ''lsm'', ''dcc'' or ''ofv'').', s.algorithm)
 end
@@ -71,24 +62,17 @@ if s.do_correlation_matrices == 1 % correlation matrices of all passes and their
 end
 end
 
-function varargout = run_with_fallback(algorithm, settings, use_gpu)
-% Run a PIV function. If the graphics card fails (e.g. not enough memory), run it again on the processor.
+function varargout = run_with_fallback(algorithm, use_gpu)
+% algorithm: function with the input use_gpu. If the graphics card fails (e.g. not enough memory), run it again on the processor.
 warning_state = warning; % the PIV functions switch the warnings off while they run
 try
-    [varargout{1:nargout}] = algorithm(settings{:}, 'use_gpu', use_gpu);
+    [varargout{1:nargout}] = algorithm(use_gpu);
 catch ME
     warning(warning_state);
-    if ~graphics_card_failed(ME, use_gpu)
+    if use_gpu ~= 1 || ~piv.graphics_card_failed(ME)
         rethrow(ME)
     end
-    [varargout{1:nargout}] = algorithm(settings{:});
-end
-end
-
-function failed = graphics_card_failed(ME, use_gpu)
-% true: the error comes from the graphics card
-failed = use_gpu == 1 && (startsWith(ME.identifier, 'parallel:gpu') || strcmp(ME.identifier, 'PIVlab:graphicsCard'));
-if failed
     disp(['Graphics card: ' erase(ME.message, 'Graphics card: ') ' Using the processor for this image pair.'])
+    [varargout{1:nargout}] = algorithm(0);
 end
 end

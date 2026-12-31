@@ -1,5 +1,5 @@
 //! stereo.rectify_map: an image at the positions of a map
-use crate::piv::cubic;
+use crate::piv::{cubic, cubic_at};
 use crate::prepare::Pixel;
 use rayon::prelude::*;
 
@@ -30,15 +30,7 @@ pub fn rectify<T: Pixel>(img: &[T], h: usize, w: usize, x: &[f32], y: &[f32], ou
             }
             let (bx, by) = ((x as usize).min(w - 1), (y as usize).min(h - 1));
             let (wx, wy) = (cubic(x - bx as f32), cubic(y - by as f32));
-            let p = &a[(bx - 1) * hh + by - 1..][..3 * hh + 4];
-            let mut s = [0.0f32; 4];
-            for i in 0..4 {
-                let c: &[f32; 4] = p[i * hh..i * hh + 4].try_into().unwrap();
-                for j in 0..4 {
-                    s[j] += wx[i] * c[j];
-                }
-            }
-            let v = s[0] * wy[0] + s[1] * wy[1] + s[2] * wy[2] + s[3] * wy[3];
+            let v = cubic_at(a, (bx - 1) * hh + by - 1, hh, wx, wy);
             *o = (v + 0.5).clamp(0.0, 65535.0) as u16;
         }
     });

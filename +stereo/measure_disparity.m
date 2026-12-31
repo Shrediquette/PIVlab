@@ -103,11 +103,16 @@ for k = 1:2
 end
 disparity_background = {imgs{1}.background, imgs{2}.background};
 
+[s, d, workers] = pair_settings(area, opts);
+if s.use_gpu == 1
+    give_back = onCleanup(@() release_cards(opts.Parallel)); %#ok<NASGU> the PIV analysis needs the memory, too
+end
 imgs = stereo.rectified_images(imgs, calib, []);
+common = constant_inputs(imgs, area, s, d, opts.Parallel);
 if auto
-    [raw, pairs, accuracy] = measure_auto(imgs, area, pairs, opts, verbose, hbar, pair_units);
+    [raw, pairs, accuracy] = measure_auto(common, d, workers, area.calib, pairs, verbose, hbar, pair_units);
 else
-    raw = measure_once(imgs, area, pairs, opts, verbose, hbar, pair_units);
+    raw = measure_once(common, d, workers, pairs, verbose, hbar, pair_units);
     accuracy = stereo.disparity_uncertainty(area.calib, raw, d.Model);
 end
 [u_grid, v_grid, fit] = model_grid(area.calib, raw, d.Model);
@@ -128,7 +133,8 @@ inside = ~area.mask(sub2ind(size(area.mask), min(max(round(double(raw.y)), 1), s
 disparity.residual_history = zeros(0, 2);
 for it = 2:d.Passes
     imgs = stereo.rectified_images(imgs, calib, disparity);
-    raw_r = measure_once(imgs, area, pairs, opts, verbose, hbar, pair_units);
+    common = constant_inputs(imgs, area, s, d, opts.Parallel);
+    raw_r = measure_once(common, d, workers, pairs, verbose, hbar, pair_units);
     [ru, rv] = model_grid(area.calib, raw_r, d.Model);
     r = sqrt(ru(inside) .^ 2 + rv(inside) .^ 2);
     disparity.residual_history(end + 1, :) = [max(r), sqrt(mean(r .^ 2))];
@@ -194,8 +200,9 @@ area.calib = calib;
 area.calib.mask = area.mask;
 end
 
-function raw = measure_once(imgs, area, pairs, opts, verbose, hbar, pair_units)
-% one disparity measurement over the selected image pairs
+function [s, d, workers] = pair_settings(area, opts)
+% s: settings of the PIV analysis, d: opts.disparity with the used window size
+% workers: number of parallel workers, 0 = no parallel processing. The same for all batches of image pairs
 d = opts.disparity;
 interrogationarea = d.InterrogationArea;
 if isempty(interrogationarea)
@@ -208,14 +215,11 @@ s = struct('algorithm', 'fft', 'interrogationarea', interrogationarea, 'step', i
     'mask_auto', 0, 'do_pad', 0, 'repeat', 0, 'repeat_last_pass', 0, 'delta_diff_min', 0, 'compute_uncertainty', 0, ...
     'do_correlation_matrices', 0, 'use_rust', double(opts.Rust), 'use_gpu', double(opts.GPU));
 s.use_gpu = double(piv.runs_on_gpu(s));
-n = numel(pairs);
-out = cell(n, 1);
+workers = 0;
 if opts.Parallel
     if misc.pivparpool('size') == 0
         gcp();
     end
-    imgs1 = imgs{1};
-    imgs2 = imgs{2};
     workers = Inf;
     if s.use_gpu == 1 % several workers share the memory of the graphics card
         workers = 0;
@@ -227,18 +231,40 @@ if opts.Parallel
             workers = Inf;
         end
     end
+end
+end
+
+function common = constant_inputs(imgs, area, s, d, parallel_processing)
+% everything that is the same for all image pairs (common.Value). The workers get it only once: the maps for the
+% rectification are large
+common.Value = struct('imgs', {imgs}, 'area', rmfield(area, 'calib'), 's', s, 'd', d);
+if parallel_processing
+    common = parallel.pool.Constant(common.Value);
+end
+end
+
+function release_cards(parallel_processing)
+if parallel_processing
+    wait(parfevalOnAll(@piv_rust.release_gpu, 0))
+else
+    piv_rust.release_gpu
+end
+end
+
+function raw = measure_once(common, d, workers, pairs, verbose, hbar, pair_units)
+% one disparity measurement over the selected image pairs
+n = numel(pairs);
+out = cell(n, 1);
+if workers > 0
     parfor (i = 1:n, workers)
-        out{i} = disparity_pair(imgs1, imgs2, pairs(i), area, s, d);
+        out{i} = disparity_pair(common.Value, pairs(i)); %#ok<PFBNS>
         if ~isempty(hbar)
             hbar.iterate(pair_units);
         end
     end
-    if s.use_gpu == 1
-        wait(parfevalOnAll(@piv_rust.release_gpu, 0)) % the PIV analysis needs the memory, too
-    end
 else
     for i = 1:n
-        out{i} = disparity_pair(imgs{1}, imgs{2}, pairs(i), area, s, d);
+        out{i} = disparity_pair(common.Value, pairs(i));
         if ~isempty(hbar)
             hbar.iterate(pair_units);
             drawnow % the progress timer updates the GUI
@@ -246,9 +272,6 @@ else
         if verbose
             fprintf('  disparity: image pair %d of %d\n', i, n);
         end
-    end
-    if s.use_gpu == 1
-        piv_rust.release_gpu
     end
 end
 sz = size(out{1}.x);
@@ -262,11 +285,11 @@ end
 raw = raw_from_frames(out{1}.x, out{1}.y, u_filt, v_filt, u_smooth, v_smooth, d);
 end
 
-function [raw, measured, accuracy] = measure_auto(imgs, area, order, opts, verbose, hbar, pair_units)
+function [raw, measured, accuracy] = measure_auto(common, d, workers, calib, order, verbose, hbar, pair_units)
 % first disparity measurement with an automatic number of image pairs: batches of five pairs in the spread
 % order (stereo.disparity_pair_order) until the estimated error of the map (stereo.disparity_uncertainty) is
 % below d.AutoAccuracy or all pairs are used. At least ten pairs (five per half of the estimate).
-d = opts.disparity;
+% common, d, workers: see constant_inputs, pair_settings
 batch_size = 5;
 n_all = numel(order);
 allotted = min(20, n_all); % pairs counted in the progress total (stereo.measure_disparity)
@@ -279,7 +302,7 @@ for first = 1:batch_size:n_all
         hbar.set_total(hbar.N + pair_units * numel(batch) * max(d.Passes, 1));
         allotted = allotted + numel(batch);
     end
-    part = measure_once(imgs, area, batch, opts, verbose, hbar, pair_units);
+    part = measure_once(common, d, workers, batch, verbose, hbar, pair_units);
     if isempty(raw)
         raw = part;
     else
@@ -288,7 +311,7 @@ for first = 1:batch_size:n_all
     end
     measured = [measured batch]; %#ok<AGROW>
     if numel(measured) >= 2 * batch_size
-        accuracy = stereo.disparity_uncertainty(area.calib, raw, d.Model);
+        accuracy = stereo.disparity_uncertainty(calib, raw, d.Model);
         if verbose
             fprintf('Disparity: %d image pairs, estimated accuracy %.2f px rms\n', numel(measured), accuracy);
         end
@@ -298,7 +321,7 @@ for first = 1:batch_size:n_all
     end
 end
 if isnan(accuracy)
-    accuracy = stereo.disparity_uncertainty(area.calib, raw, d.Model);
+    accuracy = stereo.disparity_uncertainty(calib, raw, d.Model);
 end
 % the result in the order of the pair numbers (as a measurement of fixed pairs)
 [measured, k] = sort(measured);
@@ -327,13 +350,14 @@ raw.u_smooth_frames = u_smooth; % to add more image pairs later (automatic numbe
 raw.v_smooth_frames = v_smooth;
 end
 
-function r = disparity_pair(imgs1, imgs2, pair, area, s, d)
+function r = disparity_pair(common, pair)
 % camera 1 A image against camera 2 A image (rectified, background removed, pre-processed), only inside the
-% measurement area and outside the masks of both cameras
-image1 = area_image(imgs1, pair, area);
-image2 = area_image(imgs2, pair, area);
-mask = area.mask | camera_mask(imgs1, pair) | camera_mask(imgs2, pair);
-p = piv.analyze_prepared_pair(image1, image2, mask, s);
+% measurement area and outside the masks of both cameras. common: see constant_inputs
+[imgs, area, d] = deal(common.imgs, common.area, common.d);
+image1 = area_image(imgs{1}, pair, area);
+image2 = area_image(imgs{2}, pair, area);
+mask = area.mask | camera_mask(imgs{1}, pair) | camera_mask(imgs{2}, pair);
+p = piv.analyze_prepared_pair(image1, image2, mask, common.s);
 [u_filt, v_filt] = postproc.PIVlab_postproc(u=p.u, v=p.v, calu=1, calv=1, valid_vel=[], do_stdev_check=1, ...
     stdthresh=d.StdevThreshold, do_local_median=1, neigh_thresh=d.LocalMedianThreshold);
 r.x = p.x;
@@ -358,7 +382,11 @@ plain.preprocess = [];
 img = pivlab.getImage(plain, pair); % background removed, not pre-processed
 if ~isempty(pre)
     if pre.AutoLimit
-        lim = stretchlim(img(area.rows, area.cols));
+        part = img(area.rows, area.cols);
+        lim = piv_rust.image_step('limits', part);
+        if isempty(lim)
+            lim = stretchlim(part);
+        end
         pre.AutoLimit = false;
         pre.MinIntensity = lim(1);
         pre.MaxIntensity = lim(2);

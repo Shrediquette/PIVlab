@@ -19,7 +19,7 @@ py = -10 + (h + 20)*rand(n,1);
 [pu, pv] = flow(px, py);
 testCase.TestData.A = particle_image(px - pu/2, py - pv/2, h, w);
 testCase.TestData.B = particle_image(px + pu/2, py + pv/2, h, w);
-testCase.TestData.s = struct('smoothness',40, 'levels',3, 'median',0, 'patch_size',[], 'parallel',0, 'use_gpu',0, 'use_rust',0, 'show_progress',0);
+testCase.TestData.s = struct('smoothness',40, 'levels',3, 'median',0, 'patch_size',[], 'parallel',0, 'use_gpu',0, 'use_rust',0);
 end
 
 function [u, v] = flow(x, y)

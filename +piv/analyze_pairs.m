@@ -1,29 +1,43 @@
-function R = analyze_pairs_gpu(src, pairs, cam, bg, masks, s, hbar)
-%ANALYZE_PAIRS_GPU Analyze image pairs: the parallel workers prepare the images, the graphics card does the PIV.
-%   R = piv.analyze_pairs_gpu(src, pairs, cam, bg, masks, s, hbar)
+function R = analyze_pairs(src, pairs, cam, bg, masks, s, hbar)
+%ANALYZE_PAIRS Analyze image pairs with the parallel pool, on the processor or on the graphics card.
+%   R = piv.analyze_pairs(src, pairs, cam, bg, masks, s, hbar)
 %
 %   src, cam, bg  see import.read_frame
 %   pairs         numbers of the image pairs
 %   masks         cell, the mask of every pair in pairs (see piv.analyze_pair)
-%   s             settings struct of piv.analyze_pair, with s.algorithm = 'fft', 'lsm' or 'ofv' and s.use_gpu = 1
+%   s             settings struct of piv.analyze_pair
 %   hbar          gui.pivprogress of the PIVlab window, or [] (command line). With the window, the
 %                 Cancel button stops the analysis: the remaining cells of R are empty.
 %   R             cell with the results of piv.analyze_pair
 %
-%   Needs an open parallel pool. Only this MATLAB uses the graphics card: several workers would share its memory.
-%   Exception: the Rust version (see piv.uses_rust) with images that are not too large (see piv_rust.gpu_workers). There, the workers do everything.
+%   Needs an open parallel pool. Normally, every worker analyses whole image pairs. Exception: several workers would need too
+%   much memory of the graphics card (MATLAB version, or large images, see piv_rust.gpu_workers). Then the workers only
+%   prepare the images, and this MATLAB does the PIV.
+on_card = piv.runs_on_gpu(s);
+workers = Inf;
+if on_card
+    workers = 0;
+    if piv.uses_rust(s)
+        image1 = import.read_frame(src, 2*pairs(1)-1, cam, bg);
+        workers = piv_rust.gpu_workers(s, size(image1, [1 2]));
+    end
+end
+if workers > 0
+    R = all_on_the_workers(src, pairs, cam, bg, masks, s, hbar, workers);
+    if on_card
+        wait(parfevalOnAll(@piv_rust.release_gpu, 0)) % other algorithms need the memory, too
+    end
+else
+    R = images_from_the_workers(src, pairs, cam, bg, masks, s, hbar);
+    piv_rust.release_gpu % other algorithms need the memory, too
+end
+end
+
+function R = images_from_the_workers(src, pairs, cam, bg, masks, s, hbar)
+% the workers read and prepare the images, this MATLAB calculates on the graphics card
 n = numel(pairs);
 R = cell(1, n);
 pool = gcp('nocreate');
-rust = piv.uses_rust(s);
-if rust
-    image1 = import.read_frame(src, 2*pairs(1)-1, cam, bg);
-    workers = piv_rust.gpu_workers(s, size(image1, [1 2]));
-    if workers > 0
-        R = all_on_the_workers(src, pairs, cam, bg, masks, s, hbar, workers);
-        return
-    end
-end
 common = parallel.pool.Constant(struct('src', src, 'cam', cam, 'bg', bg, 's', s)); % sent to every worker only once
 ahead = min([pool.NumWorkers, 8, n]); % so many pairs are prepared in advance
 jobs = cell(1, ahead);                % used again and again, so that old images do not stay in the memory
@@ -53,13 +67,10 @@ catch ME
     rethrow(ME)
 end
 stop_jobs(jobs)
-if rust
-    piv_rust.release_gpu % other algorithms need the memory, too
-end
 end
 
 function R = all_on_the_workers(src, pairs, cam, bg, masks, s, hbar, workers)
-% several workers read, prepare and calculate, all on the same graphics card
+% the workers read, prepare and calculate
 R = cell(1, numel(pairs));
 window = ~isempty(hbar);
 parfor (i = 1:numel(pairs), workers)
@@ -73,7 +84,6 @@ parfor (i = 1:numel(pairs), workers)
         hbar.iterate(1); %#ok<PFBNS>
     end
 end
-wait(parfevalOnAll(@piv_rust.release_gpu, 0)) % other algorithms need the memory, too
 end
 
 function stop_jobs(jobs)

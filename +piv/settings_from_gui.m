@@ -52,7 +52,6 @@ s.ofv.median = filters(get(handles.ofv_median,'Value'));
 patches = {[], 128, 256, 512, 1024, []}; % off, 128 ... 1024, default
 s.ofv.patch_size = patches{get(handles.ofv_parallelpatches,'Value')};
 s.ofv.parallel = double(get(handles.ofv_parallelpatches,'Value') > 1);
-s.ofv.show_progress = 0;
 s.use_rust = 1;
 [use_gpu, status] = piv.calculation_status(s, gui.retr('expected_image_size'));
 s.use_gpu = double(use_gpu);

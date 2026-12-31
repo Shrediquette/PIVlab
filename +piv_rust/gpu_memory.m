@@ -6,10 +6,7 @@ function bytes = gpu_memory(s, image_size)
 if strcmp(s.algorithm, 'lsm')
     bytes = 76 * (image_size(1) + 20) * (image_size(2) + 20) + 320 * 2^20;
 elseif strcmp(s.algorithm, 'ofv') % several patches at the same time, not more than 1 GB
-    M = s.ofv.patch_size;
-    if isempty(M)
-        M = min(2048, 2^floor(log2(min(image_size(1:2)))));
-    end
+    M = wOFV.patch_size(s.ofv.patch_size, image_size);
     patches = prod(ceil(image_size(1:2) / (0.8 * M)));
     one = 110 * (M + 3)^2;
     bytes = one * max(1, min(patches, floor(1e9 / one)));

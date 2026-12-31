@@ -20,10 +20,7 @@ SY = []; YZ = [];                  % their scalar products
 for iteration = 1:max_iterations
     %% Direction
     z = P.scaling.*g;
-    if iteration == 1
-        direction = -z;
-        slope = gather(sum(g.*direction, 'double'));
-    else
+    if iteration > 1 % store the last step
         change = g - g_old;
         zc = P.scaling.*change;
         [ys, yy] = gather(sum(change.*step, 'double'), sum(change.*zc, 'double'));
@@ -43,20 +40,20 @@ for iteration = 1:max_iterations
             YZ(k,1:k) = double(b)';
             gamma = ys/yy;
         end
-        if isempty(S)
-            direction = -z;
-        else
-            % all stored steps at once (Byrd, Nocedal, Schnabel 1994)
-            [a, b] = gather(S'*g, Z'*g);
-            a = double(a);
-            b = double(b);
-            R = triu(SY);
-            c = R\a;
-            p = R'\(diag(diag(SY))*c + gamma*(YZ*c) - gamma*b);
-            direction = -(gamma*z + S*single(p) - Z*single(gamma*c));
-        end
-        slope = gather(sum(g.*direction, 'double'));
     end
+    if isempty(S)
+        direction = -z;
+    else
+        % all stored steps at once (Byrd, Nocedal, Schnabel 1994)
+        [a, b] = gather(S'*g, Z'*g);
+        a = double(a);
+        b = double(b);
+        R = triu(SY);
+        c = R\a;
+        p = R'\(diag(diag(SY))*c + gamma*(YZ*c) - gamma*b);
+        direction = -(gamma*z + S*single(p) - Z*single(gamma*c));
+    end
+    slope = gather(sum(g.*direction, 'double'));
     if slope > -tolerance
         return
     end
@@ -66,11 +63,14 @@ for iteration = 1:max_iterations
     f_old = f;
     longest = gather(max(abs(direction)));
     t = 1;
-    x_new = x + direction;
-    [f, g] = wOFV.functional(x_new, P);
-    [f, largest, slope_new] = gather(f, max(abs(g)), sum(g.*direction, 'double'));
-    evaluations = evaluations + 1;
-    while f > f_old + 1e-4*t*slope || ~isfinite(f)
+    while true
+        x_new = x + t*direction;
+        [f, g] = wOFV.functional(x_new, P);
+        [f, largest, slope_new] = gather(f, max(abs(g)), sum(g.*direction, 'double'));
+        evaluations = evaluations + 1;
+        if f <= f_old + 1e-4*t*slope && isfinite(f)
+            break
+        end
         if isfinite(f)
             shorter = cubic_minimum(t, f_old, slope, f, slope_new);
         else
@@ -80,10 +80,6 @@ for iteration = 1:max_iterations
         if t*longest <= tolerance
             return % no better value in this direction
         end
-        x_new = x + t*direction;
-        [f, g] = wOFV.functional(x_new, P);
-        [f, largest, slope_new] = gather(f, max(abs(g)), sum(g.*direction, 'double'));
-        evaluations = evaluations + 1;
     end
     x = x_new;
     step = t*direction;

@@ -142,6 +142,11 @@ fn with_card<T>(f: impl FnOnce(&mut Card) -> Result<T, String>) -> Result<T, Str
     result.map_err(|e| format!("{CARD_ERROR}{e}"))
 }
 
+/// f gets the graphics card, or None: processor
+fn calculate_on<T>(use_gpu: bool, f: impl FnOnce(Option<&mut Card>) -> Result<T, String>) -> Result<T, String> {
+    if use_gpu { with_card(|card| f(Some(card))) } else { f(None) }
+}
+
 unsafe fn text(a: *const c_void) -> String {
     if mxGetClassID(a) != CHAR {
         return String::new();
@@ -254,13 +259,7 @@ unsafe fn images(name: &str, input: &[*const c_void]) -> Result<Option<Array>, S
     }
 }
 
-unsafe fn run(n_in: c_int, input: *const *const c_void) -> Result<(Array, f32), String> {
-    if n_in != 9 {
-        return Err("9 inputs are needed, see rust_piv/src/mex.rs".into());
-    }
-    let input = std::slice::from_raw_parts(input, 9);
-    let name = text(input[0]);
-    let input = &input[1..];
+unsafe fn run(name: &str, input: &[*const c_void; 8]) -> Result<(Array, f32), String> {
     let pool = threads(input[6])?;
     let (h, w) = size(input[0]);
     if (h, w) != size(input[1]) {
@@ -292,7 +291,7 @@ unsafe fn run(n_in: c_int, input: *const *const c_void) -> Result<(Array, f32), 
     let small = h.min(w);
     let mut too_small = small < largest + if count > 1 { step } else { 0 };
     let options = numbers(input[5])?;
-    let algorithm = match (name.as_str(), options) {
+    let algorithm = match (name, options) {
         ("fft", &[spline, spline_last, linear, repeat, repeat_last_pass, change, mask_auto, limited, gauss_2d]) => {
             if windows.iter().any(|&w| w > windows[0]) || step > windows[0] {
                 return Err("The first window must be the largest one, and the step must not be larger.".into());
@@ -326,13 +325,10 @@ unsafe fn run(n_in: c_int, input: *const *const c_void) -> Result<(Array, f32), 
     }
     let use_gpu = number(input[7])? != 0.0;
     let (a, b) = (picture(input[0])?.grid(), picture(input[1])?.grid());
-    let calculate = |card: Option<&mut Card>| -> Result<(Vec<Grid>, f32), String> {
-        pool.install(|| match &algorithm {
-            Algorithm::Fft(set) => piv::analyse(&a, &b, masked.as_deref(), set, card).map(|r| (r.layers.into(), r.discarded)),
-            Algorithm::Lsm(set) => lsm::analyse(&a, &b, masked.as_deref(), set, card).map(|r| (r.layers.into(), r.discarded)),
-        })
-    };
-    let (layers, discarded) = if use_gpu { with_card(|card| calculate(Some(card)))? } else { calculate(None)? };
+    let (layers, discarded): (Vec<Grid>, f32) = calculate_on(use_gpu, |card| pool.install(|| match &algorithm {
+        Algorithm::Fft(set) => piv::analyse(&a, &b, masked.as_deref(), set, card).map(|r| (r.layers.into(), r.discarded)),
+        Algorithm::Lsm(set) => lsm::analyse(&a, &b, masked.as_deref(), set, card).map(|r| (r.layers.into(), r.discarded)),
+    }))?;
     Ok((all_layers(&layers), discarded))
 }
 
@@ -348,31 +344,25 @@ unsafe fn all_layers(layers: &[Grid]) -> Array {
 }
 
 /// Copies the images and starts the calculation in the background. No MATLAB function may be called there
-unsafe fn live_start(input: &[*const c_void]) -> Result<(), String> {
-    if text(input[0]) != "live start" {
-        return Err("Unknown command, or wrong number of inputs.".into());
-    }
+unsafe fn live_start(&[image1, image2, binning, grey, windows, use_gpu]: &[*const c_void; 6]) -> Result<(), String> {
     let start = Instant::now();
-    let binning = number(input[3])? as usize;
-    let grey = number(input[4])?;
-    let windows: Vec<usize> = numbers(input[5])?.iter().map(|&v| v as usize).collect();
-    let use_gpu = number(input[6])? != 0.0;
-    let (h, w) = size(input[1]);
-    if !matches!(windows[..], [32] | [64, 32]) || !(1..=16).contains(&binning) || !(grey > 0.0) || (h, w) != size(input[2]) || h.min(w) / binning < 32 {
+    let binning = number(binning)? as usize;
+    let grey = number(grey)?;
+    let windows: Vec<usize> = numbers(windows)?.iter().map(|&v| v as usize).collect();
+    let use_gpu = number(use_gpu)? != 0.0;
+    let (h, w) = size(image1);
+    if !matches!(windows[..], [32] | [64, 32]) || !(1..=16).contains(&binning) || !(grey > 0.0) || (h, w) != size(image2) || h.min(w) / binning < 32 {
         return Err("These images or settings are not possible.".into());
     }
     let pool = pool(std::thread::available_parallelism().map_or(4, |n| n.get()))?;
     let binned = |a: *const c_void| -> Result<Grid, String> {
-        if mxIsComplex(a) || mxIsSparse(a) {
-            return Err("The images must be normal, real arrays.".into());
-        }
-        match mxGetClassID(a) {
-            UINT8 => { let v = values::<u8>(a); Ok(pool.install(|| live::bin(v, h, w, binning, |v| v as f32))) }
-            UINT16 => { let v = values::<u16>(a); Ok(pool.install(|| live::bin(v, h, w, binning, |v| v as f32))) }
+        match picture(a)?.values {
+            Values::U8(v) => Ok(pool.install(|| live::bin(v, h, w, binning, |v| v as f32))),
+            Values::U16(v) => Ok(pool.install(|| live::bin(v, h, w, binning, |v| v as f32))),
             _ => Err("The images must be uint8 or uint16.".into()),
         }
     };
-    let (a, b) = (binned(input[1])?, binned(input[2])?);
+    let (a, b) = (binned(image1)?, binned(image2)?);
     let (send, receive) = channel();
     let work = move || {
         let calculate = |card: Option<&mut Card>| pool.install(|| live::calculate(&a, &b, grey, windows.clone(), card));
@@ -417,7 +407,7 @@ unsafe fn ensemble_step(name: &str, input: &[*const c_void]) -> Result<Option<Ar
             pad: l[6], field, spline: spline != 0.0, linear_correlation: linear != 0.0, repeat: repeat != 0.0,
         };
         let pool = threads(n)?;
-        let new = if number(use_gpu)? != 0.0 { with_card(|card| Ensemble::new(set, Some(card)))? } else { Ensemble::new(set, None)? };
+        let new = calculate_on(number(use_gpu)? != 0.0, |card| Ensemble::new(set, card))?;
         *place = Some((new, pool));
         return Ok(None);
     }
@@ -430,11 +420,7 @@ unsafe fn ensemble_step(name: &str, input: &[*const c_void]) -> Result<Option<Ar
             }
             let valid: Vec<bool> = values::<u8>(valid).iter().map(|&v| v != 0).collect();
             let (a, b) = (picture(a)?, picture(b)?);
-            if ensemble.on_card {
-                with_card(|card| pool.install(|| ensemble.add(&a, &b, &valid, Some(card))))?;
-            } else {
-                pool.install(|| ensemble.add(&a, &b, &valid, None))?;
-            }
+            calculate_on(ensemble.on_card, |card| pool.install(|| ensemble.add(&a, &b, &valid, card)))?;
             Ok(None)
         }
         ("ensemble result", &[weight, gauss_2d]) => {
@@ -445,11 +431,7 @@ unsafe fn ensemble_step(name: &str, input: &[*const c_void]) -> Result<Option<Ar
                 _ => return Err("Wrong size of the weights.".into()),
             };
             let gauss_2d = number(gauss_2d)? != 0.0;
-            let r = if ensemble.on_card {
-                with_card(|card| pool.install(|| ensemble.result(weight, gauss_2d, Some(card))))?
-            } else {
-                pool.install(|| ensemble.result(weight, gauss_2d, None))?
-            };
+            let r = calculate_on(ensemble.on_card, |card| pool.install(|| ensemble.result(weight, gauss_2d, card)))?;
             let layers: Vec<Grid> = (0..3).map(|k| Grid { h: ny, w: nx, d: r.iter().map(|r| r[k]).collect() }).collect();
             Ok(Some(all_layers(&layers)))
         }
@@ -457,57 +439,29 @@ unsafe fn ensemble_step(name: &str, input: &[*const c_void]) -> Result<Option<Ar
     }
 }
 
-#[inline(never)]
-unsafe fn ensemble(output: *mut Array, n_in: c_int, input: *const *const c_void) {
-    let input = std::slice::from_raw_parts(input, n_in as usize);
-    match guarded(|| unsafe { ensemble_step(&text(input[0]), &input[1..]) }) {
-        Ok(Some(a)) => *output = a,
-        Ok(None) => (),
-        Err(text) => {
-            let id = if text.contains(CARD_ERROR) { c"PIVlab:graphicsCard" } else { c"PIVlab:rust_mex" };
-            stop(text, id)
-        }
-    }
-}
-
-unsafe fn optical_flow_run(input: &[*const c_void]) -> Result<Array, String> {
-    if text(input[0]) != "optical flow" {
-        return Err("Unknown command, or wrong number of inputs.".into());
-    }
-    let (h, w) = size(input[1]);
-    if input[1..4].iter().any(|&a| mxGetClassID(a) != SINGLE || mxIsComplex(a) || mxIsSparse(a) || size(a) != (h, w)) {
+unsafe fn optical_flow(&[image1, image2, valid, patches, options, n_threads, use_gpu]: &[*const c_void; 7]) -> Result<Array, String> {
+    let (h, w) = size(image1);
+    if [image1, image2, valid].iter().any(|&a| mxGetClassID(a) != SINGLE || mxIsComplex(a) || mxIsSparse(a) || size(a) != (h, w)) {
         return Err("The images and the mask must be single, with the same size.".into());
     }
-    let image = |k: usize| Grid { h, w, d: values::<f32>(input[k]).to_vec() };
-    let &[n, eta, levels, median] = numbers(input[5])? else { return Err("Wrong number of options.".into()) };
+    let image = |a| Grid { h, w, d: values::<f32>(a).to_vec() };
+    let &[n, eta, levels, median] = numbers(options)? else { return Err("Wrong number of options.".into()) };
     let whole = |v: f64, from: f64, to: f64| v.fract() == 0.0 && (from..=to).contains(&v);
     if !whole(n, 64.0, 8192.0) || !(n as usize).is_power_of_two() || !(eta > 0.0) || !whole(levels, 1.0, n.log2() - 3.0) || !whole(median, 0.0, 99.0) || median != 0.0 && median % 2.0 == 0.0 {
         return Err("Wrong settings.".into());
     }
     let n = n as usize;
-    let patches = numbers(input[4])?;
+    let patches = numbers(patches)?;
     if patches.is_empty() || patches.len() % 2 != 0 || n > h.min(w)
         || patches.chunks_exact(2).any(|p| !whole(p[0], 1.0, (h - n + 1) as f64) || !whole(p[1], 1.0, (w - n + 1) as f64)) {
         return Err("Wrong position of the patches.".into());
     }
     let patches: Vec<(usize, usize)> = patches.chunks_exact(2).map(|p| (p[0] as usize - 1, p[1] as usize - 1)).collect();
     let set = wofv::Settings { eta: eta as f32, levels: levels as usize, median: median as usize };
-    let pool = threads(input[6])?;
-    let (a, b, valid) = (image(1), image(2), image(3));
-    let calculate = |card: Option<&mut Card>| pool.install(|| wofv::analyse(&a, &b, &valid, &patches, n, &set, card));
-    let result = if number(input[7])? != 0.0 { with_card(|card| calculate(Some(card)))? } else { calculate(None)? };
+    let pool = threads(n_threads)?;
+    let (a, b, valid) = (image(image1), image(image2), image(valid));
+    let result = calculate_on(number(use_gpu)? != 0.0, |card| pool.install(|| wofv::analyse(&a, &b, &valid, &patches, n, &set, card)))?;
     Ok(all_layers(&result))
-}
-
-#[inline(never)]
-unsafe fn optical_flow(output: *mut Array, input: *const *const c_void) {
-    match guarded(|| unsafe { optical_flow_run(std::slice::from_raw_parts(input, 8)) }) {
-        Ok(a) => *output = a,
-        Err(text) => {
-            let id = if text.contains(CARD_ERROR) { c"PIVlab:graphicsCard" } else { c"PIVlab:rust_mex" };
-            stop(text, id)
-        }
-    }
 }
 
 fn ensemble_stop() {
@@ -518,67 +472,70 @@ fn ensemble_stop() {
     drop(old);
 }
 
-/// Does the name of the command start with "ensemble"?
-unsafe fn is_ensemble(a: *const c_void) -> bool {
-    mxGetClassID(a) == CHAR && text(a).starts_with("ensemble")
-}
-
-#[inline(never)]
-unsafe fn live(n_in: c_int, input: *const *const c_void) {
-    if let Err(text) = guarded(|| unsafe { live_start(std::slice::from_raw_parts(input, n_in as usize)) }) {
-        stop(text, c"PIVlab:rust_mex");
-    }
-}
-
-unsafe fn live_result(n_out: c_int, output: *mut Array) -> Result<(), String> {
+/// Result, graphics card used, time. If it is not ready: 3 x []
+unsafe fn live_result() -> Result<Vec<Array>, String> {
     let mut place = LIVE.lock().unwrap_or_else(|e| e.into_inner());
     let answer = place.as_ref().ok_or("No calculation was started.")?.try_recv();
     if let Err(TryRecvError::Empty) = answer {
-        for k in 0..n_out.max(1) as usize {
-            *output.add(k) = mxCreateNumericArray_730(2, [0usize, 0].as_ptr(), DOUBLE, 0);
-        }
-        return Ok(());
+        return Ok(vec![empty(), empty(), empty()]);
     }
     *place = None;
     let (layers, on_card, time) = answer.map_err(|e| e.to_string())??;
-    *output = all_layers(&layers);
-    for (k, value) in [on_card as u8 as f64, time].into_iter().enumerate().take((n_out - 1).max(0) as usize) {
-        let a = mxCreateNumericArray_730(2, [1usize, 1].as_ptr(), DOUBLE, 0);
-        *(mxGetData(a) as *mut f64) = value;
-        *output.add(k + 1) = a;
-    }
-    Ok(())
+    Ok(vec![all_layers(&layers), scalar(on_card as u8 as f64, DOUBLE), scalar(time, DOUBLE)])
 }
 
-unsafe fn scalar(value: f32, class: c_int) -> Array {
+unsafe fn empty() -> Array {
+    mxCreateNumericArray_730(2, [0usize, 0].as_ptr(), DOUBLE, 0)
+}
+
+/// T: the type of this class
+unsafe fn scalar<T>(value: T, class: c_int) -> Array {
     let a = mxCreateNumericArray_730(2, [1usize, 1].as_ptr(), class, 0);
-    *(mxGetData(a) as *mut f32) = value;
+    *(mxGetData(a) as *mut T) = value;
     a
 }
 
-#[inline(never)]
-unsafe fn calculate(n_out: c_int, output: *mut Array, n_in: c_int, input: *const *const c_void) {
-    match guarded(|| unsafe { run(n_in, input) }) {
-        Ok((a, discarded)) => {
-            *output = a;
-            if n_out > 1 {
-                *output.add(1) = scalar(discarded, SINGLE);
-            }
+/// All commands, see above. Result: the outputs
+unsafe fn command(name: &str, input: &[*const c_void]) -> Result<Vec<Array>, String> {
+    const WRONG: &str = "Unknown command, or wrong number of inputs.";
+    Ok(match name {
+        "fft" | "lsm" => {
+            let (result, discarded) = run(name, input.try_into().map_err(|_| WRONG)?)?;
+            vec![result, scalar(discarded, SINGLE)]
         }
+        "optical flow" => vec![optical_flow(input.try_into().map_err(|_| WRONG)?)?],
+        "limits" | "clahe" | "rectify" | "tiff" if !input.is_empty() => vec![images(name, input)?.unwrap_or_else(|| empty())],
+        "live start" => {
+            live_start(input.try_into().map_err(|_| WRONG)?)?;
+            vec![]
+        }
+        "live result" => live_result()?,
+        "ensemble stop" => {
+            ensemble_stop();
+            vec![]
+        }
+        "ensemble start" | "ensemble add" | "ensemble result" => ensemble_step(name, input)?.into_iter().collect(),
+        "free memory" => {
+            let free = guarded(|| Ok(Card::find())).unwrap_or(None).map_or(0, |i| i.free);
+            vec![scalar(free as f64, DOUBLE)]
+        }
+        "release" => {
+            release();
+            vec![]
+        }
+        _ => return Err(WRONG.into()),
+    })
+}
+
+#[inline(never)]
+unsafe fn calculate(n_out: c_int, output: *mut Array, input: &[*const c_void]) {
+    match guarded(|| unsafe { command(&text(input[0]), &input[1..]) }) {
+        // MATLAB has always place for one output
+        Ok(all) => all.into_iter().take(n_out.max(1) as usize).enumerate().for_each(|(k, a)| *output.add(k) = a),
         Err(text) => {
             let id = if text.contains(CARD_ERROR) { c"PIVlab:graphicsCard" } else { c"PIVlab:rust_mex" };
             stop(text, id)
         }
-    }
-}
-
-#[inline(never)]
-unsafe fn prepare_image(output: *mut Array, n_in: c_int, input: *const *const c_void) {
-    let input = std::slice::from_raw_parts(input, n_in as usize);
-    match guarded(|| unsafe { images(&text(input[0]), &input[1..]) }) {
-        Ok(Some(a)) => *output = a,
-        Ok(None) => *output = mxCreateNumericArray_730(2, [0usize, 0].as_ptr(), DOUBLE, 0),
-        Err(text) => stop(text, c"PIVlab:rust_mex"),
     }
 }
 
@@ -591,38 +548,10 @@ pub unsafe extern "C-unwind" fn mexFunction(n_out: c_int, output: *mut Array, n_
         if n_out > 1 {
             card(ok, n_out, output);
         }
-    } else if ok && n_in == 1 && mxGetClassID(*input) == CHAR {
-        command(*input, n_out, output);
-    } else if ok && is_ensemble(*input) {
-        ensemble(output, n_in, input);
-    } else if ok && n_in == 7 {
-        live(n_in, input);
-    } else if ok && n_in == 8 {
-        optical_flow(output, input);
-    } else if ok && (3..=5).contains(&n_in) {
-        prepare_image(output, n_in, input);
     } else if ok {
-        calculate(n_out, output, n_in, input);
+        calculate(n_out, output, std::slice::from_raw_parts(input, n_in as usize));
     } else {
         mexErrMsgIdAndTxt(c"PIVlab:rust_mex".as_ptr(), c"This processor is too old (AVX2 is needed).".as_ptr());
-    }
-}
-
-#[inline(never)]
-unsafe fn command(name: *const c_void, n_out: c_int, output: *mut Array) {
-    match text(name).as_str() {
-        "release" => release(),
-        "ensemble stop" => ensemble_stop(),
-        "free memory" => {
-            let free = guarded(|| Ok(Card::find())).unwrap_or(None).map_or(0, |i| i.free);
-            *output = mxCreateNumericArray_730(2, [1usize, 1].as_ptr(), DOUBLE, 0);
-            *(mxGetData(*output) as *mut f64) = free as f64;
-        }
-        "live result" => match live_result(n_out, output) {
-            Ok(()) => (),
-            Err(text) => stop(text, c"PIVlab:rust_mex"),
-        },
-        _ => stop("Unknown command.".into(), c"PIVlab:rust_mex"),
     }
 }
 

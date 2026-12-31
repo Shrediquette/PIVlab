@@ -55,5 +55,4 @@ if ~strcmpi(ana.OFVMedianFilter, "off")
 end
 k.ofv.patch_size = [];
 k.ofv.parallel = 0;
-k.ofv.show_progress = 0;
 end

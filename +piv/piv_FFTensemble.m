@@ -70,11 +70,7 @@ if isempty(opts.int3), opts.int3 = opts.int2 / 2; end
 if isempty(opts.int4), opts.int4 = opts.int3 / 2; end
 if isempty(opts.image_memory), opts.image_memory = free_memory / 2; end
 opts.use_rust = opts.use_rust == 1;
-if opts.use_rust % no supported graphics card: use the processor
-    opts.use_gpu = opts.use_gpu == 1 && piv_rust.gpu_available;
-else
-    opts.use_gpu = opts.use_gpu == 1 && piv.gpu_available;
-end
+opts.use_gpu = opts.use_gpu == 1 && piv.gpu_available(opts.use_rust); % no supported graphics card: use the processor
 
 while true
     try
@@ -83,7 +79,7 @@ while true
         return
     catch problem
         give_memory_back(opts)
-        if opts.use_gpu && (startsWith(problem.identifier, 'parallel:gpu') || strcmp(problem.identifier, 'PIVlab:graphicsCard'))
+        if opts.use_gpu && piv.graphics_card_failed(problem)
             disp([problem.message ' Using the processor.'])
             opts.use_gpu = false;
         elseif opts.use_rust && strcmp(problem.identifier, 'PIVlab:rust_mex')
@@ -129,7 +125,8 @@ for pass_nr = 1:opts.passes
         if isempty(A)
             A = prepared_image(input, 2*pair - 1);
             B = prepared_image(input, 2*pair);
-            bytes = numel(A) * bytes_per_pixel(A) + numel(B) * bytes_per_pixel(B);
+            info = whos('A', 'B');
+            bytes = sum([info.bytes]);
             if opts.passes > 1 && used_memory + bytes <= opts.image_memory
                 images{pair, 1} = A;
                 images{pair, 2} = B;
@@ -285,9 +282,14 @@ if numel(input.masks) >= pair && ~isempty(input.masks{pair})
     if ~isequal(size(m), p.image_size)
         error('PIVlab:imageSize', 'Image dimensions inconsistent! Masks and images must have the same size.')
     end
-    m = padarray(m, [margin margin], 0);
-    centre = round(p.ia/2 + 1) - 1; % from the first pixel of the window
-    masked = reshape(m(p.first_y + centre, p.first_x + centre) ~= 0, 1, []);
+    centre = round(p.ia/2 + 1) - 1 - margin; % from the first pixel of the window; the mask has no margin
+    y = p.first_y + centre;
+    x = p.first_x + centre;
+    in_y = y >= 1 & y <= size(m, 1); % outside of the image: not masked
+    in_x = x >= 1 & x <= size(m, 2);
+    centres = false(p.ny, p.nx);
+    centres(in_y, in_x) = m(y(in_y), x(in_x)) ~= 0;
+    masked = centres(:)';
 end
 end
 
@@ -303,20 +305,6 @@ if any(image_size < min_size)
     error('PIVlab:areaTooSmall', ['The analysed image area (%d x %d px) is too small for an interrogation area of %d px ' ...
         '(at least %d x %d px are needed). Use a smaller interrogation area or a larger ROI.'], ...
         image_size(2), image_size(1), opts.interrogationarea, min_size, min_size);
-end
-end
-
-
-function bytes = bytes_per_pixel(img)
-switch class(img)
-    case {'uint8', 'int8', 'logical'}
-        bytes = 1;
-    case {'uint16', 'int16'}
-        bytes = 2;
-    case {'single', 'uint32', 'int32'}
-        bytes = 4;
-    otherwise
-        bytes = 8;
 end
 end
 
@@ -388,7 +376,11 @@ if pass_nr > 1
 end
 
 p.centre = floor(p.ia/2) + 1; % displacement 0
-p.weight = search_weight(p.ia, p.centre, pass_nr, opts.mask_auto == 1);
+p.weight = piv.correlation_weight(p.ia, pass_nr == 1, opts.mask_auto);
+p.weight = p.weight(:); % one column
+if pass_nr > 1 && isempty(p.weight) && opts.mask_auto == 1
+    disp('All interrogation areas must be larger than 8 pixels for disabling auto correlation successfully.')
+end
 p.limited = pass_nr > 1; % the weights limit the search area
 if p.use_rust
     return % all other settings: rust_piv/src/ensemble.rs
@@ -443,8 +435,8 @@ end
 
 
 function data = on_card(data, p)
-% Copy to the memory of the graphics card, if it is used
-if p.use_gpu && ~p.use_rust
+% MATLAB version: copy to the memory of the graphics card, if it is used
+if p.use_gpu
     data = gpuArray(data);
 end
 end
@@ -474,31 +466,6 @@ else
     v = misc.smoothn(v, 4);
 end
 warning(warning_state);
-end
-
-
-function weight = search_weight(ia, centre, pass_nr, mask_auto)
-% Weights for the correlation matrix (one column), the same as in piv_FFTmulti. [] = no weights
-weight = [];
-if pass_nr == 1
-    if ~mask_auto
-        return
-    end
-    h = fspecial('gaussian', 3, 1.5);
-    weight = ones(ia); % suppress displacement 0 (auto-correlation)
-    weight(centre + (-1:1), centre + (-1:1)) = 1 - h / h(2,2);
-elseif ia > 8 % only small changes of the displacement of the previous pass, it is more reliable (larger windows)
-    r = floor(ia / 3);
-    if mask_auto
-        r = 4;
-    end
-    h = fspecial('disk', r);
-    weight = zeros(ia);
-    weight(centre + (-r:r), centre + (-r:r)) = h / max(h(:));
-elseif mask_auto
-    disp('All interrogation areas must be larger than 8 pixels for disabling auto correlation successfully.')
-end
-weight = weight(:);
 end
 
 

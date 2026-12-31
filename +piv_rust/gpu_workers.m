@@ -3,7 +3,7 @@ function n = gpu_workers(s, image_size)
 %   n = piv_rust.gpu_workers(s, image_size)
 %   s            settings struct of piv.analyze_pair
 %   image_size   [rows columns]
-%   n            0: only one MATLAB should use the graphics card, see piv.analyze_pairs_gpu
+%   n            0: only one MATLAB should use the graphics card, see piv.analyze_pairs
 n = 0;
 [ok, ~, memory] = piv_rust.gpu_available;
 pool = gcp('nocreate');

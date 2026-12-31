@@ -123,10 +123,6 @@ testCase.verifyEqual(id, 'piv:piv_FFTensemble:MissingRequiredInputs');
 end
 
 % -------------------------------------------------------------------------
-% Number of pairs
-% -------------------------------------------------------------------------
-
-% -------------------------------------------------------------------------
 % Sparse particles on a static background (intensity limits)
 % -------------------------------------------------------------------------
 
@@ -171,6 +167,10 @@ testCase.verifyEqual(median(v(:),'omitnan'), S.v_true, 'AbsTol', 1);
 testCase.verifyGreaterThan(max(abs(u(:) - u_full(:))), 0, 'minintens / maxintens have no effect');
 end
 
+% -------------------------------------------------------------------------
+% Number of pairs
+% -------------------------------------------------------------------------
+
 function test_identical_pairs_give_the_same_result(testCase)
 % For identical image pairs the ensemble average of the correlations is the same correlation, so
 % 6 pairs and 2 pairs must give the same displacement.
@@ -199,6 +199,17 @@ end
 function test_rust_graphics_card(testCase)
 testCase.assumeTrue(piv_rust.available && piv_rust.gpu_available, 'no suitable graphics card');
 compare_versions(testCase, 1, 1)
+end
+
+function test_rust_graphics_card_after_least_squares_matching(testCase)
+% both algorithms keep memory on the graphics card. The ensemble must not get a buffer of the matching: before
+% 2026-12-31 it then continued on the processor
+testCase.assumeTrue(piv_rust.available && piv_rust.gpu_available, 'no suitable graphics card');
+large = repmat(imread(testCase.TestData.filePaths{1}), 4, 4);
+piv_rust.piv_FFTlsm('image1', large, 'image2', large, 'interrogationarea', 64, 'step', 32, 'passes', 2, 'int2', 32, 'use_gpu', 1);
+text = evalc(['piv.piv_FFTensemble(''filepath'', testCase.TestData.filePaths, ''interrogationarea'', 32, ''use_gui'', false, ' ...
+    '''verbose'', false, ''use_rust'', 1, ''use_gpu'', 1);']);
+testCase.verifyEmpty(strtrim(text), 'the graphics card was not used');
 end
 
 function compare_versions(testCase, use_rust, use_gpu)

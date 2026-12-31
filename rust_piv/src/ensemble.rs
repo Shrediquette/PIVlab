@@ -120,9 +120,7 @@ impl Ensemble {
                     let second = deformed.get(s).unwrap_or(b);
                     let mut at = [(0, 0); 2];
                     for (p, k) in at[..count].iter_mut().zip(nr) {
-                        let (iy, ix) = ((first + k) % l.ny * l.step, (first + k) / l.ny * l.step);
-                        let start = |h: usize| (l.y0 + iy).wrapping_add_signed(dy) + (l.x0 + ix).wrapping_add_signed(dx) * h;
-                        *p = (start(a.h), if deformed.is_empty() { start(b.h) } else { iy + ix * second.h });
+                        *p = l.start(first + k, (dy, dx), a.h, second.h, !deformed.is_empty());
                     }
                     let coefficients = if s == 0 { Some(&mut coefficients) } else { None };
                     planes.two_windows(a, second, &at[..count], ws, coefficients, |k, plane, _, level| {

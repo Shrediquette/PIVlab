@@ -2,7 +2,7 @@
 //! where the method is explained. Positions are pixels, 0 = centre of the first pixel (MATLAB: 1).
 use crate::gpu::{memory_needed, Card};
 use crate::grid::Grid;
-use crate::piv::{centre_weight, cubic, disk, enlarge, range, Layout, Planes, MARGIN};
+use crate::piv::{centre_weight, cubic, cubic_at, disk, enlarge, range, Layout, Planes, MARGIN};
 use crate::vectors;
 use rayon::prelude::*;
 use rustfft::FftPlanner;
@@ -482,15 +482,7 @@ fn deform(img: &Grid, big: Option<&Grid>, field: &DenseField, x0: usize, w: usiz
                     let (bx, by) = (qx as i32, qy as i32);
                     let (cx, cy) = (cubic(qx - bx as f32), cubic(qy - by as f32));
                     let o = (by as usize - 1) + (bx as usize - 1) * bh;
-                    let block = &big.d[o..o + 3 * bh + 4];
-                    let mut s = [0.0f32; 4];
-                    for i in 0..4 {
-                        let part: &[f32; 4] = block[i * bh..i * bh + 4].try_into().unwrap();
-                        for j in 0..4 {
-                            s[j] += cx[i] * part[j];
-                        }
-                    }
-                    col[y] = s[0] * cy[0] + s[1] * cy[1] + s[2] * cy[2] + s[3] * cy[3];
+                    col[y] = cubic_at(&big.d, o, bh, cx, cy);
                 }
             } else {
                 for y in 0..h {

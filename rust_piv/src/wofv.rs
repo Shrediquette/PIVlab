@@ -123,6 +123,15 @@ fn turned(image: &[f32], h: usize, h_out: usize, more: usize, wide: bool, out: &
     Columns { images: 1, count, h_out, ld: count, more, turned: true, wide }.run(&[input(image, h, h)], out, f)
 }
 
+/// The same calculation for all columns and then for all rows of a square image. Result: h_out x h_out
+fn both_directions(image: &[f32], h: usize, h_out: usize, more: usize, wide: bool, f: impl Fn(&mut [Lanes], &mut [Lanes], &mut [Lanes]) + Sync) -> Vec<f32> {
+    let mut half = vec![0.0; h * h_out];
+    turned(image, h, h_out, more, wide, &mut half, &f);
+    let mut all = vec![0.0; h_out * h_out];
+    turned(&half, h, h_out, more, wide, &mut all, &f);
+    all
+}
+
 /// n columns of an image -> to[row][column]
 fn pack(image: &[f32], ld: usize, n: usize, to: &mut [Lanes]) {
     let h = to.len();
@@ -213,21 +222,16 @@ fn spline_line(y: &[Lanes], c: &mut [Lanes]) {
 
 /// Spline coefficients of an n x n image, after its last row and column were repeated: (n + 3) x (n + 3)
 fn spline(image: &[f32], n: usize, wide: bool) -> Vec<f32> {
-    let once = |x: &mut [Lanes], c: &mut [Lanes], work: &mut [Lanes]| {
+    both_directions(image, n, n + 3, n + 1, wide, |x, c, work| {
         work[..n].copy_from_slice(x);
         work[n] = x[n - 1];
         spline_line(work, c);
-    };
-    let mut half = vec![0.0; n * (n + 3)];
-    turned(image, n, n + 3, n + 1, wide, &mut half, once);
-    let mut all = vec![0.0; (n + 3) * (n + 3)];
-    turned(&half, n, n + 3, n + 1, wide, &mut all, once);
-    all
+    })
 }
 
 /// Next level of the image pyramid: smooth, then the values in the middle between two pixels
 fn smaller(image: &[f32], n: usize, wide: bool) -> Vec<f32> {
-    let once = |x: &mut [Lanes], to: &mut [Lanes], work: &mut [Lanes]| {
+    both_directions(image, n, n / 2, 2 * n + 2, wide, |x, to, work| {
         let (smooth, c) = work.split_at_mut(n);
         for i in 0..n {
             for l in 0..L {
@@ -242,12 +246,7 @@ fn smaller(image: &[f32], n: usize, wide: bool) -> Vec<f32> {
                 to[l] = (c[0][l] + 23.0 * (c[1][l] + c[2][l]) + c[3][l]) / 48.0;
             }
         }
-    };
-    let mut half = vec![0.0; n * n / 2];
-    turned(image, n, n / 2, 2 * n + 2, wide, &mut half, once);
-    let mut all = vec![0.0; n * n / 4];
-    turned(&half, n, n / 2, 2 * n + 2, wide, &mut all, once);
-    all
+    })
 }
 
 fn pyramid(image: Vec<f32>, n: usize, levels: usize, wide: bool) -> Vec<Vec<f32>> {
@@ -260,18 +259,14 @@ fn pyramid(image: Vec<f32>, n: usize, levels: usize, wide: bool) -> Vec<Vec<f32>
 
 /// Twice the size (linear interpolation, like imresize) and twice the values: displacement for the next pyramid level
 fn enlarge(v: &[f32], n: usize, wide: bool) -> Vec<f32> {
-    let once = |x: &mut [Lanes], to: &mut [Lanes], _: &mut [Lanes]| {
+    let mut all = both_directions(v, n, 2 * n, 0, wide, |x, to, _| {
         for (i, to) in to.iter_mut().enumerate() {
             let (a, b) = (&x[i / 2], &x[if i % 2 == 0 { (i / 2).saturating_sub(1) } else { (i / 2 + 1).min(n - 1) }]);
             for l in 0..L {
                 to[l] = 0.75 * a[l] + 0.25 * b[l];
             }
         }
-    };
-    let mut half = vec![0.0; 2 * n * n];
-    turned(v, n, 2 * n, 0, wide, &mut half, once);
-    let mut all = vec![0.0; 4 * n * n];
-    turned(&half, n, 2 * n, 0, wide, &mut all, once);
+    });
     all.iter_mut().for_each(|v| *v *= 2.0);
     all
 }
@@ -518,11 +513,7 @@ impl Level<'_> {
             }
             0.0
         });
-        let transform = |x: &mut [Lanes], to: &mut [Lanes], work: &mut [Lanes]| {
-            t.coarser(m, x, work);
-            t.analysis(&mut x[..m], work, false);
-            to.copy_from_slice(&x[..m]);
-        };
+        let transform = |x: &mut [Lanes], to: &mut [Lanes], work: &mut [Lanes]| t.to_wavelets(m, x, to, work);
         both(n, m, dn, n).run(&[input(more, n, dn)], part, transform);
         both(m, m, m, n).run(&[input(part, n, dn)], g, transform);
 
@@ -561,27 +552,8 @@ impl Level<'_> {
 
     /// First guess of 1/curvature for every wavelet coefficient at the finest scale (m x m), for y and x direction
     fn curvature(&self, i0: &[f32], i1: &[f32]) -> [Vec<f32>; 2] {
-        let (n, m, t) = (self.n, self.n / 2, &*self.tables);
-        // one-dimensional transform of every single coefficient
-        let mut one = vec![0.0; m * m];
-        (0..m).for_each(|i| one[i * m + i] = 1.0);
-        let mut signal = vec![0.0; m * n];
-        Columns { images: 1, count: m, h_out: n, ld: n, more: n, turned: false, wide: self.wide }.run(&[input(&one, m, m)], &mut signal, |x, to, work| {
-            t.synthesis(x, work);
-            to[..m].copy_from_slice(x);
-            t.finer(m, to, work);
-        });
-        let square: Vec<f64> = signal.chunks_exact(n).map(|c| dot(c, c)).collect();
-        let diagonal = |d: usize| -> Vec<f64> {
-            let mut all = vec![0.0; m * m];
-            Columns { images: 1, count: m, h_out: m, ld: m, more: m, turned: false, wide: self.wide }.run(&[input(&one, m, m)], &mut all, |x, to, work| {
-                t.synthesis(x, work);
-                t.derivatives[m.trailing_zeros() as usize][d].apply(x, to);
-                t.analysis(to, work, true);
-            });
-            (0..m).map(|i| all[i * m + i] as f64).collect()
-        };
-        let (d0, d2, d4) = (diagonal(0), diagonal(2), diagonal(4));
+        let (n, m) = (self.n, self.n / 2);
+        let [square, d0, d2, d4] = self.tables.curvature.get_or_init(|| one_dimensional(&self.tables, n));
         // mean squared gradient of the images
         let mean = |i: usize| (i0[i] + i1[i]) as f64 / 2.0;
         let slope: f64 = (0..n * n).map(|p| {
@@ -599,7 +571,7 @@ impl Level<'_> {
                 (1.0 / (image * square[i] * square[j] + 16.0 / 9.0 * y[i] * x[j] + 25.0 / 9.0 * d2[i] * d2[j] + x[i] * y[j])) as f32
             }).collect()
         };
-        [all(&d4, &d0), all(&d0, &d4)]
+        [all(d4, d0), all(d0, d4)]
     }
 
     /// wOFV.minimize
@@ -666,6 +638,30 @@ impl Level<'_> {
     }
 }
 
+/// For Level::curvature: what every wavelet coefficient of a signal with n values contributes to the sum of the squared values,
+/// and to the smoothness term (derivatives of order 0, 2 and 4)
+fn one_dimensional(t: &Tables, n: usize) -> [Vec<f64>; 4] {
+    let m = n / 2;
+    let mut one = vec![0.0; m * m];
+    (0..m).for_each(|i| one[i * m + i] = 1.0);
+    // only this thread: the other threads can be waiting for the result (OnceLock)
+    let columns = |h_out: usize, more: usize, f: &(dyn Fn(&mut [Lanes], &mut [Lanes], &mut [Lanes]) + Sync)| {
+        let mut all = vec![0.0; m * h_out];
+        Columns { images: 1, count: m, h_out, ld: h_out, more, turned: false, wide: false }.run(&[input(&one, m, m)], &mut all, f);
+        all
+    };
+    let square = columns(n, n, &|x, to, work| t.from_wavelets(m, x, to, work)).chunks_exact(n).map(|c| dot(c, c)).collect();
+    let [d0, d2, d4] = [0, 2, 4].map(|d| {
+        let all = columns(m, m, &|x, to, work| {
+            t.synthesis(x, work);
+            t.derivatives[m.trailing_zeros() as usize][d].apply(x, to);
+            t.analysis(to, work, true);
+        });
+        (0..m).map(|i| all[i * m + i] as f64).collect()
+    });
+    [square, d0, d2, d4]
+}
+
 /// Minimum of the cubic polynomial with the values f1, f2 and the slopes g1, g2 at 0 and t
 pub fn cubic_minimum(t: f64, f1: f64, g1: f64, f2: f64, g2: f64) -> f64 {
     let d = g1 + g2 - 3.0 * (f2 - f1) / t;
@@ -675,32 +671,6 @@ pub fn cubic_minimum(t: f64, f1: f64, g1: f64, f2: f64, g2: f64) -> f64 {
     }
     let r = r.sqrt();
     (t - t * ((g2 + r - d) / (g2 - g1 + 2.0 * r))).clamp(0.0, t)
-}
-
-/// Image -> wavelet coefficients of the coarse signal, m x m
-fn to_wavelets(v: &[f32], n: usize, m: usize, t: &Tables, wide: bool, theta: &mut [f32]) {
-    let transform = |x: &mut [Lanes], to: &mut [Lanes], work: &mut [Lanes]| {
-        t.coarser(m, x, work);
-        t.analysis(&mut x[..m], work, false);
-        to.copy_from_slice(&x[..m]);
-    };
-    let mut part = vec![0.0; m * n];
-    turned(v, n, m, n, wide, &mut part, transform);
-    turned(&part, n, m, n, wide, theta, transform);
-}
-
-/// Wavelet coefficients, m x m -> image
-fn from_wavelets(theta: &[f32], m: usize, n: usize, t: &Tables, wide: bool) -> Vec<f32> {
-    let transform = |x: &mut [Lanes], to: &mut [Lanes], work: &mut [Lanes]| {
-        t.synthesis(x, work);
-        to[..m].copy_from_slice(x);
-        t.finer(m, to, work);
-    };
-    let mut part = vec![0.0; m * n];
-    turned(theta, m, n, n, wide, &mut part, transform);
-    let mut v = vec![0.0; n * n];
-    turned(&part, m, n, n, wide, &mut v, transform);
-    v
 }
 
 /// wOFV.solve_patch for several patches: displacement in y and x direction. patches: image 1, image 2 and mask, n x n.
@@ -722,7 +692,7 @@ fn solve_patches(patches: Vec<[Vec<f32>; 3]>, n: usize, set: &Settings, wide: bo
         let mut thetas = vec![vec![0.0; 2 * m * m]; levels.len()];
         thetas.par_iter_mut().zip(&velocity).for_each(|(theta, v)| {
             for (v, theta) in v.iter().zip(theta.chunks_exact_mut(m * m)) {
-                to_wavelets(&enlarge(v, n / 2, wide), n, m, t, wide, theta);
+                theta.copy_from_slice(&both_directions(&enlarge(v, n / 2, wide), n, m, n, wide, |x, to, work| t.to_wavelets(m, x, to, work)));
             }
         });
         if let Some(card) = card.as_deref_mut() {
@@ -753,7 +723,7 @@ fn solve_patches(patches: Vec<[Vec<f32>; 3]>, n: usize, set: &Settings, wide: bo
         }
         velocity = thetas.par_iter().zip(&levels).map(|(theta, level)| {
             [0, 1].map(|c| {
-                let mut v = from_wavelets(&theta[c * m * m..(c + 1) * m * m], m, n, t, wide);
+                let mut v = both_directions(&theta[c * m * m..(c + 1) * m * m], m, n, n, wide, |x, to, work| t.from_wavelets(m, x, to, work));
                 v.iter_mut().zip(level.mask).for_each(|(v, m)| *v *= m);
                 if set.median > 0 { median(&v, n, set.median, wide) } else { v }
             })

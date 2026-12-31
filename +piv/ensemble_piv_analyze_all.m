@@ -24,43 +24,8 @@ if ok==1
 	gui.toolsavailable(0,'Ensemble analysis of all frames...');
 	set (handles.cancelbutt, 'enable', 'on');
 	gui.sliderrange(1)
-	%% get all parameters for preprocessing
-	clahe=get(handles.clahe_enable,'value');
-	highp=get(handles.highpass_enable,'value');
-	%clip=get(handles.enable_clip,'value');
-	intenscap=get(handles.intenscap_enable, 'value');
-	clahesize=str2double(get(handles.clahe_size, 'string'));
-	highpsize=str2double(get(handles.highpass_size, 'string'));
-	wienerwurst=get(handles.wiener_enable, 'value');
-	wienerwurstsize=str2double(get(handles.wiener_size, 'string'));
-
-	preproc.Autolimit_Callback
-	minintens1=str2double(get(handles.minintens, 'string'));
-	maxintens1=str2double(get(handles.maxintens, 'string'));
-	%clipthresh=str2double(get(handles.clip_thresh, 'string'));
-	roirect=gui.retr('roirect');
-	autolimit = get(handles.autolimit_enable, 'value');
-
-
-
-	interrogationarea=str2double(get(handles.pass1_size, 'string'));
-	step=str2double(get(handles.pass1_step, 'string'));
-	subpixfinder=get(handles.subpixel_estimator,'value');
-	passes=1;
-	if get(handles.pass2_enable,'value')==1
-		passes=2;
-	end
-	if get(handles.pass3_enable,'value')==1
-		passes=3;
-	end
-	if get(handles.pass4_enable,'value')==1
-		passes=4;
-	end
-	int2=str2num(get(handles.pass2_size,'string'));
-	int3=str2num(get(handles.pass3_size,'string'));
-	int4=str2num(get(handles.pass4_size,'string'));
-	mask_auto = get(handles.disable_autocorrelation,'value');
-	[imdeform, repeat, do_pad] = piv.CorrQuality;
+	preproc.Autolimit_Callback %before the settings are read: it updates the intensity limits
+	inputs=piv.ensemble_inputs(piv.settings_from_gui(handles));
 	bg_img_A = gui.retr('bg_img_A'); %contains bg image, or is empty array
 	bg_img_B = gui.retr('bg_img_B');
 	%übergeben: Video frame selection
@@ -79,7 +44,9 @@ if ok==1
 			masks_in_frame{ii}=cell(0);
 		end
 		mask_positions=masks_in_frame{ii};
-		converted_mask{ii}=mask.convert_masks_to_binary(size(tmp(:,:,1)),mask_positions);
+		if ~isempty(mask_positions) %empty: no mask
+			converted_mask{ii}=mask.convert_masks_to_binary(size(tmp(:,:,1)),mask_positions);
+		end
 	end
 
 	video_frame_selection=[];
@@ -87,21 +54,10 @@ if ok==1
 		video_frame_selection=gui.retr('video_frame_selection');
 		filepath=gui.retr('video_reader_object');
 	end
-	s=piv.settings_from_gui(handles); %Rust version? graphics card?
 	try
-		[x, y, u, v, typevector,correlation_map] = piv.piv_FFTensemble( ...
-			filepath=filepath, interrogationarea=interrogationarea, ...
-			autolimit=autolimit, minintens=minintens1, maxintens=maxintens1, ...
-			framenum=framenum, framepart=framepart, ...
-			video_frame_selection=video_frame_selection, ...
-			bg_img_A=bg_img_A, bg_img_B=bg_img_B, ...
-			clahe=clahe, highp=highp, intenscap=intenscap, ...
-			clahesize=clahesize, highpsize=highpsize, ...
-			wienerwurst=wienerwurst, wienerwurstsize=wienerwurstsize, ...
-			roi_inpt=roirect, converted_mask=converted_mask, ...
-			step=step, subpixfinder=subpixfinder, passes=passes, ...
-			int2=int2, int3=int3, int4=int4, mask_auto=mask_auto, ...
-			imdeform=imdeform, repeat=repeat, do_pad=do_pad, use_rust=piv.uses_rust(s), use_gpu=s.use_gpu);
+		[x, y, u, v, typevector,correlation_map] = piv.piv_FFTensemble(inputs{:}, ...
+			'filepath', filepath, 'framenum', framenum, 'framepart', framepart, 'video_frame_selection', video_frame_selection, ...
+			'bg_img_A', bg_img_A, 'bg_img_B', bg_img_B, 'converted_mask', converted_mask);
 	catch problem %same as cancel, otherwise the window would stay locked
 		gui.put('cancel',1);
 		gui.custom_msgbox('error',getappdata(0,'hgui'),'Error',problem.message,'modal');
