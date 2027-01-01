@@ -1,6 +1,6 @@
 //! piv.piv_FFTlsm: FFT passes, then adaptive least squares matching. Same steps and names as in the MATLAB file,
 //! where the method is explained. Positions are pixels, 0 = centre of the first pixel (MATLAB: 1).
-use crate::gpu::{memory_needed, Card};
+use crate::gpu::{memory_needed, Card, Images};
 use crate::grid::Grid;
 use crate::piv::{centre_weight, cubic, cubic_at, disk, enlarge, range, Layout, Planes, MARGIN};
 use crate::vectors;
@@ -63,7 +63,7 @@ pub fn analyse(image1: &Grid, image2: &Grid, masked: Option<&[bool]>, set: &Sett
     // for the last FFT pass and the matching
     let mut big = Grid::default();
     if let Some(card) = card.as_deref_mut() {
-        card.load(image1, image2, true, memory_needed(h, w))?;
+        card.load(&Images::Grids([image1, image2]), true, memory_needed(h, w))?;
     }
     if card.as_ref().is_none_or(|c| set.windows.len() > 1 && !c.supports(*set.windows.last().unwrap())) {
         big = enlarge(image2);

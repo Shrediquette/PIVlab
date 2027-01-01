@@ -16,7 +16,12 @@ else % with a margin of one window
     if s.repeat == 1
         bytes = 52;
     end
-    bytes = bytes * (image_size(1) + margin) * (image_size(2) + margin) + 144 * 2^20;
+    pixels = (image_size(1) + margin) * (image_size(2) + margin);
+    if strcmp(s.algorithm, 'fft') % larger images are calculated in parts, see IMAGE_PART in gpu.rs
+        smallest = (image_size(1) + margin) * 2 * margin; % at least one column of windows
+        pixels = min(pixels, max(2.5e6, smallest));
+    end
+    bytes = bytes * pixels + 144 * 2^20;
     if strcmp(s.algorithm, 'ensemble') % correlation matrices of all windows, 4 bytes per value
         [~, ia] = piv_rust.possible(s.algorithm, s);
         step = [double(s.step), ia(2:end) / 2];

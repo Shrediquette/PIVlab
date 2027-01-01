@@ -1,8 +1,9 @@
 // Image 2 enlarged to twice the size (piv.enlarge_image), and read at the displaced positions
 struct Deform {
     step: u32, ny: u32, nx: u32, y0: u32, x0: u32, ih: u32, iw: u32, spline: u32,
-    h: u32, w: u32, start: u32, edge: u32, kernel: array<vec4<f32>, 2>,
+    h: u32, w: u32, start: u32, edge: u32, column: u32, sx: u32, sw: u32, unused: u32, kernel: array<vec4<f32>, 2>,
 }
+// part of a large image: column = first column of vectors, source contains sw pixel columns, the first one is sx. ih, iw: whole image
 // edge: outside of the image: 1 = value at its edge (with spline always), 0 = no result
 @group(0) @binding(0) var<uniform> p: Deform;
 @group(0) @binding(1) var<storage, read> source: array<f32>; // image 2, or the enlarged image
@@ -16,18 +17,18 @@ fn mirrored(y: i32, x: i32) -> f32 {
     let h = i32(p.ih); let w = i32(p.iw);
     if (r >= h) { r = 2 * h - 2 - r; }
     if (c >= w) { c = 2 * w - 2 - c; }
-    return source[u32(r + c * h)];
+    return source[u32(r + clamp(c - i32(p.sx), 0, i32(p.sw) - 1) * h)];
 }
 
 @compute @workgroup_size(8, 8)
 fn enlarge(@builtin(global_invocation_id) id: vec3<u32>) {
-    let h = 2u * (p.ih + 20u); let w = 2u * (p.iw + 20u);
+    let h = 2u * (p.ih + 20u); let w = 2u * (p.sw + 20u);
     if (id.x >= h || id.y >= w) { return; }
-    let y = i32(id.x / 2u); let x = i32(id.y / 2u);
+    let y = i32(id.x / 2u); let x = i32(id.y / 2u + p.sx);
     let oy = id.x % 2u == 1u; let ox = id.y % 2u == 1u;
     var s = 0.0;
     // the outer pixels are never read
-    if (y < 4 || x < 4 || y + 5 > i32(h / 2u) || x + 5 > i32(w / 2u)) {
+    if (y < 4 || x < 4 || y + 5 > i32(h / 2u) || x + 5 > i32(p.iw + 20u)) {
         s = 0.0;
     } else if (!oy && !ox) {
         s = mirrored(y, x);
@@ -56,7 +57,7 @@ fn cubic(t: f32) -> vec4<f32> {
 @compute @workgroup_size(8, 8)
 fn displace(@builtin(global_invocation_id) id: vec3<u32>) {
     if (id.x >= p.h || id.y >= p.w) { return; }
-    let r = id.x / p.step; let c = id.y / p.step;
+    let r = id.x / p.step; let c = id.y / p.step + p.column;
     let t = vec2<f32>(id.xy % p.step) / f32(p.step);
     let left = mix(node(r, c), node(r + 1u, c), t.x);
     let right = mix(node(r, c + 1u), node(r + 1u, c + 1u), t.x);
@@ -78,7 +79,7 @@ fn displace(@builtin(global_invocation_id) id: vec3<u32>) {
         let two = 2.0 * f;
         let q = vec2<i32>(floor(two));
         let g = two - floor(two);
-        let o = 2 * (b + M) + q - 1;
+        let o = 2 * (b + M - vec2(i32(p.sx), 0)) + q - 1;
         let bh = 2 * (size.y + 2 * M);
         let wx = cubic(g.x); let wy = cubic(g.y);
         for (var j = 0; j < 4; j++) {
@@ -93,7 +94,7 @@ fn displace(@builtin(global_invocation_id) id: vec3<u32>) {
         } else {
             let c = min(b, size - 2);
             let g = f + vec2<f32>(b - c);
-            let k = u32(c.y + c.x * size.y);
+            let k = u32(c.y + (c.x - i32(p.sx)) * size.y);
             v = mix(mix(source[k], source[k + 1u], g.y), mix(source[k + p.ih], source[k + p.ih + 1u], g.y), g.x);
         }
     }

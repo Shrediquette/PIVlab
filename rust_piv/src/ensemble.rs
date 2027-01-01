@@ -1,7 +1,7 @@
 //! One pass of piv.piv_FFTensemble: the correlation matrices of all image pairs are added up, then the peaks are searched.
 //! Everything else (images, masks, vectors between the passes) is done by MATLAB.
-use crate::gpu::{memory_needed_fft, Card, Job};
-use crate::grid::{Grid, Picture, Values};
+use crate::gpu::{memory_needed_fft, Card, Images, Job};
+use crate::grid::{Grid, Picture};
 use crate::piv::{deform_to, enlarge_to, fit, range, shifts, Layout, Planes};
 use rayon::prelude::*;
 use rustfft::FftPlanner;
@@ -67,7 +67,7 @@ impl Ensemble {
         });
         let (h, w) = (image1.h + 2 * set.pad, image1.w + 2 * set.pad);
         let enlarged = set.spline && set.field.is_some();
-        let small = matches!((image1.values, image2.values), (Values::U8(_) | Values::U16(_), Values::U8(_) | Values::U16(_)));
+        let small = image1.small() && image2.small();
         if !(self.on_card && small) {
             for (g, image) in [(&mut self.a, image1), (&mut self.b, image2)] {
                 if (g.h, g.w) != (h, w) {
@@ -81,9 +81,9 @@ impl Ensemble {
             let card = card.ok_or("the graphics card is missing")?;
             let needed = memory_needed_fft(h, w, set.repeat) + 4 * l.ia * l.ia * l.ny * l.nx;
             if small {
-                card.load_pictures([image1, image2], set.pad, low, enlarged, needed)?;
+                card.load(&Images::Small { images: [image1, image2], pad: set.pad, low }, enlarged, needed)?;
             } else {
-                card.load(a, b, enlarged, needed)?;
+                card.load(&Images::Grids([a, b]), enlarged, needed)?;
             }
             let valid: Vec<f32> = valid.iter().map(|&v| v as u8 as f32).collect();
             return card.ensemble_add(&Job { l, field: set.field.as_ref().map(|(u, v)| (u, v)), spline: set.spline, weight: Some(&valid), last: false,

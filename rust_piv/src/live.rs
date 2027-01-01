@@ -111,7 +111,8 @@ pub fn calculate(a: &Grid, b: &Grid, grey: f64, windows: Vec<usize>, card: Optio
         return Ok(r);
     }
     let (a, b) = (equalise_contrast(a, 3.0 * grey), equalise_contrast(b, 3.0 * grey));
-    let [x, y, u, v, _, correlation, _, _] = piv::analyse(&a, &b, None, &piv::Settings::new(windows, step), card)?.layers;
+    let set = piv::Settings { parts: false, ..piv::Settings::new(windows, step) };
+    let [x, y, u, v, _, correlation, _, _] = piv::analyse(&a, &b, None, &set, card)?.layers;
     let mut empty = Grid::new(x.h, x.w);
     for ((e, &x), &y) in empty.d.iter_mut().zip(&x.d).zip(&y.d) {
         *e = (no_structure(&a, x, y) || no_structure(&b, x, y)) as u8 as f32;

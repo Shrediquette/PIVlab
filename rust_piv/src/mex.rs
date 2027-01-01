@@ -309,6 +309,7 @@ unsafe fn run(name: &str, input: &[*const c_void; 8]) -> Result<(Array, f32), St
                 mask_auto: mask_auto != 0.0,
                 limited: limited != 0.0,
                 gauss_2d: gauss_2d != 0.0,
+                parts: true,
             })
         }
         ("lsm", &[mask_auto, matching_passes]) => {
@@ -324,10 +325,10 @@ unsafe fn run(name: &str, input: &[*const c_void; 8]) -> Result<(Array, f32), St
         return Err("The images are too small for this window size.".into());
     }
     let use_gpu = number(input[7])? != 0.0;
-    let (a, b) = (picture(input[0])?.grid(), picture(input[1])?.grid());
+    let (a, b) = (picture(input[0])?, picture(input[1])?);
     let (layers, discarded): (Vec<Grid>, f32) = calculate_on(use_gpu, |card| pool.install(|| match &algorithm {
-        Algorithm::Fft(set) => piv::analyse(&a, &b, masked.as_deref(), set, card).map(|r| (r.layers.into(), r.discarded)),
-        Algorithm::Lsm(set) => lsm::analyse(&a, &b, masked.as_deref(), set, card).map(|r| (r.layers.into(), r.discarded)),
+        Algorithm::Fft(set) => piv::analyse_pictures(&a, &b, masked.as_deref(), set, card).map(|r| (r.layers.into(), r.discarded)),
+        Algorithm::Lsm(set) => lsm::analyse(&a.grid(), &b.grid(), masked.as_deref(), set, card).map(|r| (r.layers.into(), r.discarded)),
     }))?;
     Ok((all_layers(&layers), discarded))
 }

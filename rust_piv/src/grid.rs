@@ -39,6 +39,21 @@ pub enum Values<'a> {
 }
 
 impl Picture<'_> {
+    /// 8 or 16 bit
+    pub fn small(&self) -> bool {
+        matches!(self.values, Values::U8(_) | Values::U16(_))
+    }
+
+    /// Lowest grey value
+    pub fn low(&self) -> f32 {
+        match self.values {
+            Values::U8(d) => d.par_chunks(1 << 16).map(|c| c.iter().copied().min().unwrap()).min().unwrap() as f32 / 255.0,
+            Values::U16(d) => d.par_chunks(1 << 16).map(|c| c.iter().copied().min().unwrap()).min().unwrap() as f32 / 65535.0,
+            Values::Single(d) => crate::piv::range(d).0,
+            Values::Double(_) => crate::piv::range(&self.grid().d).0,
+        }
+    }
+
     /// Column x, 8 and 16 bit: grey values 0..1
     pub fn column(&self, x: usize, to: &mut [f32]) {
         let part = x * self.h..(x + 1) * self.h;
@@ -53,6 +68,12 @@ impl Picture<'_> {
     pub fn grid(&self) -> Grid {
         let mut g = Grid::new(self.h, self.w);
         g.d.par_chunks_mut(self.h).enumerate().with_min_len(32).for_each(|(x, c)| self.column(x, c));
+        g
+    }
+
+    pub fn with_margin(&self, pad: usize, margin: f32) -> Grid {
+        let mut g = Grid::new(self.h + 2 * pad, self.w + 2 * pad);
+        g.d.par_chunks_mut(self.h + 2 * pad).enumerate().with_min_len(32).for_each(|(x, c)| self.column_with_margin(x, pad, margin, c));
         g
     }
 

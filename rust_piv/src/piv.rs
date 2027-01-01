@@ -1,6 +1,6 @@
 //! The passes of piv.piv_FFTmulti: deform image 2, correlate all windows, find the peaks.
-use crate::gpu::{Card, Job};
-use crate::grid::Grid;
+use crate::gpu::{Card, Images, Job};
+use crate::grid::{Grid, Picture, Values};
 use crate::vectors;
 use rayon::prelude::*;
 use rustfft::{num_complex::Complex32, Fft, FftPlanner};
@@ -26,13 +26,15 @@ pub struct Settings {
     pub limited: bool,
     /// 2D Gauss fit instead of 2x3 points
     pub gauss_2d: bool,
+    /// graphics card: large images in parts. Less memory, but slower if only one image pair is calculated at a time
+    pub parts: bool,
 }
 
 impl Settings {
     /// PIVlab defaults
     pub fn new(windows: Vec<usize>, step: usize) -> Settings {
         Settings { windows, step, spline: false, spline_last: true, linear_correlation: false, repeat: false,
-            repeat_last_pass: None, mask_auto: false, limited: true, gauss_2d: false }
+            repeat_last_pass: None, mask_auto: false, limited: true, gauss_2d: false, parts: true }
     }
 }
 
@@ -74,13 +76,6 @@ pub fn layout(ia: usize, step: usize, h: usize, w: usize, pad: usize) -> Layout 
     };
     let ((ny, y0), (nx, x0)) = (one(h), one(w));
     Layout { ia, step, ny, nx, y0, x0 }
-}
-
-pub fn add_margin(a: &Grid, pad: usize, value: f32) -> Grid {
-    let mut out = Grid { h: a.h + 2 * pad, w: a.w + 2 * pad, d: vec![value; (a.h + 2 * pad) * (a.w + 2 * pad)] };
-    let h = out.h;
-    out.d.par_chunks_mut(h).skip(pad).take(a.w).enumerate().for_each(|(x, c)| c[pad..pad + a.h].copy_from_slice(a.col(x)));
-    out
 }
 
 pub const MARGIN: usize = 10;
@@ -706,17 +701,28 @@ fn has_structure(f: &[Complex32]) -> bool {
 }
 
 /// piv.piv_FFTmulti. masked: size of the images. card: graphics card, None = processor. Errors come only from the graphics card
-pub fn analyse(image1: &Grid, image2: &Grid, masked: Option<&[bool]>, set: &Settings, mut card: Option<&mut Card>) -> Result<Output, String> {
+pub fn analyse(image1: &Grid, image2: &Grid, masked: Option<&[bool]>, set: &Settings, card: Option<&mut Card>) -> Result<Output, String> {
+    let [image1, image2] = [image1, image2].map(|g| Picture { h: g.h, w: g.w, values: Values::Single(&g.d) });
+    analyse_pictures(&image1, &image2, masked, set, card)
+}
+
+pub fn analyse_pictures(image1: &Picture, image2: &Picture, masked: Option<&[bool]>, set: &Settings, mut card: Option<&mut Card>) -> Result<Output, String> {
     const MAX_REPETITIONS: usize = 6;
     let passes = set.windows.len();
     let pad = set.windows[0].div_ceil(2);
-    let (low, _) = range(&image1.d);
-    let a = add_margin(image1, pad, low);
-    let b = add_margin(image2, pad, low);
+    let low = image1.low();
+    let (h, w) = (image1.h + 2 * pad, image1.w + 2 * pad);
+    // the graphics card makes the margin of 8 and 16 bit images itself
+    let small = image1.small() && image2.small();
+    let on_card = |card: &Card, pass: usize| card.supports_fft(set.windows[pass], pass + 1 == passes && set.linear_correlation);
+    let parts = set.parts && Card::in_parts((h, w));
+    let needed = !small || card.as_deref().is_none_or(|c| !(0..passes).all(|p| on_card(c, p)));
+    let [a, b] = [image1, image2].map(|image| if needed { image.with_margin(pad, low) } else { Grid::default() });
+    let images = if small { Images::Small { images: [image1, image2], pad, low } } else { Images::Grids([&a, &b]) };
     let spline = |last: bool| if last { set.spline_last } else { set.spline };
-    if let Some(card) = card.as_deref_mut() {
+    if let Some(card) = card.as_deref_mut().filter(|_| !parts) {
         let enlarged = (1..passes).any(|p| spline(p + 1 == passes));
-        card.load(&a, &b, enlarged, crate::gpu::memory_needed_fft(a.h, a.w, set.repeat))?;
+        card.load(&images, enlarged, crate::gpu::memory_needed_fft(h, w, set.repeat))?;
     }
     let mut big = Grid::default(); // enlarged image 2
     let mut planner = FftPlanner::new();
@@ -729,7 +735,7 @@ pub fn analyse(image1: &Grid, image2: &Grid, masked: Option<&[bool]>, set: &Sett
     loop {
         let last = pass + 1 == passes;
         let ia = set.windows[pass];
-        let l = layout(ia, if pass == 0 { set.step } else { ia / 2 }, a.h, a.w, pad);
+        let l = layout(ia, if pass == 0 { set.step } else { ia / 2 }, h, w, pad);
         let n = l.ny * l.nx;
         let previous = if last && repetition > 0 { (u.clone(), v.clone()) } else { Default::default() };
         if let Some(o) = &old {
@@ -757,8 +763,8 @@ pub fn analyse(image1: &Grid, image2: &Grid, masked: Option<&[bool]>, set: &Sett
         let field = if pass > 0 { Some((&u, &v)) } else { None };
         let mut found: Vec<Vector> = vec![[f32::NAN; 5]; n];
         if no_vectors {
-        } else if let Some(card) = card.as_deref_mut().filter(|c| c.supports_fft(ia, linear)) {
-            found = card.fft_multi_pass(&Job { l: &l, field, spline: spline(last), weight: weight.as_deref(), last, linear, gauss_2d: set.gauss_2d, shifts, ensemble: None })?;
+        } else if let Some(card) = card.as_deref_mut().filter(|c| on_card(c, pass)) {
+            found = card.fft_multi_pass(&Job { l: &l, field, spline: spline(last), weight: weight.as_deref(), last, linear, gauss_2d: set.gauss_2d, shifts, ensemble: None }, &images, parts)?;
         } else {
             if pass > 0 && spline(last) && big.d.is_empty() {
                 big = enlarge(&b);

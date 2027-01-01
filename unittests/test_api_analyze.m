@@ -307,7 +307,9 @@ for a = 1:2
         % small images: several workers use the graphics card, large ones: only one MATLAB
         pool = gcp('nocreate');
         testCase.verifyLessThanOrEqual(piv_rust.gpu_workers(struct('algorithm', name, 'interrogationarea', 64, 'repeat', 0), [1000 1000]), pool.NumWorkers);
-        testCase.verifyEqual(piv_rust.gpu_workers(struct('algorithm', name, 'interrogationarea', 64, 'repeat', 0), [60000 60000]), 0);
+        if ~strcmp(name, 'fft') % fft: large images are calculated in parts
+            testCase.verifyEqual(piv_rust.gpu_workers(struct('algorithm', name, 'interrogationarea', 64, 'repeat', 0), [60000 60000]), 0);
+        end
     end
 end
 end
