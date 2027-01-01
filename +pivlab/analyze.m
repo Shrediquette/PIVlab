@@ -20,7 +20,7 @@ function res = analyze(imgs, opts)
 %   RepeatLastPass          true/false, repeat the last pass until the result converges
 %   RepeatLastPassThreshold stop criterion for RepeatLastPass (default 0.025)
 %   Uncertainty             true/false, compute the uncertainty map (fft only, not in the Rust version)
-%   Rust                    true (default) / false: use the fast Rust version of fft, lsm, ensemble and ofv if it is possible (Windows,
+%   Rust                    true (default) / false: use the fast compiled Rust version of fft, lsm, ensemble and ofv if it is possible (Windows,
 %                           not with uncertainty or odd window sizes). Practically the same results as the MATLAB version
 %   GPU                     true/false, calculate on the graphics card (fft, lsm, ensemble, ofv). Rust version: most graphics
 %                           cards. MATLAB version: NVIDIA graphics card and Parallel Computing Toolbox. Without
@@ -168,7 +168,7 @@ for i = 1:n
 end
 if parallel
     if misc.pivparpool('size') == 0
-        gcp();   % no pool running: open one with the default settings of the Parallel Computing Toolbox
+        misc.pivparpool('open')   % no pool running: open one (number of workers: misc.parallel_workers)
     end
     if verbose
         fprintf('Analyzing %d image pairs in parallel...\n', n);

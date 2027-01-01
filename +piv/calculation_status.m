@@ -4,14 +4,14 @@ function [use_gpu, text] = calculation_status(s, image_size)
 %   s            settings struct, see piv.settings_from_gui
 %   image_size   [rows columns], or [] if there are no images yet
 %   use_gpu      true / false
-%   text         two lines, e.g. 'Version: Rust' and 'Graphics card: used (RTX 4070)'
+%   text         two lines, e.g. 'Version: compiled Rust' and 'Graphics card: used (RTX 4070)'
 use_gpu = false;
 name = '';
 reason = '';
 [rust, why_matlab] = piv.uses_rust(s);
 has_rust_version = ismember(s.algorithm, piv.fast_algorithms);
 if rust
-    version = 'Version: Rust';
+    version = 'Version: compiled Rust';
 elseif has_rust_version
     version = ['Version: MATLAB (' why_matlab ')'];
 else

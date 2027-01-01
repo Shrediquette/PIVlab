@@ -9,11 +9,11 @@ function [ok, ia, reason] = possible(algorithm, s)
 ok = false;
 ia = [];
 if ~ismember(algorithm, piv.fast_algorithms)
-    reason = 'no Rust version of this algorithm';
+    reason = 'no compiled Rust version of this algorithm';
     return
 end
 if ~piv_rust.available
-    reason = 'Rust needs Windows, AVX2';
+    reason = 'no Windows or AVX2';
     return
 end
 if strcmp(algorithm, 'ofv') % all settings are possible

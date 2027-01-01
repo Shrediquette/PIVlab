@@ -403,24 +403,14 @@ if isempty(fh)
         try %checking for a parallel license file throws a huge error message wheh it is not available. This might scare users... Better: Try...catch block
             if ~exist('desired_num_cores','var') %no input argument --> use all existing cores
                 if misc.pivparpool('size')<=0 %no exisitng pool
-                    %if isdeployed
                     pause(0.05)
                     figure(MainWindow)
                     pause(0.05)
-                    answer=gui.custom_msgbox('quest',getappdata(0,'hgui'),'Open parallel pool?',['PIVlab can be run with parallel computing.' newline newline '- Recommended when processing multiple images.' newline '- Not required when acquiring images or processing mp4 and avi files.' newline newline 'Open parallel pool?'],'modal',{'Yes' 'No'},'No');
-                    pause(0.1)
-                    switch answer
-                        case 'Yes'
-                            c = parcluster("Processes");
-                            misc.pivparpool('open',c.NumWorkers); %use matlab suggested num of cores
-                            %misc.pivparpool('open',maxNumCompThreads('automatic')); %use matlab suggested num of cores
-                            gui.put('parallel',1);
-                        case 'No'
+                    if misc.ask_parallel_pool
+                        pause(0.1)
+                        misc.pivparpool('open');
+                        gui.put('parallel',1);
                     end
-                    %else
-                    %	misc.pivparpool('open',maxNumCompThreads('automatic')); %use all cores
-                    %	gui.put('parallel',1);
-                    %end
                 end
             else%parameter supplied
                 if ~isnumeric(desired_num_cores)
@@ -432,8 +422,9 @@ if isempty(fh)
                     gui.put('parallel',0);
                 else
                     if desired_num_cores > 1 && desired_num_cores ~= misc.pivparpool('size') %desired doesn't match existing pool
-                        if desired_num_cores > maxNumCompThreads%desired too many cores
-                            desired_num_cores=maxNumCompThreads;
+                        [~, ~, cores] = misc.parallel_workers;
+                        if desired_num_cores > cores%desired too many cores
+                            desired_num_cores=cores;
                             disp('Selected too many cores. Adjusted to actually existing cores')
                         end
                         misc.pivparpool('close')
@@ -448,7 +439,7 @@ if isempty(fh)
                 end
             end
             if gui.retr('parallel')==1
-                disp(['-> Distributed Computing Toolbox found. Parallel pool (' int2str(misc.pivparpool('size')) ' workers) active (default settings).'])
+                disp(['-> Distributed Computing Toolbox found. Parallel pool (' int2str(misc.pivparpool('size')) ' workers) active.'])
             else
                 disp('-> Distributed Computing disabled.')
             end

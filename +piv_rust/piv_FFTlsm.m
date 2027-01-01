@@ -26,7 +26,7 @@ if isempty(opts.int3), opts.int3 = opts.int2 / 2; end
 if isempty(opts.int4), opts.int4 = opts.int3 / 2; end
 [possible, ia, reason] = piv_rust.possible('lsm', opts);
 if ~possible
-    error('PIVlab:notInRust', 'The Rust version cannot calculate this (%s). Use piv.piv_FFTlsm.', reason)
+    error('PIVlab:notInRust', 'The compiled Rust version cannot calculate this (%s). Use piv.piv_FFTlsm.', reason)
 end
 
 [r, discarded] = piv_rust.run('lsm', opts, ia, double(opts.step), [opts.mask_auto, opts.matching_passes]);

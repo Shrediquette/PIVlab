@@ -1,6 +1,6 @@
-function R = analyze_pairs(src, pairs, cam, bg, masks, s, hbar)
+function R = analyze_pairs(src, pairs, cam, bg, masks, s, hbar, max_workers)
 %ANALYZE_PAIRS Analyze image pairs with the parallel pool, on the processor or on the graphics card.
-%   R = piv.analyze_pairs(src, pairs, cam, bg, masks, s, hbar)
+%   R = piv.analyze_pairs(src, pairs, cam, bg, masks, s, hbar, max_workers)
 %
 %   src, cam, bg  see import.read_frame
 %   pairs         numbers of the image pairs
@@ -8,18 +8,24 @@ function R = analyze_pairs(src, pairs, cam, bg, masks, s, hbar)
 %   s             settings struct of piv.analyze_pair
 %   hbar          gui.pivprogress of the PIVlab window, or [] (command line). With the window, the
 %                 Cancel button stops the analysis: the remaining cells of R are empty.
+%   max_workers   optional: use only so many workers of the pool (speed test)
 %   R             cell with the results of piv.analyze_pair
 %
 %   Needs an open parallel pool. Normally, every worker analyses whole image pairs. Exception: several workers would need too
 %   much memory of the graphics card (MATLAB version, or large images, see piv_rust.gpu_workers). Then the workers only
 %   prepare the images, and this MATLAB does the PIV.
+pool = gcp('nocreate');
+pool_size = pool.NumWorkers;
+if nargin > 7
+    pool_size = min(pool_size, max_workers);
+end
 on_card = piv.runs_on_gpu(s);
-workers = Inf;
+workers = pool_size;
 if on_card
     workers = 0;
     if piv.uses_rust(s)
         image1 = import.read_frame(src, 2*pairs(1)-1, cam, bg);
-        workers = piv_rust.gpu_workers(s, size(image1, [1 2]));
+        workers = piv_rust.gpu_workers(s, size(image1, [1 2]), pool_size);
     end
 end
 if workers > 0
@@ -28,18 +34,18 @@ if workers > 0
         wait(parfevalOnAll(@piv_rust.release_gpu, 0)) % other algorithms need the memory, too
     end
 else
-    R = images_from_the_workers(src, pairs, cam, bg, masks, s, hbar);
+    R = images_from_the_workers(src, pairs, cam, bg, masks, s, hbar, pool_size);
     piv_rust.release_gpu % other algorithms need the memory, too
 end
 end
 
-function R = images_from_the_workers(src, pairs, cam, bg, masks, s, hbar)
+function R = images_from_the_workers(src, pairs, cam, bg, masks, s, hbar, pool_size)
 % the workers read and prepare the images, this MATLAB calculates on the graphics card
 n = numel(pairs);
 R = cell(1, n);
 pool = gcp('nocreate');
 common = parallel.pool.Constant(struct('src', src, 'cam', cam, 'bg', bg, 's', s)); % sent to every worker only once
-ahead = min([pool.NumWorkers, 8, n]); % so many pairs are prepared in advance
+ahead = min([pool_size, 8, n]); % so many pairs are prepared in advance
 jobs = cell(1, ahead);                % used again and again, so that old images do not stay in the memory
 for i = 1:ahead
     jobs{i} = parfeval(pool, @piv.prepare_pair, 2, common, pairs(i));

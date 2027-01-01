@@ -374,3 +374,75 @@ end
 function mock_file(p, f)
 setappdata(0,'parity_mock_file',{p,f});
 end
+
+%% ================================================================== parallel processing
+
+function test_question_about_the_workers(testCase)
+setappdata(0, 'PIVlab_test_preferences', struct('always_processor', 1));
+helper_start_pivlab();
+[~, automatic] = misc.parallel_workers;
+testCase.verifyFalse(misc.ask_parallel_pool, 'no question in the tests');
+setappdata(0, 'PIVlabTestMode', false);
+testCase.addTeardown(@setappdata, 0, 'PIVlabTestMode', true);
+testCase.verifyTrue(answer_question('2', 'parallel_pool_yes'));
+testCase.verifyEqual(misc.parallel_workers, 2, 'remembered');
+testCase.verifyFalse(answer_question('3', 'parallel_pool_no'));
+testCase.verifyEqual(misc.parallel_workers, 2, 'No: nothing changed');
+testCase.verifyTrue(answer_question('no number', 'parallel_pool_yes'));
+testCase.verifyEqual(misc.parallel_workers, automatic);
+end
+
+function test_speed_test_window(testCase)
+testCase.assumeTrue(misc.has_toolbox('Parallel Computing Toolbox'));
+setappdata(0, 'PIVlab_test_preferences', struct('always_processor', 1));
+helper_start_pivlab();
+testCase.verifyNotEmpty(findobj(getappdata(0, 'hgui'), 'Tag', 'speed_test_button'));
+results = misc.speed_test("fft", 2);
+testCase.addTeardown(@delete, findall(0, 'Tag', 'speed_test'));
+testCase.verifyEqual(results.workers, [0 2]);
+testCase.verifyTrue(all(results.speed(:) > 0));
+testCase.verifyFalse(results.cancelled);
+testCase.verifyEqual(misc.pivparpool('size'), 0, 'as before the test');
+button = findall(0, 'Tag', 'speed_test_use');
+callback = get(button, 'Callback');
+if iscell(callback) % with 2 workers or without parallel processing: depends on the computer
+    callback{1}(button, [], callback{2:end})
+    testCase.verifyEqual(misc.parallel_workers, 2);
+end
+delete(findall(0, 'Tag', 'speed_test'))
+% Cancel, with a pool that was open before
+misc.pivparpool('open', 2)
+testCase.addTeardown(@misc.pivparpool, 'close');
+t = timer('StartDelay', 1, 'Period', 0.5, 'ExecutionMode', 'fixedSpacing', 'TimerFcn', @press_cancel);
+start(t)
+results = misc.speed_test("fft", 3);
+stop(t)
+delete(t)
+testCase.verifyTrue(results.cancelled);
+testCase.verifyTrue(any(isnan(results.speed(:))));
+testCase.verifyEmpty(findall(0, 'Tag', 'speed_test'));
+testCase.verifyEqual(misc.pivparpool('size'), 2, 'as before the test');
+end
+
+function press_cancel(~, ~)
+button = findall(0, 'Tag', 'speed_test_use');
+if ~isempty(button) && strcmp(get(button, 'String'), 'Cancel')
+    callback = get(button, 'Callback');
+    callback(button, [])
+end
+end
+
+function open_pool = answer_question(number, button)
+t = timer('StartDelay', 2, 'TimerFcn', {@press, number, button});
+start(t)
+open_pool = misc.ask_parallel_pool;
+delete(t)
+end
+
+function press(~, ~, number, button)
+fig = findall(0, 'Tag', 'parallel_pool_dialog');
+set(findobj(fig, 'Tag', 'parallel_workers'), 'String', number)
+button = findobj(fig, 'Tag', button);
+callback = get(button, 'Callback');
+callback(button, [])
+end

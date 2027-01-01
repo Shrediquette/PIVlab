@@ -1,0 +1,204 @@
+function results = speed_test(algorithm, workers)
+%SPEED_TEST Speed of PIVlab on this computer: how many parallel workers, and how much faster are compiled Rust and the graphics card?
+%   misc.speed_test              multipass FFT window deformation
+%   misc.speed_test("lsm")       FFT + adaptive least squares matching
+%   misc.speed_test("fft", [2 4 8])   only these numbers of workers
+%   results = misc.speed_test(...)    struct: workers, versions, speed (image pairs per second, one row per version),
+%                                     cancelled
+% Analyses artificial image pairs (4 megapixels, windows of 64, 32 and 16 pixels) without parallel processing and with more
+% and more workers, and shows a graph. The button below the graph sets the number of workers of PIVlab
+% (see misc.parallel_workers). Only one parallel pool is opened: with fewer workers, the others have nothing to do.
+if nargin < 1
+    algorithm = "fft";
+end
+[~, automatic] = misc.parallel_workers;
+if nargin < 2
+    workers = unique([2 4 8 16 32 64 automatic]);
+    workers = workers(workers <= automatic); % more do not fit into the memory
+end
+if misc.has_toolbox('Parallel Computing Toolbox')
+    workers = [0 workers];
+else
+    workers = 0;
+end
+versions = misc.speed_versions(algorithm);
+speed = nan(numel(versions), numel(workers));
+cancelled = false;
+
+%% expected duration of the steps in seconds, for the progress bar
+duration = [12, 6, 2 * ones(1, numel(speed))]; % parallel pool, preparation, measurements
+step = 1;
+test_start = tic;
+step_start = tic;
+
+%% window
+fig = figure('Name', 'PIVlab speed test', 'NumberTitle', 'off', 'MenuBar', 'none', 'ToolBar', 'none', 'DockControls', 'off', ...
+    'IntegerHandle', 'off', 'Units', 'pixels', 'Position', [0 0 720 540], 'Visible', 'off', 'Tag', 'speed_test', ...
+    'CloseRequestFcn', @cancel_test);
+movegui(fig, 'center')
+ax = axes(fig, 'Units', 'normalized', 'Position', [0.1 0.28 0.86 0.65]);
+hold(ax, 'on')
+lines = gobjects(1, numel(versions));
+markers = {'o', '^', 's', 'd'};
+for k = 1:numel(versions)
+    lines(k) = plot(ax, workers, speed(k, :), ['-' markers{k}], 'LineWidth', 2, 'MarkerSize', 7, 'DisplayName', versions{k});
+end
+grid(ax, 'on')
+set(ax, 'XTick', workers, 'XTickLabel', [{'off'}, compose('%d', workers(2:end))], 'XLim', [-0.5, max(workers) + 0.5], 'Box', 'on')
+xlabel(ax, 'Number of workers (off: no parallel processing)')
+ylabel(ax, 'Image pairs per second (higher is better)')
+legend(ax, 'Location', 'northoutside', 'NumColumns', 2)
+status = uicontrol(fig, 'Style', 'text', 'Units', 'normalized', 'Position', [0.03 0.08 0.63 0.08], ...
+    'HorizontalAlignment', 'left', 'String', '', 'Tag', 'speed_test_status');
+bar_axes = axes(fig, 'Units', 'normalized', 'Position', [0.03 0.03 0.62 0.035], 'XLim', [0 1], 'YLim', [0 1], 'XTick', [], ...
+    'YTick', [], 'Box', 'on', 'Toolbar', []);
+progress_bar = rectangle(bar_axes, 'Position', [0 0 0 1], 'FaceColor', [0.2 0.6 0.3], 'EdgeColor', 'none', 'Tag', 'speed_test_progress');
+button = uicontrol(fig, 'Style', 'pushbutton', 'Units', 'normalized', 'Position', [0.69 0.03 0.28 0.08], 'String', 'Cancel', ...
+    'Callback', @cancel_test, 'Tag', 'speed_test_use');
+set(fig, 'Visible', 'on')
+
+%% test
+pool_before = 0;
+new_pool = false;
+folder = tempname;
+mkdir(folder)
+failed = [];
+try
+    if numel(workers) > 1
+        show('Opening the parallel pool...')
+        pool_before = misc.pivparpool('size');
+        new_pool = pool_before < max(workers);
+        if new_pool
+            misc.pivparpool('close')
+            misc.pivparpool('open', max(workers))
+        end
+    end
+    next_step
+    measure
+catch failed
+end
+rmdir(folder, 's')
+if new_pool
+    show('Closing the parallel pool...')
+    misc.pivparpool('close')
+    if pool_before > 0
+        misc.pivparpool('open', pool_before)
+    end
+end
+results = struct('workers', workers, 'versions', {versions}, 'speed', speed, 'cancelled', cancelled);
+if cancelled
+    delete(fig)
+    return
+end
+set(fig, 'CloseRequestFcn', 'closereq')
+delete(bar_axes)
+set(button, 'String', 'Close', 'Callback', @close_window)
+if ~isempty(failed)
+    set(status, 'String', ['The test stopped: ' failed.message])
+    disp(['-> Speed test: ' failed.message])
+    return
+end
+
+%% result: PIVlab uses the last version automatically
+best = misc.fewest_fast_workers(workers, speed(end, :));
+if best == 0
+    set(status, 'String', sprintf('%s: fastest without parallel processing.', versions{end}));
+else
+    set(status, 'String', sprintf(['%s is used automatically by PIVlab. %d workers are recommended ' ...
+        '(the fewest that reach 90 %% of the highest speed).'], versions{end}, best))
+    set(button, 'String', sprintf('Use %d workers in PIVlab', best), 'Callback', {@use_workers, best, automatic, status})
+end
+
+    function measure
+        show('Preparing the test...')
+        small = misc.speed_images(folder, [400 400]);
+        src = misc.speed_images(folder, [2000 2000]);
+        for version = 1:numel(versions) % the first analysis of every worker is slower
+            s = misc.speed_settings(algorithm, versions{version});
+            misc.measure_speed(small, s, 0, 0);
+            if max(workers) > 0
+                misc.measure_speed(small, s, max(workers), 0, @update);
+            end
+            if update()
+                return
+            end
+        end
+        next_step
+        for i = 1:numel(workers)
+            for version = 1:numel(versions)
+                if workers(i) == 0
+                    show(sprintf('%s, no parallel processing', versions{version}))
+                else
+                    show(sprintf('%s, %d workers', versions{version}, workers(i)))
+                end
+                s = misc.speed_settings(algorithm, versions{version});
+                speed(version, i) = misc.measure_speed(src, s, workers(i), 1, @update);
+                if update()
+                    return
+                end
+                set(lines(version), 'YData', speed(version, :))
+                next_step
+            end
+        end
+    end
+
+    function show(text)
+        setappdata(fig, 'what', text)
+        update();
+    end
+
+    function next_step
+        step = step + 1;
+        step_start = tic;
+        update();
+    end
+
+    function stop = update
+        % progress bar, remaining time and Cancel button. stop: true after Cancel
+        done = sum(duration(1:step - 1));
+        if step <= numel(duration)
+            done = done + min(toc(step_start), 0.9 * duration(step));
+        end
+        fraction = done / sum(duration);
+        remaining = sum(duration) - done;
+        if step > 2 % now it is known how fast this computer is
+            remaining = remaining * toc(test_start) / done;
+        end
+        set(progress_bar, 'Position', [0 0 fraction 1])
+        if cancelled
+            set(status, 'String', 'Cancelling...')
+        else
+            set(status, 'String', sprintf('%s\n%.0f %% done, about %d seconds left. Please do not use the computer during the test.', ...
+                getappdata(fig, 'what'), 100 * fraction, 5 * ceil(remaining / 5)))
+        end
+        drawnow
+        stop = cancelled;
+    end
+
+    function cancel_test(~, ~)
+        cancelled = true;
+        set(button, 'Enable', 'off', 'String', 'Cancelling...')
+    end
+
+    function close_window(~, ~)
+        delete(fig)
+    end
+end
+
+function use_workers(button, ~, number, automatic, status)
+set(button, 'Enable', 'off')
+if number == automatic
+    gui.set_preference('parallel_workers', []) % stays automatic
+else
+    gui.set_preference('parallel_workers', number)
+end
+if misc.pivparpool('size') > 0 && misc.pivparpool('size') ~= number
+    set(status, 'String', 'Opening the parallel pool...')
+    drawnow
+    misc.pivparpool('close')
+    misc.pivparpool('open', number)
+end
+if isgraphics(status)
+    set(status, 'String', sprintf('PIVlab uses %d workers from now on.', number))
+end
+end

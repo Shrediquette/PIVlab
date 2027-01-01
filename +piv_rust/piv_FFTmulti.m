@@ -36,7 +36,7 @@ if isempty(opts.int3), opts.int3 = opts.int2 / 2; end
 if isempty(opts.int4), opts.int4 = opts.int3 / 2; end
 [possible, ia, reason] = piv_rust.possible('fft', opts);
 if ~possible
-    error('PIVlab:notInRust', 'The Rust version cannot calculate this (%s). Use piv.piv_FFTmulti.', reason)
+    error('PIVlab:notInRust', 'The compiled Rust version cannot calculate this (%s). Use piv.piv_FFTmulti.', reason)
 end
 
 options = [strcmp(opts.imdeform, '*spline'), strcmp(opts.imdeform_last_pass, '*spline'), opts.do_linear_correlation == 1, ...

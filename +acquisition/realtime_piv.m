@@ -152,7 +152,7 @@ end
 
 function rt = rust_failed(rt, ME)
 % MATLAB calculates from now on
-disp(['Displacement: the Rust version failed, MATLAB calculates. ' ME.message])
+disp(['Displacement: the compiled Rust version failed, MATLAB calculates. ' ME.message])
 rt.use_rust = false;
 rt.use_gpu = card_possible(false);
 rt.binning = [];
@@ -227,9 +227,9 @@ if rt.result_times(end) - rt.text_time > 0.45 % new text about twice per second,
     rt.text_time = rt.result_times(end);
     where = 'MATLAB, processor';
     if rt.use_rust && r.use_gpu
-        where = 'Rust, graphics card';
+        where = 'Compiled Rust, graphics card';
     elseif rt.use_rust
-        where = 'Rust, processor';
+        where = 'Compiled Rust, processor';
     elseif r.use_gpu
         where = 'MATLAB, graphics card';
     end

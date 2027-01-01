@@ -218,7 +218,7 @@ s.use_gpu = double(piv.runs_on_gpu(s));
 workers = 0;
 if opts.Parallel
     if misc.pivparpool('size') == 0
-        gcp();
+        misc.pivparpool('open')
     end
     workers = Inf;
     if s.use_gpu == 1 % several workers share the memory of the graphics card

@@ -14,15 +14,8 @@ try
 		gui.put ('parallel',1);
 		gui.toolsavailable(0,'Opening parallel pool...')
 		pause(0.1)
-		try
-            c = parcluster("Processes");
-             %use matlab suggested num of cores
-			desired_num_cores=c.NumWorkers;
-		catch
-			desired_num_cores=feature('numCores');
-		end
 		misc.pivparpool('close')
-		misc.pivparpool('open',desired_num_cores)
+		misc.pivparpool('open')
 		set(handles.toggle_parallel, 'cdata',parallel_on,'TooltipString','Parallel processing on. Click to turn off.');
 	else
 		gui.put ('parallel',0);

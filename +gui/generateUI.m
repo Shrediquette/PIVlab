@@ -874,7 +874,7 @@ gui.ui_setting(handles.uipanel35, 'popupmenu', pos(parentitem,item,margin), defa
 
 item=[0 item(2)+item(4)+margin/4 parentitem(3) 2];
 gui.ui_text(handles.uipanel35, pos(parentitem,item,margin), {'Version:';'Graphics card:'}, 'Tag','calculation_status', ...
-    'TooltipString',sprintf('PIVlab uses the fast Rust version when it can. Otherwise, it uses the MATLAB version, with practically the same results.\nThe graphics card of the MATLAB version must be from NVIDIA, and it needs the Parallel Computing Toolbox. The graphics card can be switched off in File -> Preferences.'));
+    'TooltipString',sprintf('PIVlab uses the fast compiled Rust version when it can. Otherwise, it uses the MATLAB version, with practically the same results.\nThe graphics card of the MATLAB version must be from NVIDIA, and it needs the Parallel Computing Toolbox. The graphics card can be switched off in File -> Preferences.'));
 
 parentitem=get(handles.multip04, 'Position');
 item=[0 0 0 0];
@@ -2160,6 +2160,10 @@ item=[0 item(2)+item(4)+margin/2 parentitem(3) 1.5];
 gui.ui(handles.multip21, 'checkbox', pos(parentitem,item,margin), 'String','Never use the graphics card', ...
     'Value',gui.get_preference('always_processor', 0), 'Tag','always_processor', 'UserData','not_a_setting', ...
     'TooltipString','All calculations run on the processor', 'Callback',@gui.always_processor_Callback);
+
+item=[0 item(2)+item(4)+margin/4 parentitem(3) 2];
+gui.ui_button(handles.multip21, pos(parentitem,item,margin), 'Speed test...', @misc.speed_test_Callback, ...
+    'Tag','speed_test_button', 'TooltipString','Measure the speed of this computer with and without parallel processing, compiled Rust and the graphics card, and choose the number of workers');
 
 item=[0 item(2)+item(4)+margin parentitem(3) 1];
 gui.ui_text(handles.multip21, pos(parentitem,item,margin), 'Width of the panels');

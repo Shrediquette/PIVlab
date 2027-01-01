@@ -340,7 +340,7 @@ noise_A = uint8(2 + 1.2 * randn(480, 640));
 noise_B = uint8(2 + 1.2 * randn(480, 640));
 pairs = {'noise', noise_A, noise_B; 'completely dark', dark, dark; 'mostly dark', part_A, part_B; ...
     'nearly everything dark', narrow_A, narrow_B; 'other image', A, rot90(A, 2)};
-versions = {'MATLAB, processor', 'MATLAB, graphics card', 'Rust, processor', 'Rust, graphics card'};
+versions = {'MATLAB, processor', 'MATLAB, graphics card', 'Compiled Rust, processor', 'Compiled Rust, graphics card'};
 possible = [true, piv.gpu_available, piv_rust.available, piv_rust.gpu_available];
 for version = find(possible)
     use_gpu = double(version == 2 || version == 4);
@@ -633,15 +633,15 @@ if piv.gpu_available
     matlab_version = 'MATLAB, graphics card';
 end
 if piv_rust.available
-    rust_version = 'Rust, processor';
+    rust_version = 'Compiled Rust, processor';
     if piv_rust.gpu_available
-        rust_version = 'Rust, graphics card';
+        rust_version = 'Compiled Rust, graphics card';
     end
     [rt, shown] = run_until_text(rt, A, B);
     verifySubstring(testCase, shown, rust_version);
     rt.use_gpu = 0;
     [rt, shown] = run_until_text(rt, A, B);
-    verifySubstring(testCase, shown, 'Rust, processor');
+    verifySubstring(testCase, shown, 'Compiled Rust, processor');
     % Rust fails: the result of a calculation that was not started
     while ~isempty(rt.job)
         rt = acquisition.realtime_piv(rt, {A, A}, 8, true); % equal images: nothing new is started

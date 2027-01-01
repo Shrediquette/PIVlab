@@ -44,6 +44,7 @@ Notes
 
 | File | Tests |
 |---|---|
+| `test_core_parallel_workers.m` | `misc.parallel_workers`: automatic number of workers, choice of the user, the MATLAB profile is neither used nor changed |
 | `test_core_piv_fftmulti.m` | `piv.piv_FFTmulti`: known shift with double / uint8 / uint16 images, single and multi pass, fractions of a pixel, correlation map, second peak, missing inputs |
 | `test_core_piv_ensemble.m` | `piv.piv_FFTensemble`: known shift, single and multi pass, fractions of a pixel, correlation map, number of pairs, masks, black areas, cancel, memory limit |
 | `test_core_optical_flow.m` | `wOFV.analyze`: known displacement with all versions (MATLAB, Rust, graphics card), mask, ROI, median filter, wrong inputs |
