@@ -56,9 +56,9 @@
       faster.</li>
       <li>If the graphics card fails, for example because its memory is full, the processor continues. Close other
       programs that use the graphics card if this happens.</li>
-      <li>With a slow graphics card and a fast processor, the processor can be faster. The
-      <a href="#speed-test">speed test</a> shows this. Then tick
-      <span class="ui">Never use the graphics card</span> in <span class="ui">File → Preferences</span>.</li>
+      <li>With a slow graphics card and a fast processor, the processor can be faster. The button of the
+      <a href="#speed-test">speed test</a> then also ticks <span class="ui">Never use the graphics card</span> in
+      <span class="ui">File → Preferences</span>. You can change this there at any time.</li>
     </ul>
 
     <h2 id="workers">Parallel processing: several image pairs at the same time</h2>
@@ -71,7 +71,10 @@
     <h3 id="speed-test">Speed test</h3>
     <p><span class="ui">File → Preferences → Speed test</span> analyses artificial images with all versions that run on your
     computer, without parallel processing and with more and more workers. It takes about one minute and shows the
-    vectors per second in a graph. Click a point in the graph to see the exact numbers. A button below the graph sets the recommended number of workers.</p>
+    vectors per second in a graph. Click a point in the graph to see the exact numbers.</p>
+    <p>Below the graph, PIVlab tells you which setting works best on your computer. The button next to it, e.g.
+    <span class="ui">Use 8 workers in PIVlab</span>, switches parallel processing on with this number of workers. PIVlab remembers
+    the number for the next start.</p>
 
     <h2 id="large-images">Large images are calculated in parts</h2>
     <p>The memory of the graphics card limits how many workers can use it. With multipass FFT and
@@ -164,6 +167,35 @@
       <strong>PIVlab 3.14</strong>
       Everything is calculated by the MATLAB version on the processor.
     </div>
+
+    <h2 id="computer">Conclusion: which computer should I buy for PIV?</h2>
+    <p>A mid-range desktop computer is enough for most users. Spend your money in this order:</p>
+    <table class="ref">
+      <caption><strong>Recommended computer for PIVlab.</strong> What is enough for most measurements, and when it is worth
+      paying for more.</caption>
+      <tr><th>Part</th><th>Enough for most users</th><th>When more is worth it</th></tr>
+      <tr><td>1. Graphics card</td><td>A mid-range NVIDIA card with 8 GB of its own memory, e.g. from the RTX 5060 class. In our measurements, the card was
+      about 3.5 times as fast as a 24-core processor alone.</td><td>More than 8 GB hardly helps, because at most 12 workers use the card at the same
+      time. We have not measured faster cards.</td></tr>
+      <tr><td>2. Processor</td><td>8 to 12 cores</td><td>More cores mainly help if you analyse without a graphics card. Then 24 cores were almost twice as fast
+      as 8.</td></tr>
+      <tr><td>3. Memory (RAM)</td><td>32 GB. With 16 GB, 8 workers can still analyse 25 megapixel images.</td><td>64 GB for more than 12 workers
+      with very large images. High-speed cameras record into the RAM: see the page of your camera in
+      the <a href="https://www.pivlab.de/wiki/5-camera-setup/" target="_blank" rel="noopener">camera setup</a>.</td></tr>
+      <tr><td>4. Disk</td><td>An NVMe SSD. A normal hard disk is too slow to deliver large images in time.</td><td>Choose the size for your
+      recordings, not for speed.</td></tr>
+      <tr><td>Operating system</td><td>Windows, because compiled Rust does not run on Mac and Linux.</td><td>–</td></tr>
+    </table>
+    <table class="ref">
+      <caption><strong>Two computers compared, in image pairs per second (higher is better).</strong> Measured with the same 100 image
+      pairs of 25 megapixels and the same settings, with one worker per core.</caption>
+      <tr><th>Computer</th><th>Processor</th><th>Graphics card</th><th>RAM</th><th>Image pairs per second</th></tr>
+      <tr><td>Desktop</td><td>Intel Core i9-14900K, 24 cores</td><td>NVIDIA RTX 5060 Ti, 8&nbsp;GB</td><td>128&nbsp;GB</td><td>8.3 (12 s for all)</td></tr>
+      <tr><td>Laptop</td><td>AMD Ryzen 9 5900HS, 8 cores</td><td>NVIDIA RTX 3050 Ti Laptop, 4&nbsp;GB</td><td>16&nbsp;GB</td><td>3.3 (30 s for all)</td></tr>
+    </table>
+    <p>The older laptop has a third of the cores and an eighth of the RAM, but it still reaches 40 % of the speed of the desktop
+    computer. If you already have a computer with a suitable graphics card, run the <a href="#speed-test">speed test</a> before you
+    buy a new one.</p>
   </article>
 
   <script src="../assets/js/nav.js"></script>

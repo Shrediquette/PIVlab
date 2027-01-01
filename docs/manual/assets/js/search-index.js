@@ -261,6 +261,12 @@ window.MANUAL_SEARCH = [
     text: "benchmark image pairs per second vectors per second megapixels rtx i9"
   },
   {
+    title: "Which computer should I buy for PIV?",
+    href: "pages/speed.html", hash: "computer",
+    section: "Analysis",
+    text: "computer pc laptop workstation buy recommendation hardware requirements graphics card processor cores ram memory nvme ssd"
+  },
+  {
     title: "Export — still image or animation",
     href: "pages/export.html", hash: "image",
     section: "Data",
