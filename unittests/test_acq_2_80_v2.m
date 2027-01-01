@@ -31,7 +31,6 @@ h = start_capture_gui(folder, 1, 1, 8);
 verifyEqual(testCase, gui.retr('camera_type'), 'OPTOcam_2_80_v2');
 verifyEqual(testCase, gui.retr('max_cam_res'), [1936 1216]);
 verifyEqual(testCase, get(h.ac_fps, 'String')', {'160' '100' '80' '60' '50' '25' '5'});
-verifyEqual(testCase, gui.retr('blind_time'), 107, '8 bit');
 verifyEqual(testCase, gui.retr('min_allowed_interframe'), 117);
 verifyEqual(testCase, get(h.ac_stereo, 'Enable'), 'on', 'stereo acquisition possible');
 % timing of the synchronizer: normal_shutter (two triggers per pair), exposure = period - blind time
@@ -60,7 +59,6 @@ apply = findobj(fh, 'tag', 'apply_btn');
 apply.Callback(apply, []);
 verifyEqual(testCase, gui.camera_setting('OPTOcam_2_80_v2_bits'), 12);
 verifyEqual(testCase, gui.camera_setting('OPTOcam_2_80_v2_gain'), 48, 'gain clamped');
-verifyEqual(testCase, gui.retr('blind_time'), 133, '12 bit');
 verifyEqual(testCase, gui.retr('min_allowed_interframe'), 143);
 gui.set_camera_setting('OPTOcam_2_80_v2_bits', 8);
 gui.set_camera_setting('OPTOcam_2_80_v2_gain', 0);

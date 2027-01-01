@@ -147,7 +147,7 @@ function [z,s,exitflag] = smoothn(varargin)
 %   href="matlab:web('http://www.biomecardio.com/matlab/smoothn.html')">website</a> for more details about SMOOTHN 
 
 % Check input arguments
-error(nargchk(1,10,nargin));
+narginchk(1,10)
 
 %% Test & prepare the variables
 %---

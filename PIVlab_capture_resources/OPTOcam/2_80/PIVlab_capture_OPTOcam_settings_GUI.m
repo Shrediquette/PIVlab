@@ -142,10 +142,8 @@ pause(0.01)
 OPTOcam_bits=gui.camera_setting('OPTOcam_bits');
 if OPTOcam_bits==8
 	put('min_allowed_interframe',62); %8bit
-	put('blind_time',44);
 elseif OPTOcam_bits==12
 	put('min_allowed_interframe',128); %12bit
-	put('blind_time',96);
 end
 
 

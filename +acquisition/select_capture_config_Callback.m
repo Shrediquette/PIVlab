@@ -63,7 +63,6 @@ if strcmp(camera_type,'pco_pixelfly') % ILA.piv nano / pco pixelfly with evergre
 	avail_freqs={'5' '3' '1.5' '1'};
 	gui.put('max_cam_res',[1392,1040]);
 	gui.put('min_allowed_interframe',10);
-	gui.put('blind_time',1);
 	set(handles.ac_fps,'string',avail_freqs);
 	%if get(handles.ac_fps,'value') > numel(avail_freqs)
 	if ~strcmp(config_key,old_setting)
@@ -86,7 +85,6 @@ elseif strcmp(camera_type,'pco_panda')% pco panda with evergreen or LD-PS
 
 	gui.put('max_cam_res',[5120,5120]);
 	gui.put('min_allowed_interframe',10);
-	gui.put('blind_time',1);
 	set(handles.ac_fps,'string',avail_freqs);
 	%if get(handles.ac_fps,'value') > numel(avail_freqs)
 	if ~strcmp(config_key,old_setting)
@@ -101,7 +99,6 @@ elseif strcmp(camera_type,'pco_edge26')% pco edge 26ds clhs with LD-PS
 	avail_freqs={'750' '300' '180' '100' '70' '25'};
 	gui.put('max_cam_res',[5120,5120]);
 	gui.put('min_allowed_interframe',5);
-	gui.put('blind_time',1);
 	set(handles.ac_fps,'string',avail_freqs);
 	%if get(handles.ac_fps,'value') > numel(avail_freqs)
 	if ~strcmp(config_key,old_setting)
@@ -118,7 +115,6 @@ elseif strcmp(camera_type,'chronos') % chronos LD-PS
 	avail_freqs={'850' '600' '500' '400' '300' '200' '150' '100' '70' '50' '25' '10'};
 	gui.put('max_cam_res',[1280,1024]);
 	gui.put('min_allowed_interframe',20);
-	gui.put('blind_time',6);
 	set(handles.ac_fps,'string',avail_freqs);
 	%if get(handles.ac_fps,'value') > numel(avail_freqs)
 	if ~strcmp(config_key,old_setting)
@@ -135,7 +131,6 @@ elseif strcmp(camera_type,'basler') % basler
 	avail_freqs={'168' '100' '75' '60' '50' '25' '10'};
 	gui.put('max_cam_res',[2048,1088]);
 	gui.put('min_allowed_interframe',150);
-	gui.put('blind_time',130);
 	set(handles.ac_fps,'string',avail_freqs);
 	%if get(handles.ac_fps,'value') > numel(avail_freqs)
 	if ~strcmp(config_key,old_setting)
@@ -152,7 +147,6 @@ elseif strcmp(camera_type,'flir') % Flir
 	avail_freqs={'60' '50' '40' '30' '20' '10'};
 	gui.put('max_cam_res',[1440,1080]);
 	gui.put('min_allowed_interframe',470);
-	gui.put('blind_time',425);
 	set(handles.ac_fps,'string',avail_freqs);
 	%if get(handles.ac_fps,'value') > numel(avail_freqs)
 	if ~strcmp(config_key,old_setting)
@@ -174,10 +168,8 @@ elseif strcmp(camera_type,'OPTOcam') % OPTOcam 2/80 (detected)
 
 	if OPTOcam_bits==8
 		gui.put('min_allowed_interframe',62); %8bit
-		gui.put('blind_time',44);
 	elseif OPTOcam_bits==12
 		gui.put('min_allowed_interframe',128); %12bit
-		gui.put('blind_time',96);
 	end
 	set(handles.ac_fps,'string',avail_freqs);
 	%if get(handles.ac_fps,'value') > numel(avail_freqs)
@@ -202,9 +194,8 @@ elseif strcmp(camera_type,'OPTOcam_20_9') % OPTOcam 20/9 (detected, double-frame
 	%The absolute floor is the trigger delay jitter + the frame gap; the real minimum also
 	%depends on the laser pulse length and is checked again in piv_capture_Callback.
 	T209 = PIVlab_capture_OPTOcam_20_9_timing(OPTOcam_20_9_bits,1000,0);
-	gui.put('blind_time',T209.gap);
 	%GUI limit: a "clean" number (15 us in 8 bit, 20 us in 12 bit) above the physical floor; the timing model is unchanged.
-	%The same three values are refreshed by PIVlab_capture_OPTOcam_20_9_settings_GUI when the bit depth changes.
+	%The same two values are refreshed by PIVlab_capture_OPTOcam_20_9_settings_GUI when the bit depth changes.
 	gui.put('min_allowed_interframe',max(T209.min_interframe_gui,ceil(T209.min_off_time)));
 	gui.put('max_allowed_interframe',floor(T209.max_interframe));
 	set(handles.ac_fps,'string',avail_freqs);
@@ -226,7 +217,6 @@ elseif strcmp(camera_type,'OPTOcam_2_80_v2') % OPTOcam 2/80 v2 (detected; one fr
 	%the same values are refreshed by PIVlab_capture_OPTOcam_2_80_v2_settings_GUI when the bit depth changes
 	T = PIVlab_capture_OPTOcam_2_80_v2_timing(OPTOcam_2_80_v2_bits);
 	gui.put('min_allowed_interframe',T.min_allowed_interframe);
-	gui.put('blind_time',T.blind_time);
 	set(handles.ac_fps,'string',avail_freqs);
 	if ~strcmp(config_key,old_setting)
 		set(handles.ac_fps,'value',numel(avail_freqs))
@@ -259,7 +249,6 @@ elseif strcmp(camera_type,'OPTRONIS') % OPTRONIS
 			end
 			gui.put('max_cam_res',[1920,1080]);
 			gui.put('min_allowed_interframe',20);
-			gui.put('blind_time',3);
 		case 'Cyclone-1HS-3500-M'
 			if ~verLessThan('matlab','25')
 				avail_freqs={'12200' '9200' '3500' '2000' '1750' '1500' '1000' '500' '250' '100' '50'};
@@ -268,7 +257,6 @@ elseif strcmp(camera_type,'OPTRONIS') % OPTRONIS
 			end
 			gui.put('max_cam_res',[1280,860]);
 			gui.put('min_allowed_interframe',20);
-			gui.put('blind_time',3);
 		case 'Cyclone-25-150-M'
 			if ~verLessThan('matlab','25')
 				avail_freqs={'1000' '650' '300' '145' '100' '75' '50' '20'};
@@ -277,34 +265,28 @@ elseif strcmp(camera_type,'OPTRONIS') % OPTRONIS
 			end
 			gui.put('max_cam_res',[5120,5120]);
 			gui.put('min_allowed_interframe',40);
-			gui.put('blind_time',25);
 		case 'CyclonePlus-25-M'
 			avail_freqs={'1000' '650' '300' '145' '100' '75' '50' '20'};
 			gui.put('max_cam_res',[5120,5120]);
 			gui.put('min_allowed_interframe',40);
-			gui.put('blind_time',25);
 		case 'Cyclone-2-2000-M-bitflow'
 			avail_freqs={'10000' '5000' '2000' '1750' '1500' '1000' '500' '250' '100' '50'};
 			gui.put('max_cam_res',[1920,1080]);
 			gui.put('min_allowed_interframe',20);
-			gui.put('blind_time',3);
 		case 'Cyclone-25-150-M-bitflow'
 			avail_freqs={'1000' '650' '300' '145' '100' '75' '50' '20'};
 			gui.put('max_cam_res',[5120,5120]);
 			gui.put('min_allowed_interframe',40);
-			gui.put('blind_time',25);
 		case 'CyclonePlus-25-M-bitflow'
 			avail_freqs={'1000' '650' '300' '145' '100' '75' '50' '20'};
 			gui.put('max_cam_res',[5120,5120]);
 			gui.put('min_allowed_interframe',40);
-			gui.put('blind_time',25);
 		otherwise
 			gui.custom_msgbox('error',getappdata(0,'hgui'),'No camera found',{'No camera found. Is it connected and powered on?' 'Is the ''Image Acquisition Toolbox Support Package for GenICam Interface'' or the BitFlow MATLAB IMAQ Adaptor installed?'},'modal');
 			disp('Camera detection unsuccesful.')
 			avail_freqs={'2000' '1750' '1500' '1000' '500' '250' '100' '50'};
 			gui.put('max_cam_res',[1920,1080]);
 			gui.put('min_allowed_interframe',20);
-			gui.put('blind_time',3);
 	end
 	if str2double(get(handles.ac_expo,'string')) > 49
 		set(handles.ac_expo,'string','49'); %at least the cyclone 2-2000-m has a max exposure time of 49.99 ms. So default 50 ms will result in error message.
@@ -336,7 +318,6 @@ elseif strcmp(camera_type,'webcam')
 		avail_freqs={'25'}; %random numbers
 		gui.put('max_cam_res',[640,480]); %random numbers
 		gui.put('min_allowed_interframe',1000); %random numbers
-		gui.put('blind_time',1000); %random numbers
 		set(handles.ac_fps,'string',avail_freqs);
 		%if get(handles.ac_fps,'value') > numel(avail_freqs)
 		if ~strcmp(config_key,old_setting)

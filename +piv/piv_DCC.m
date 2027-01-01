@@ -131,17 +131,13 @@ for j = miniy:step:maxiy %vertical loop
                 y=y(1:1);
             end
             if isnan(y)==0 & isnan(x)==0
-                try
-                    if subpixfinder==1
-                        [vector] = SUBPIXGAUSS (result_conv,interrogationarea,x,y,SubPixOffset);
-                    elseif subpixfinder==2
-                        [vector] = SUBPIX2DGAUSS (result_conv,interrogationarea,x,y,SubPixOffset);
-                    end
-                catch
-                    vector=[NaN NaN]; %if something goes wrong with cross correlation.....
+                if subpixfinder==1
+                    [vector] = SUBPIXGAUSS (result_conv,interrogationarea,x,y,SubPixOffset);
+                elseif subpixfinder==2
+                    [vector] = SUBPIX2DGAUSS (result_conv,interrogationarea,x,y,SubPixOffset);
                 end
             else
-                vector=[NaN NaN]; %if something goes wrong with cross correlation.....
+                vector=[NaN NaN]; %no correlation peak (image area without contrast)
             end
         else %if mask was not 0 then
             vector=[NaN NaN];
@@ -176,7 +172,7 @@ utable(vtable>interrogationarea/1.5)=NaN;
 
 
 function [vector] = SUBPIXGAUSS (result_conv,interrogationarea,x,y,SubPixOffset)
-if (x <= (size(result_conv,1)-1)) && (y <= (size(result_conv,1)-1)) && (x >= 1) && (y >= 1)
+if (x <= (size(result_conv,1)-1)) && (y <= (size(result_conv,1)-1)) && (x >= 2) && (y >= 2) %the fit needs the neighbours of the peak
     %the following 8 lines are copyright (c) 1998, Uri Shavit, Roi Gurka, Alex Liberzon, Technion – Israel Institute of Technology
     %http://urapiv.wordpress.com
     f0 = log(result_conv(y,x));
@@ -196,7 +192,7 @@ else
 end
 
 function [vector] = SUBPIX2DGAUSS (result_conv,interrogationarea,x,y,SubPixOffset)
-if (x <= (size(result_conv,1)-1)) && (y <= (size(result_conv,1)-1)) && (x >= 1) && (y >= 1)
+if (x <= (size(result_conv,1)-1)) && (y <= (size(result_conv,1)-1)) && (x >= 2) && (y >= 2) %the fit needs the neighbours of the peak
     c10=zeros(3,3);
     c01=c10;
     c11=c10;

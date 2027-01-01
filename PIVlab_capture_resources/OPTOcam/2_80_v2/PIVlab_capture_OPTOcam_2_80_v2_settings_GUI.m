@@ -123,7 +123,6 @@ gui.set_camera_setting('OPTOcam_2_80_v2_bits',OPTOcam_bits);
 
 %% pulse distance limits depend on the bit depth (same values as in select_capture_config_Callback)
 T = PIVlab_capture_OPTOcam_2_80_v2_timing(OPTOcam_bits);
-put('blind_time',T.blind_time);
 put('min_allowed_interframe',T.min_allowed_interframe);
 
 %% gain: numeric field, clamped to the camera's 0-48 dB range

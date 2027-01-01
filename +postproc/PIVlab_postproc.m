@@ -37,65 +37,40 @@ if numel(valid_vel)>0 %velocity limits were activated
     u(v*calv>vmax)=NaN;
 end
 %% local median check
-if do_local_median==1
-    try
-        nanMask_u = isnan(u); % Define nan mask
-        nanMask_v = isnan(v); % Define nan mask
+if do_local_median==1 && numel(u)>1 %a single vector has no neighbours
+    nanMask_u = isnan(u); % Define nan mask
+    nanMask_v = isnan(v); % Define nan mask
 
-        u=misc.inpaint_nans(u); %Median only works when there are no nans
-        v=misc.inpaint_nans(v);
+    u=misc.inpaint_nans(u); %Median only works when there are no nans
+    v=misc.inpaint_nans(v);
 
-        %Westerweel & Scarano (2005): Universal Outlier detection for PIV data
-        eps = 0.1; % Estimated measurement noise level (in pixel units)
-        b = 2;  % Neighborhood radius for median filter
+    %Westerweel & Scarano (2005): Universal Outlier detection for PIV data
+    eps = 0.1; % Estimated measurement noise level (in pixel units)
+    b = 2;  % Neighborhood radius for median filter
 
-        % Apply median filter to get neighborhood medians
-        MedianU = medfilt2(u, [2*b + 1, 2*b + 1],'symmetric');
-        MedianV = medfilt2(v, [2*b + 1, 2*b + 1],'symmetric');
+    % Apply median filter to get neighborhood medians
+    MedianU = medfilt2(u, [2*b + 1, 2*b + 1],'symmetric');
+    MedianV = medfilt2(v, [2*b + 1, 2*b + 1],'symmetric');
 
-        % Calculate fluctuations with respect to the median
-        FluctU = u - MedianU;
-        FluctV = v - MedianV;
+    % Calculate fluctuations with respect to the median
+    FluctU = u - MedianU;
+    FluctV = v - MedianV;
 
-        % Calculate the median (absolute) values of the residuals
-        MedianResU = medfilt2(abs(FluctU), [2*b + 1, 2*b + 1],'symmetric');
-        MedianResV = medfilt2(abs(FluctV), [2*b + 1, 2*b + 1],'symmetric');
+    % Calculate the median (absolute) values of the residuals
+    MedianResU = medfilt2(abs(FluctU), [2*b + 1, 2*b + 1],'symmetric');
+    MedianResV = medfilt2(abs(FluctV), [2*b + 1, 2*b + 1],'symmetric');
 
-        % Calculate normalized fluctuations
-        NormFluctU = abs(FluctU ./ (MedianResU + eps));
-        NormFluctV = abs(FluctV ./ (MedianResV + eps));
+    % Calculate normalized fluctuations
+    NormFluctU = abs(FluctU ./ (MedianResU + eps));
+    NormFluctV = abs(FluctV ./ (MedianResV + eps));
 
-        % Combine normalized fluctuations
-        Info = sqrt(NormFluctU.^2 + NormFluctV.^2) > neigh_thresh;  % Logical array indicating outliers
-        u(Info) = NaN;
-        v(Info) = NaN;
-        %restore nans from previous filters
-        u(nanMask_u)=NaN;
-        v(nanMask_v)=NaN;
-    catch ME
-        disp('wrong')
-        %old code
-        neigh_filt=medfilt2(u,[3,3],'symmetric');
-        try
-            neigh_filt=misc.inpaint_nans(neigh_filt);
-        catch %above will fail if all vectos are filtered out before.
-            neigh_filt=NaN(size(neigh_filt));
-        end
-        neigh_filt=abs(neigh_filt-u);
-        u(neigh_filt>neigh_thresh)=nan;
-
-        neigh_filt=medfilt2(v,[3,3],'symmetric');
-        try
-            neigh_filt=misc.inpaint_nans(neigh_filt);
-        catch %above will fail if all vectos are filtered out before.
-            neigh_filt=NaN(size(neigh_filt));
-        end
-        neigh_filt=abs(neigh_filt-v);
-        v(neigh_filt>neigh_thresh)=nan;
-        disp('error running normalized median test. Using standard median test.')
-        disp (ME.message)
-        disp (ME.stack(1))
-    end
+    % Combine normalized fluctuations
+    Info = sqrt(NormFluctU.^2 + NormFluctV.^2) > neigh_thresh;  % Logical array indicating outliers
+    u(Info) = NaN;
+    v(Info) = NaN;
+    %restore nans from previous filters
+    u(nanMask_u)=NaN;
+    v(nanMask_v)=NaN;
 end
 %% stddev check
 if do_stdev_check==1

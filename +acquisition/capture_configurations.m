@@ -6,7 +6,8 @@ function configurations = capture_configurations
 %   laser   'diode' (PIVlab LD-PS), 'NdYAG' (SimpleSync + Nd:YAG) or 'none'
 %   camera  the camera_type. 'OPTOcam_detect': one of the OPTOcam types, the connected model is detected in
 %           select_capture_config_Callback.
-%A new camera also needs its settings in select_capture_config_Callback, camera_bits and piv_capture_Callback.
+%A new camera also needs its settings in select_capture_config_Callback, camera_bits, camera_blind_time and
+%piv_capture_Callback.
 configurations = struct('text', {}, 'name', {}, 'laser', {}, 'camera', {});
 %configurations(end+1) = entry('Nd:YAG (SimpleSync) + pco.pixelfly usb', 'ndyag_pco_pixelfly', 'NdYAG', 'pco_pixelfly');
 %configurations(end+1) = entry('Nd:YAG (SimpleSync) + pco.panda 26 DS',  'ndyag_pco_panda',    'NdYAG', 'pco_panda');

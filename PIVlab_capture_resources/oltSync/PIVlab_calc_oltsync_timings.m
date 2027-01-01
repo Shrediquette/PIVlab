@@ -11,27 +11,23 @@ else
 	camera_principle='normal_shutter';
 end
 
+blind_time = acquisition.camera_blind_time(camera_type,camera_sub_type,bitrate); %[us], stored only there
+
+%cam_delay: trigger -> start of the exposure [us]
 if strcmp(camera_type,'OPTOcam')
-	if isempty(bitrate)
-		bitrate=8;
-	end
-	if bitrate == 8
-		blind_time=44;
+	if isempty(bitrate) || bitrate == 8
 		cam_delay=17;
 	else
-		blind_time=96;
 		cam_delay=32;
 	end
 end
 
 if strcmp(camera_type,'OPTOcam_2_80_v2')
 	T280v2 = PIVlab_capture_OPTOcam_2_80_v2_timing(bitrate); %normal_shutter, constants in one place
-	blind_time = T280v2.blind_time;
 	cam_delay = T280v2.cam_delay;
 end
 
 if strcmp(camera_type,'pco_pixelfly')
-	blind_time=2;
 	cam_delay=3;
 end
 
@@ -40,66 +36,38 @@ if strcmp(camera_type,'OPTOcam_20_9')
 	%Line4 = trigger) and the pulse placement live in ONE place, so that the synchronizer
 	%timing and the camera exposure setting can never drift apart:
 	T209 = PIVlab_capture_OPTOcam_20_9_timing(bitrate,interframe,laser_energy);
-	blind_time = T209.gap;      %gap between frame 1 and frame 2 [us] (measured, constant)
 	cam_delay  = T209.D_min;    %minimum (best case) trigger delay [us] (measured)
 end
 
 if strcmp(camera_type,'pco_panda')
-	blind_time=2;
 	cam_delay=3;
 end
 
 if strcmp(camera_type,'pco_edge26')
-    blind_time=2;
 	cam_delay=2;
 end
 
 if strcmp(camera_type,'chronos')
-	blind_time=8;
 	cam_delay=4;
 end
 
 if strcmp(camera_type,'basler')
-	blind_time=130;
 	cam_delay=10;
 end
 
 if strcmp(camera_type,'flir')
-	blind_time=425;
-    cam_delay=50;
+	cam_delay=50;
 end
 
 if strcmp(camera_type,'OPTRONIS')
-    if isempty(camera_sub_type)
-        camera_sub_type=''; %empty string
-    end
-    switch camera_sub_type
-        case {'Cyclone-2-2000-M', 'Cyclone-2-2000-M-bitflow'}
-            if isempty(bitrate)
-                bitrate=8;
-            end
-            if bitrate == 8
-                blind_time=8;
-                cam_delay=3;
-            end
-            if bitrate == 10
-                blind_time=8;
-                cam_delay=3;
-            end
-        case 'Cyclone-1HS-3500-M'
-            blind_time=3;
-            cam_delay=3;
-        case {'Cyclone-25-150-M', 'Cyclone-25-150-M-bitflow'}
-            blind_time=27;
-            cam_delay=3;
-        case {'CyclonePlus-25-M', 'CyclonePlus-25-M-bitflow'}
-            blind_time=27; %same values as the Cyclone-25-150-M
-            cam_delay=3;
-        otherwise
-            gui.custom_msgbox('error',getappdata(0,'hgui'),'Error','This camera sub type is not known.','modal');
-            blind_time=8;
-            cam_delay=3;
-    end
+	cam_delay=3; %the same for all types
+	if isempty(camera_sub_type)
+		camera_sub_type=''; %empty string
+	end
+	if ~any(strcmp(camera_sub_type,{'Cyclone-2-2000-M','Cyclone-2-2000-M-bitflow','Cyclone-1HS-3500-M', ...
+			'Cyclone-25-150-M','Cyclone-25-150-M-bitflow','CyclonePlus-25-M','CyclonePlus-25-M-bitflow'}))
+		gui.custom_msgbox('error',getappdata(0,'hgui'),'Error','This camera sub type is not known.','modal');
+	end
 end
 
 if strcmp(camera_principle,'normal_shutter')

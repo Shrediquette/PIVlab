@@ -4,11 +4,8 @@ selected_fps_value = get(handles.ac_fps,'Value');
 selected_fps_string = get(handles.ac_fps,'String');
 selected_fps=str2double(selected_fps_string{selected_fps_value});
 if get(handles.ac_enable_straddling_figure, 'Value')==1
-	blind_time=gui.retr('blind_time');
-	if isempty(blind_time)
-		blind_time=1;
-	end
 	camera_type=gui.retr('camera_type');
+	blind_time=acquisition.camera_blind_time(camera_type,gui.retr('camera_sub_type'),acquisition.camera_bits(camera_type));
 
 	if strcmp(camera_type,'pco_panda') || strcmp(camera_type,'pco_pixelfly') || strcmp(camera_type,'pco_edge26') || strcmp(camera_type,'OPTOcam_20_9')
 		is_dbl_shutter = 1;

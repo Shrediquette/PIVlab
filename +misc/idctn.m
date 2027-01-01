@@ -46,7 +46,7 @@ function [y,w] = idctn(y,w)
 %   reused in the next calls.
 % ----------
 
-error(nargchk(1,2,nargin))
+narginchk(1,2)
 
 y = double(y);
 sizy = size(y);
