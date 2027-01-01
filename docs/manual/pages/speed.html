@@ -21,6 +21,8 @@
       <li>Run the <a href="#speed-test">speed test</a> once. It finds the right number of workers for your computer.</li>
       <li>Look at the lines <span class="ui">Version</span> and <span class="ui">Graphics card</span> in the
       <a href="piv-settings.html#shared">PIV settings</a>. They show what PIVlab uses with your settings, and why.</li>
+      <li>Close other programs that use the memory of the graphics card, above all a second MATLAB. In our measurement, a
+      forgotten MATLAB increased the time for 100 image pairs of 25 megapixels from 8 to 12 seconds.</li>
       <li>Set a <a href="roi.html">region of interest</a> if you do not need the whole image.</li>
       <li>Save your images as uncompressed TIFF files with 8 or 16 bit. PIVlab reads them fastest.</li>
       <li>In <a href="command-line.html">scripts</a>, use
@@ -175,8 +177,8 @@
       paying for more.</caption>
       <tr><th>Part</th><th>Enough for most users</th><th>When more is worth it</th></tr>
       <tr><td>1. Graphics card</td><td>A mid-range NVIDIA card with 8 GB of its own memory, e.g. from the RTX 5060 class. In our measurements, the card was
-      about 3.5 times as fast as a 24-core processor alone.</td><td>More than 8 GB hardly helps, because at most 12 workers use the card at the same
-      time. We have not measured faster cards.</td></tr>
+      about 3.5 times as fast as a 24-core processor alone.</td><td>12 or 16 GB give a reserve if other programs use the card at the same time. PIVlab itself
+      needs up to about 6 GB. We have not measured faster cards.</td></tr>
       <tr><td>2. Processor</td><td>8 to 12 cores</td><td>More cores mainly help if you analyse without a graphics card. Then 24 cores were almost twice as fast
       as 8.</td></tr>
       <tr><td>3. Memory (RAM)</td><td>32 GB. With 16 GB, 8 workers can still analyse 25 megapixel images.</td><td>64 GB for more than 12 workers
@@ -190,11 +192,11 @@
       <caption><strong>Two computers compared, in image pairs per second (higher is better).</strong> Measured with the same 100 image
       pairs of 25 megapixels and the same settings, with one worker per core.</caption>
       <tr><th>Computer</th><th>Processor</th><th>Graphics card</th><th>RAM</th><th>Image pairs per second</th></tr>
-      <tr><td>Desktop</td><td>Intel Core i9-14900K, 24 cores</td><td>NVIDIA RTX 5060 Ti, 8&nbsp;GB</td><td>128&nbsp;GB</td><td>8.3 (12 s for all)</td></tr>
+      <tr><td>Desktop</td><td>Intel Core i9-14900K, 24 cores</td><td>NVIDIA RTX 5060 Ti, 8&nbsp;GB</td><td>128&nbsp;GB</td><td>12.5 (8 s for all)</td></tr>
       <tr><td>Laptop</td><td>AMD Ryzen 9 5900HS, 8 cores</td><td>NVIDIA RTX 3050 Ti Laptop, 4&nbsp;GB</td><td>16&nbsp;GB</td><td>3.3 (30 s for all)</td></tr>
     </table>
-    <p>The older laptop has a third of the cores and an eighth of the RAM, but it still reaches 40 % of the speed of the desktop
-    computer. If you already have a computer with a suitable graphics card, run the <a href="#speed-test">speed test</a> before you
+    <p>The desktop computer is almost 4 times as fast. But the older laptop, with a small graphics card and 16 GB of RAM, also analyses
+    these large images quickly enough for many measurements. If you already have a computer with a suitable graphics card, run the <a href="#speed-test">speed test</a> before you
     buy a new one.</p>
   </article>
 
