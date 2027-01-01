@@ -1,22 +1,16 @@
 function open_pool = ask_parallel_pool
 %ASK_PARALLEL_POOL Question at the start of PIVlab: open a parallel pool, and with how many workers?
 %   open_pool = misc.ask_parallel_pool
-% The number of workers is remembered (preference 'parallel_workers', see misc.parallel_workers). The
-% automatic number is not stored: it stays automatic.
+% The number of workers is remembered (misc.set_parallel_workers).
 open_pool = false;
 if isequal(getappdata(0, 'PIVlabTestMode'), true)
     return % no questions
 end
 [workers, automatic, cores] = misc.parallel_workers;
-width = 430;
-height = 200;
-fig = figure('Units', 'pixels', 'Position', [0 0 width height], 'MenuBar', 'none', 'ToolBar', 'none', ...
+fig = figure('Units', 'pixels', 'Position', [0 0 430 200], 'MenuBar', 'none', 'ToolBar', 'none', ...
     'NumberTitle', 'off', 'Name', 'Open parallel pool?', 'Resize', 'off', 'WindowStyle', 'modal', ...
     'IntegerHandle', 'off', 'Visible', 'off', 'CloseRequestFcn', @answer_no, 'Tag', 'parallel_pool_dialog');
-hgui = getappdata(0, 'hgui');
-main = getpixelposition(hgui);
-set(fig, 'Position', [main(1) + (main(3) - width) / 2, main(2) + (main(4) - height) / 2, width, height])
-movegui(fig, 'onscreen')
+gui.center_on_main_window(fig)
 uicontrol(fig, 'Style', 'text', 'Position', [20 118 390 70], 'HorizontalAlignment', 'left', 'String', ...
     {'PIVlab can be run with parallel computing.', '', '- Recommended when processing multiple images.', ...
     '- Not required when acquiring images or processing mp4 and avi files.'});
@@ -34,6 +28,7 @@ no_button = uicontrol(fig, 'Style', 'pushbutton', 'String', 'No', 'Position', [3
 set(fig, 'Visible', 'on')
 uicontrol(no_button) % default button, as before
 uiwait(fig)
+hgui = getappdata(0, 'hgui');
 if isgraphics(hgui)
     figure(hgui) % focus back to the PIVlab window
 end
@@ -48,11 +43,7 @@ end
 
     function answer_yes(~, ~)
         check_number
-        number = str2double(get(workers_edit, 'String'));
-        if number == automatic
-            number = [];
-        end
-        gui.set_preference('parallel_workers', number)
+        misc.set_parallel_workers(str2double(get(workers_edit, 'String')))
         open_pool = true;
         delete(fig) % ends uiwait
     end

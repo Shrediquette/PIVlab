@@ -4,11 +4,11 @@ function n = gpu_workers(s, image_size, pool_size)
 %   s            settings struct of piv.analyze_pair
 %   image_size   [rows columns]
 %   pool_size    optional: use only so many workers of the pool
-%   n            0: only one MATLAB should use the graphics card, see piv.analyze_pairs
+%   n            0: only one MATLAB should use the graphics card (always with the MATLAB version), see piv.analyze_pairs
 n = 0;
 [ok, ~, memory] = piv_rust.gpu_available;
 pool = gcp('nocreate');
-if ~ok || isempty(pool)
+if ~ok || isempty(pool) || ~piv.uses_rust(s)
     return
 end
 if nargin < 3
@@ -16,6 +16,7 @@ if nargin < 3
 end
 % other programs use the graphics card, too. If its memory is full, everything gets very slow
 piv_rust.release_gpu
+wait(piv_rust.release_workers) % they still have memory if an analysis was stopped by an error
 wanted = min(pool_size, 12); % more than 12 are not faster
 n = number_that_fits(s, image_size, memory, wanted);
 if n < wanted && wanted >= 4 && piv.release_matlab_card

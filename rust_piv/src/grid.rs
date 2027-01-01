@@ -20,6 +20,9 @@ impl Grid {
     pub fn col(&self, x: usize) -> &[f32] {
         &self.d[x * self.h..(x + 1) * self.h]
     }
+    pub fn picture(&self) -> Picture<'_> {
+        Picture { h: self.h, w: self.w, values: Values::Single(&self.d) }
+    }
 }
 
 /// An image as MATLAB stores it: h x w values
@@ -72,9 +75,17 @@ impl Picture<'_> {
     }
 
     pub fn with_margin(&self, pad: usize, margin: f32) -> Grid {
-        let mut g = Grid::new(self.h + 2 * pad, self.w + 2 * pad);
-        g.d.par_chunks_mut(self.h + 2 * pad).enumerate().with_min_len(32).for_each(|(x, c)| self.column_with_margin(x, pad, margin, c));
+        let mut g = Grid::default();
+        self.with_margin_to(pad, margin, &mut g);
         g
+    }
+
+    pub fn with_margin_to(&self, pad: usize, margin: f32, g: &mut Grid) {
+        let (h, w) = (self.h + 2 * pad, self.w + 2 * pad);
+        if (g.h, g.w) != (h, w) {
+            *g = Grid::new(h, w);
+        }
+        g.d.par_chunks_mut(h).enumerate().with_min_len(32).for_each(|(x, c)| self.column_with_margin(x, pad, margin, c));
     }
 
     /// Column x of the image with a margin

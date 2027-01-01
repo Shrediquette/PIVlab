@@ -58,24 +58,24 @@ function test_speed_test(testCase)
 testCase.verifyEqual(misc.fewest_fast_workers([0 2 4 8 16], [1 2 3.9 4 3]), 4);
 testCase.verifyEqual(misc.fewest_fast_workers([0 2], [5 3]), 0);
 % the processor is only recommended if it is clearly faster than the graphics card
-names = {'MATLAB', 'MATLAB, graphics card', 'Compiled Rust', 'Compiled Rust, graphics card'};
-best = misc.speed_recommendation(names, [0 2 8], [1 1 2; 3 3 3; 4 3 20; 9 10 10]);
-testCase.verifyEqual(best, struct('version', 'Compiled Rust', 'workers', 8, 'card', false, 'speed', 20));
-best = misc.speed_recommendation(names, [0 2 8], [1 1 2; 3 3 3; 4 3 10; 4 6 10]);
-testCase.verifyEqual(best, struct('version', 'Compiled Rust, graphics card', 'workers', 8, 'card', true, 'speed', 10));
-best = misc.speed_recommendation({'MATLAB'}, 0, 5);
-testCase.verifyEqual(best, struct('version', 'MATLAB', 'workers', 0, 'card', true, 'speed', 5));
+four = struct('rust', {0 0 1 1}, 'card', {0 1 0 1});
+best = misc.speed_recommendation(four, [0 2 8], [1 1 2; 3 3 3; 4 3 20; 9 10 10]);
+testCase.verifyEqual(best, struct('workers', 8, 'card', false));
+best = misc.speed_recommendation(four, [0 2 8], [1 1 2; 3 3 3; 4 3 10; 4 6 10]);
+testCase.verifyEqual(best, struct('workers', 8, 'card', true));
+best = misc.speed_recommendation(four(1), 0, 5);
+testCase.verifyEqual(best, struct('workers', 0, 'card', true));
 versions = misc.speed_versions("fft");
-testCase.verifyEqual(versions{1}, 'MATLAB');
+testCase.verifyEqual(versions(1).name, 'MATLAB');
 src = misc.speed_images(testCase.TestData.Dir, [400 400]);
 if misc.has_toolbox('Parallel Computing Toolbox')
     misc.pivparpool('close')
     misc.pivparpool('open', 3)
-    testCase.verifyTrue(isnan(misc.measure_speed(src, misc.speed_settings("fft", versions{1}), 2, 20, @cancel_at_once)));
+    testCase.verifyTrue(isnan(misc.measure_speed(src, misc.speed_settings("fft", versions(1)), 2, 20, @cancel_at_once)));
 end
 for algorithm = ["fft" "lsm"]
     for k = 1:numel(versions)
-        s = misc.speed_settings(algorithm, versions{k});
+        s = misc.speed_settings(algorithm, versions(k));
         testCase.verifyGreaterThan(misc.measure_speed(src, s, 0, 0), 0);
         if misc.has_toolbox('Parallel Computing Toolbox')
             testCase.verifyGreaterThan(misc.measure_speed(src, s, 2, 0), 0);

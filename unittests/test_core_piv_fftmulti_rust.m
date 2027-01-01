@@ -147,16 +147,15 @@ function test_image_in_parts(testCase)
 testCase.assumeTrue(piv_rust.gpu_available, 'no suitable graphics card');
 A = repmat(testCase.TestData.A, 7, 6);
 B = repmat(testCase.TestData.B, 7, 6);
+images = {A, B; single(A) / 255, single(B) / 255}; % two ways to the graphics card
 masked = false(size(A));
 masked(300:600, 500:1500) = true;
 s = {'interrogationarea', 64, 'step', 32, 'passes', 3, 'int2', 32, 'int3', 16, 'mask_inpt', masked};
 options = {{}, {'do_linear_correlation', 1, 'repeat', 1, 'imdeform', '*spline'}};
 for k = 1:2
 	for type = 1:2
-		if type == 2 % other way to the graphics card
-			A = single(A) / 255;
-			B = single(B) / 255;
-		end
+		A = images{type, 1};
+		B = images{type, 2};
 		r = cell(1, 5);
 		g = cell(1, 5);
 		[r{:}] = piv_rust.piv_FFTmulti('image1', A, 'image2', B, s{:}, options{k}{:});
@@ -170,8 +169,6 @@ for k = 1:2
 		testCase.verifyLessThan(max(median(d, 1, 'omitnan')), 1e-3, name); % every column of vectors
 		testCase.verifyLessThan(mean(d(:) > 0.01), 0.002, name);
 	end
-	A = repmat(testCase.TestData.A, 7, 6);
-	B = repmat(testCase.TestData.B, 7, 6);
 end
 end
 

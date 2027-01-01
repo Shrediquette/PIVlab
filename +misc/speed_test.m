@@ -31,6 +31,7 @@ cancelled = false;
 %% expected duration of the steps in seconds, for the progress bar
 duration = [12, 6, 2 * ones(1, numel(speed))]; % parallel pool, preparation, measurements
 step = 1;
+what = ''; % text about this step
 test_start = tic;
 step_start = tic;
 
@@ -45,7 +46,7 @@ ax.Interactions = [dataTipInteraction, panInteraction, zoomInteraction]; % a cli
 lines = gobjects(1, numel(versions));
 markers = {'o', '^', 's', 'd'};
 for k = 1:numel(versions)
-    lines(k) = plot(ax, workers, speed(k, :), ['-' markers{k}], 'LineWidth', 2, 'MarkerSize', 7, 'DisplayName', versions{k});
+    lines(k) = plot(ax, workers, speed(k, :), ['-' markers{k}], 'LineWidth', 2, 'MarkerSize', 7, 'DisplayName', versions(k).name);
     data_label(lines(k), pairs(k, :))
 end
 grid(ax, 'on')
@@ -92,14 +93,14 @@ if new_pool
         misc.pivparpool('open', pool_before)
     end
 end
-results = struct('workers', workers, 'versions', {versions}, 'speed', speed, 'pairs', pairs, 'cancelled', cancelled);
+results = struct('workers', workers, 'versions', {{versions.name}}, 'speed', speed, 'pairs', pairs, 'cancelled', cancelled);
 if cancelled
     delete(fig)
     return
 end
 set(fig, 'CloseRequestFcn', 'closereq')
 delete(bar_axes)
-set(button, 'String', 'Close', 'Callback', @close_window)
+set(button, 'String', 'Close', 'Callback', 'closereq')
 if ~isempty(failed)
     set(status, 'String', ['The test stopped: ' failed.message])
     disp(['-> Speed test: ' failed.message])
@@ -125,16 +126,16 @@ if already
     set(status, 'String', [text ' These are your current settings.'])
 else
     set(status, 'String', text)
-    set(button, 'String', label, 'Callback', {@use_setting, best, automatic, status})
+    set(button, 'String', label, 'Callback', {@use_setting, best, status})
 end
 
     function measure
         show('Preparing the test...')
         small = misc.speed_images(folder, [400 400]);
         src = misc.speed_images(folder, [2000 2000]);
-        vectors = misc.speed_vectors(src, misc.speed_settings(algorithm, versions{end}));
+        [~, ~, vectors] = misc.speed_worker(src, misc.speed_settings(algorithm, versions(end)), 0);
         for version = 1:numel(versions) % the first analysis of every worker is slower
-            s = misc.speed_settings(algorithm, versions{version});
+            s = misc.speed_settings(algorithm, versions(version));
             misc.measure_speed(small, s, 0, 0);
             if max(workers) > 0
                 misc.measure_speed(small, s, max(workers), 0, @update);
@@ -147,11 +148,11 @@ end
         for i = 1:numel(workers)
             for version = 1:numel(versions)
                 if workers(i) == 0
-                    show(sprintf('%s, no parallel processing', versions{version}))
+                    show(sprintf('%s, no parallel processing', versions(version).name))
                 else
-                    show(sprintf('%s, %d workers', versions{version}, workers(i)))
+                    show(sprintf('%s, %d workers', versions(version).name, workers(i)))
                 end
-                s = misc.speed_settings(algorithm, versions{version});
+                s = misc.speed_settings(algorithm, versions(version));
                 pairs(version, i) = misc.measure_speed(src, s, workers(i), 1, @update);
                 speed(version, i) = pairs(version, i) * vectors;
                 if update()
@@ -165,7 +166,7 @@ end
     end
 
     function show(text)
-        setappdata(fig, 'what', text)
+        what = text;
         update();
     end
 
@@ -191,7 +192,7 @@ end
             set(status, 'String', 'Cancelling...')
         else
             set(status, 'String', sprintf('%s\n%.0f %% done, about %d seconds left. Please do not use the computer during the test.', ...
-                getappdata(fig, 'what'), 100 * fraction, 5 * ceil(remaining / 5)))
+                what, 100 * fraction, 5 * ceil(remaining / 5)))
         end
         drawnow
         stop = cancelled;
@@ -200,10 +201,6 @@ end
     function cancel_test(~, ~)
         cancelled = true;
         set(button, 'Enable', 'off', 'String', 'Cancelling...')
-    end
-
-    function close_window(~, ~)
-        delete(fig)
     end
 end
 
@@ -223,18 +220,14 @@ function text = with_commas(number)
 text = regexprep(sprintf('%.0f', number), '\d(?=(\d{3})+$)', '$0,'); % 1234567: 1,234,567
 end
 
-function use_setting(button, ~, best, automatic, status)
+function use_setting(button, ~, best, status)
 % PIVlab works with the recommended setting from now on, also after the next start
 set(button, 'Enable', 'off')
 if best.workers == 0
     set(status, 'String', 'Closing the parallel pool...')
 else
     set(status, 'String', sprintf('Opening the parallel pool with %d workers...', best.workers))
-    if best.workers == automatic
-        gui.set_preference('parallel_workers', []) % stays automatic
-    else
-        gui.set_preference('parallel_workers', best.workers)
-    end
+    misc.set_parallel_workers(best.workers)
 end
 drawnow
 window = ~isempty(getappdata(0, 'hgui')) && isgraphics(getappdata(0, 'hgui'));
@@ -248,8 +241,7 @@ if ~best.card
 end
 if misc.pivparpool('size') ~= best.workers || (window && gui.retr('parallel') ~= (best.workers > 0))
     if window
-        gui.put('parallel', double(best.workers == 0)) % the callback switches to the other state
-        misc.toggle_parallel_Callback
+        misc.set_parallel(best.workers > 0)
     else
         misc.pivparpool('close')
         if best.workers > 0

@@ -59,8 +59,7 @@ impl Axis {
 
 /// card: graphics card, None = everything on the processor. Errors come only from the graphics card
 pub fn analyse(image1: &Grid, image2: &Grid, masked: Option<&[bool]>, set: &Settings, card: Option<&mut Card>) -> Result<Output, String> {
-    let [image1, image2] = [image1, image2].map(|g| Picture { h: g.h, w: g.w, values: Values::Single(&g.d) });
-    analyse_pictures(&image1, &image2, masked, set, card)
+    analyse_pictures(&image1.picture(), &image2.picture(), masked, set, card)
 }
 
 pub fn analyse_pictures(image1: &Picture, image2: &Picture, masked: Option<&[bool]>, set: &Settings, mut card: Option<&mut Card>) -> Result<Output, String> {
@@ -71,7 +70,7 @@ pub fn analyse_pictures(image1: &Picture, image2: &Picture, masked: Option<&[boo
     let small = image1.small() && image2.small();
     let needed = !small || card.as_deref().is_none_or(|c| !set.windows.iter().all(|&ia| c.supports(ia)));
     let [grid1, grid2] = [image1, image2].map(|image| if needed { image.grid() } else { Grid::default() });
-    let images = if small { Images::Small { images: [image1, image2], pad: 0, low: 0.0 } } else { Images::Grids([&grid1, &grid2]) };
+    let images = Images::new([image1, image2], 0, 0.0, [&grid1, &grid2]);
     let (image1, image2) = (&grid1, &grid2);
     let parts = card.as_deref().is_some_and(|c| c.in_parts((h, w), memory_needed(h, w), set.parts));
     // for the last FFT pass and the matching
@@ -124,7 +123,7 @@ pub fn analyse_pictures(image1: &Picture, image2: &Picture, masked: Option<&[boo
         let search = Search { ia, weight: correlation_weight(ia, p == 0, set.mask_auto), first: p == 0, last };
         let mut found = vec![[f32::NAN; 4]; ny * nx];
         if let Some(card) = on_card.as_deref_mut() {
-            found = card.fft_pass(&Layout { ia, step, ny, nx, y0, x0 }, field.as_ref(), search.weight.as_deref(), last, &images, parts)?;
+            found = card.fft_pass(&Layout { ia, step, ny, nx, y0, x0 }, field.as_ref(), search.weight.as_deref(), last, parts.then_some(&images))?;
         } else {
         found.par_chunks_mut(2).enumerate().with_min_len(16).for_each_init(
             || planes.workspace(),
@@ -187,7 +186,7 @@ pub fn analyse_pictures(image1: &Picture, image2: &Picture, masked: Option<&[boo
         }
         let field = DenseField::new(&u, &v, yr, xr, 0, h);
         let matches = if let Some(card) = card.as_deref_mut() {
-            card.matching(&field, &matching, &images, parts)?
+            card.matching(&field, &matching, parts.then_some(&images))?
         } else {
             let b = local_norm(&deform(image2, Some(&big), &field, 0, w), light, constant);
             match_windows(&a, &b, valid, yr, xr, &windows, p + 1 == set.matching_passes)

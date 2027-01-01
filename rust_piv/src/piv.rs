@@ -1,6 +1,6 @@
 //! The passes of piv.piv_FFTmulti: deform image 2, correlate all windows, find the peaks.
 use crate::gpu::{memory_needed_fft, Card, Images, Job};
-use crate::grid::{Grid, Picture, Values};
+use crate::grid::{Grid, Picture};
 use crate::vectors;
 use rayon::prelude::*;
 use rustfft::{num_complex::Complex32, Fft, FftPlanner};
@@ -702,8 +702,7 @@ fn has_structure(f: &[Complex32]) -> bool {
 
 /// piv.piv_FFTmulti. masked: size of the images. card: graphics card, None = processor. Errors come only from the graphics card
 pub fn analyse(image1: &Grid, image2: &Grid, masked: Option<&[bool]>, set: &Settings, card: Option<&mut Card>) -> Result<Output, String> {
-    let [image1, image2] = [image1, image2].map(|g| Picture { h: g.h, w: g.w, values: Values::Single(&g.d) });
-    analyse_pictures(&image1, &image2, masked, set, card)
+    analyse_pictures(&image1.picture(), &image2.picture(), masked, set, card)
 }
 
 pub fn analyse_pictures(image1: &Picture, image2: &Picture, masked: Option<&[bool]>, set: &Settings, mut card: Option<&mut Card>) -> Result<Output, String> {
@@ -719,7 +718,7 @@ pub fn analyse_pictures(image1: &Picture, image2: &Picture, masked: Option<&[boo
     let parts = card.as_deref().is_some_and(|c| c.in_parts((h, w), memory, set.parts));
     let needed = !small || card.as_deref().is_none_or(|c| !(0..passes).all(|p| on_card(c, p)));
     let [a, b] = [image1, image2].map(|image| if needed { image.with_margin(pad, low) } else { Grid::default() });
-    let images = if small { Images::Small { images: [image1, image2], pad, low } } else { Images::Grids([&a, &b]) };
+    let images = Images::new([image1, image2], pad, low, [&a, &b]);
     let spline = |last: bool| if last { set.spline_last } else { set.spline };
     if let Some(card) = card.as_deref_mut().filter(|_| !parts) {
         let enlarged = (1..passes).any(|p| spline(p + 1 == passes));
@@ -765,7 +764,7 @@ pub fn analyse_pictures(image1: &Picture, image2: &Picture, masked: Option<&[boo
         let mut found: Vec<Vector> = vec![[f32::NAN; 5]; n];
         if no_vectors {
         } else if let Some(card) = card.as_deref_mut().filter(|c| on_card(c, pass)) {
-            found = card.fft_multi_pass(&Job { l: &l, field, spline: spline(last), weight: weight.as_deref(), last, linear, gauss_2d: set.gauss_2d, shifts, ensemble: None }, &images, parts)?;
+            found = card.fft_multi_pass(&Job { l: &l, field, spline: spline(last), weight: weight.as_deref(), last, linear, gauss_2d: set.gauss_2d, shifts, ensemble: None }, parts.then_some(&images))?;
         } else {
             if pass > 0 && spline(last) && big.d.is_empty() {
                 big = enlarge(&b);

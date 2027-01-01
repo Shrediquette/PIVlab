@@ -306,7 +306,8 @@ for a = 1:2
         testCase.verifyEqual(p.px.u_raw, g.px.u_raw, name);
         % large images are calculated in parts: they need less memory than the whole image
         pool = gcp('nocreate');
-        settings = struct('algorithm', name, 'interrogationarea', 64, 'repeat', 0, 'passes', 3, 'int2', 32, 'int3', 16, 'int4', 16);
+        settings = struct('algorithm', name, 'interrogationarea', 64, 'repeat', 0, 'passes', 3, 'int2', 32, 'int3', 16, 'int4', 16, 'step', 32, ...
+            'do_pad', 0, 'compute_uncertainty', 0, 'do_correlation_matrices', 0, 'repeat_last_pass', 0, 'use_rust', 1);
         testCase.verifyLessThanOrEqual(piv_rust.gpu_workers(settings, [1000 1000]), pool.NumWorkers);
         testCase.verifyLessThan(piv_rust.gpu_memory(settings, [5000 5000]), 0.5e9);
     end

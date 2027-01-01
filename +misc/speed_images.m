@@ -13,6 +13,8 @@ for i = 1:4
     imwrite(circshift(A, [2 5]), files{2*i})
 end
 imgs = pivlab.readImages(string(files), "pairwise");
-src = struct('filepath', {imgs.filepath}, 'framenum', imgs.framenum, 'framepart', imgs.framepart, ...
-    'cam', {imgs.cam}, 'background', {imgs.background}, 'image_size', image_size);
+src = import.frame_list(imgs);
+src.cam = imgs.cam;
+src.background = imgs.background;
+src.image_size = image_size;
 end

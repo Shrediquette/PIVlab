@@ -21,11 +21,7 @@ if workers == 0
 end
 pool = gcp('nocreate');
 if piv.runs_on_gpu(s) % as in piv.analyze_pairs
-    if piv.uses_rust(s)
-        workers_on_card = piv_rust.gpu_workers(s, src.image_size, workers);
-    else
-        workers_on_card = 0;
-    end
+    workers_on_card = piv_rust.gpu_workers(s, src.image_size, workers);
     if workers_on_card == 0 % the workers only prepare the images
         time = this_matlab(src, s, workers, 4);
         if ~update()
@@ -42,20 +38,20 @@ end
 while ~all(strcmp({jobs.State}, 'finished'))
     if update()
         cancel(jobs)
-        release_card(pool, s)
+        release_card(s)
         return
     end
     pause(0.1)
 end
-release_card(pool, s)
+release_card(s)
 [pairs, time] = fetchOutputs(jobs);
 speed = sum(pairs ./ time);
 end
 
-function release_card(pool, s)
+function release_card(s)
 % the next measurement needs the memory of the graphics card, too (see piv_rust.gpu_workers)
 if s.use_gpu == 1
-    wait(parfevalOnAll(pool, @piv_rust.release_gpu, 0))
+    wait(piv_rust.release_workers)
 end
 end
 

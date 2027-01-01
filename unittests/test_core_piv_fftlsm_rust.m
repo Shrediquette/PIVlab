@@ -123,6 +123,7 @@ function test_image_in_parts(testCase)
 testCase.assumeTrue(piv_rust.gpu_available, 'no suitable graphics card');
 A = repmat(testCase.TestData.A, 7, 6);
 B = repmat(testCase.TestData.B, 7, 6);
+images = {A, B; single(A) / 255, single(B) / 255}; % two ways to the graphics card
 masked = false(size(A));
 masked(300:600, 500:1500) = true;
 cases = {
@@ -131,18 +132,14 @@ cases = {
 	};
 for k = 1:2
 	for type = 1:2
-		if type == 2 % other way to the graphics card
-			A = single(A) / 255;
-			B = single(B) / 255;
-		end
+		A = images{type, 1};
+		B = images{type, 2};
 		g = cell(1, 10);
 		p = cell(1, 10);
 		[g{:}] = piv_rust.piv_FFTlsm('image1', A, 'image2', B, cases{k}{:}, 'use_gpu', 1);
 		[p{:}] = piv_rust.piv_FFTlsm('image1', A, 'image2', B, cases{k}{:}, 'use_gpu', 2);
 		testCase.verifyEqual(p, g, sprintf('case %d, type %d', k, type));
 	end
-	A = repmat(testCase.TestData.A, 7, 6);
-	B = repmat(testCase.TestData.B, 7, 6);
 end
 end
 

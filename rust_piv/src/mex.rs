@@ -291,7 +291,8 @@ unsafe fn run(name: &str, input: &[*const c_void; 8]) -> Result<(Array, f32), St
     let small = h.min(w);
     let mut too_small = small < largest + if count > 1 { step } else { 0 };
     let options = numbers(input[5])?;
-    let parts = number(input[7])? == 2.0;
+    let gpu = number(input[7])?;
+    let (use_gpu, parts) = (gpu != 0.0, gpu == 2.0);
     let algorithm = match (name, options) {
         ("fft", &[spline, spline_last, linear, repeat, repeat_last_pass, change, mask_auto, limited, gauss_2d]) => {
             if windows.iter().any(|&w| w > windows[0]) || step > windows[0] {
@@ -325,7 +326,6 @@ unsafe fn run(name: &str, input: &[*const c_void; 8]) -> Result<(Array, f32), St
     if too_small {
         return Err("The images are too small for this window size.".into());
     }
-    let use_gpu = number(input[7])? != 0.0;
     let (a, b) = (picture(input[0])?, picture(input[1])?);
     let (layers, discarded): (Vec<Grid>, f32) = calculate_on(use_gpu, |card| pool.install(|| match &algorithm {
         Algorithm::Fft(set) => piv::analyse_pictures(&a, &b, masked.as_deref(), set, card).map(|r| (r.layers.into(), r.discarded)),

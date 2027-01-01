@@ -3,6 +3,8 @@ function MainWindow_DeleteFcn(hObject, ~)
 %   when MATLAB quits): the serial port readline warning, switched off by PIVlab_GUI while PIVlab is
 %   open, gets back the setting it had before PIVlab started. Other warning settings are not touched.
 %   A running busy watchdog timer (gui.toolsavailable) is deleted.
+%   The memory of the graphics card is given back (MATLAB often stays open).
+piv.release_all_cards
 watchdog = timerfindall('Tag', 'PIVlab_busy_watchdog'); % see gui.toolsavailable
 if ~isempty(watchdog)
     stop(watchdog);

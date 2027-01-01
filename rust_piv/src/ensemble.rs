@@ -69,22 +69,14 @@ impl Ensemble {
         let enlarged = set.spline && set.field.is_some();
         let small = image1.small() && image2.small();
         if !(self.on_card && small) {
-            for (g, image) in [(&mut self.a, image1), (&mut self.b, image2)] {
-                if (g.h, g.w) != (h, w) {
-                    *g = Grid::new(h, w);
-                }
-                g.d.par_chunks_mut(h).enumerate().with_min_len(32).for_each(|(x, c)| image.column_with_margin(x, set.pad, low, c));
-            }
+            image1.with_margin_to(set.pad, low, &mut self.a);
+            image2.with_margin_to(set.pad, low, &mut self.b);
         }
         let (a, b) = (&self.a, &self.b);
         if self.on_card {
             let card = card.ok_or("the graphics card is missing")?;
             let needed = memory_needed_fft(h, w, set.repeat) + 4 * l.ia * l.ia * l.ny * l.nx;
-            if small {
-                card.load(&Images::Small { images: [image1, image2], pad: set.pad, low }, enlarged, needed)?;
-            } else {
-                card.load(&Images::Grids([a, b]), enlarged, needed)?;
-            }
+            card.load(&Images::new([image1, image2], set.pad, low, [a, b]), enlarged, needed)?;
             let valid: Vec<f32> = valid.iter().map(|&v| v as u8 as f32).collect();
             return card.ensemble_add(&Job { l, field: set.field.as_ref().map(|(u, v)| (u, v)), spline: set.spline, weight: Some(&valid), last: false,
                 linear: set.linear_correlation, gauss_2d: false, shifts, ensemble: Some(reference) });

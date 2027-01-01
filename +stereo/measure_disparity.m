@@ -222,10 +222,7 @@ if opts.Parallel
     end
     workers = Inf;
     if s.use_gpu == 1 % several workers share the memory of the graphics card
-        workers = 0;
-        if piv.uses_rust(s)
-            workers = piv_rust.gpu_workers(s, size(area.mask));
-        end
+        workers = piv_rust.gpu_workers(s, size(area.mask));
         if workers == 0 % too little memory: all workers, on the processor
             s.use_gpu = 0;
             workers = Inf;
@@ -245,7 +242,7 @@ end
 
 function release_cards(parallel_processing)
 if parallel_processing
-    wait(parfevalOnAll(@piv_rust.release_gpu, 0))
+    wait(piv_rust.release_workers)
 else
     piv_rust.release_gpu
 end

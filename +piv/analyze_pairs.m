@@ -31,7 +31,7 @@ end
 if workers > 0
     R = all_on_the_workers(src, pairs, cam, bg, masks, s, hbar, workers);
     if on_card
-        wait(parfevalOnAll(@piv_rust.release_gpu, 0)) % other algorithms need the memory, too
+        wait(piv_rust.release_workers) % other algorithms need the memory, too
     end
 else
     R = images_from_the_workers(src, pairs, cam, bg, masks, s, hbar, pool_size);
