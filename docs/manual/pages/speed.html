@@ -129,16 +129,6 @@
     </figure>
     <p>The vectors are exactly the same as without parts, because the parts overlap, and because validation and
     smoothing between the passes always use the whole vector field.</p>
-    <table class="ref">
-      <tr><th>Case</th><th>How the image is calculated</th></tr>
-      <tr><td>Multipass FFT and least squares matching, compiled Rust on the graphics card, with parallel processing</td>
-      <td>In parts, if the image has more than 2.5 megapixels</td></tr>
-      <tr><td>The same without parallel processing</td><td>Whole image, because this is faster for one pair at a time. In parts only if
-      the whole image does not fit into the memory of the card</td></tr>
-      <tr><td>Fewer than 4 workers fit into the memory of the card, or MATLAB version on the graphics card</td><td>One image pair at a time on
-      the card. The workers read and pre-process the next images meanwhile</td></tr>
-      <tr><td>Optical flow (wOFV)</td><td>Always in overlapping patches, also on the processor</td></tr>
-    </table>
 
     <h2 id="live">Live displacement during the recording</h2>
     <p>The <a href="capture.html#live-displacement">live displacement</a> uses the same order of versions and shows in the image which one
