@@ -13,7 +13,7 @@
 //!   masked           h x w logical, or []
 //!   options          double. fft: [spline, spline_last, linear_correlation, repeat, repeat_last_pass, delta_diff_min,
 //!                    mask_auto, limited, gauss_2d], lsm: [mask_auto, matching_passes]
-//!   use_gpu          1: graphics card. If it fails, the error has the identifier PIVlab:graphicsCard
+//!   use_gpu          1: graphics card, 2: large images in parts, for several workers at the same time. If it fails, the error has the identifier PIVlab:graphicsCard
 //!   result           single, ny x nx x layers, see Output in piv.rs and lsm.rs
 //!   discarded        vectors that were discarded after the first pass [%]
 //! Live preview (live.rs). The calculation runs in the background, MATLAB goes on:
@@ -291,6 +291,7 @@ unsafe fn run(name: &str, input: &[*const c_void; 8]) -> Result<(Array, f32), St
     let small = h.min(w);
     let mut too_small = small < largest + if count > 1 { step } else { 0 };
     let options = numbers(input[5])?;
+    let parts = number(input[7])? == 2.0;
     let algorithm = match (name, options) {
         ("fft", &[spline, spline_last, linear, repeat, repeat_last_pass, change, mask_auto, limited, gauss_2d]) => {
             if windows.iter().any(|&w| w > windows[0]) || step > windows[0] {
@@ -309,7 +310,7 @@ unsafe fn run(name: &str, input: &[*const c_void; 8]) -> Result<(Array, f32), St
                 mask_auto: mask_auto != 0.0,
                 limited: limited != 0.0,
                 gauss_2d: gauss_2d != 0.0,
-                parts: true,
+                parts,
             })
         }
         ("lsm", &[mask_auto, matching_passes]) => {
@@ -317,7 +318,7 @@ unsafe fn run(name: &str, input: &[*const c_void; 8]) -> Result<(Array, f32), St
             if !(1.0..=20.0).contains(&matching_passes) {
                 return Err("The number of matching passes must be between 1 and 20.".into());
             }
-            Algorithm::Lsm(lsm::Settings { windows, step, mask_auto: mask_auto != 0.0, matching_passes: matching_passes as usize })
+            Algorithm::Lsm(lsm::Settings { windows, step, mask_auto: mask_auto != 0.0, matching_passes: matching_passes as usize, parts })
         }
         _ => return Err("Unknown algorithm, or wrong number of options.".into()),
     };
@@ -328,7 +329,7 @@ unsafe fn run(name: &str, input: &[*const c_void; 8]) -> Result<(Array, f32), St
     let (a, b) = (picture(input[0])?, picture(input[1])?);
     let (layers, discarded): (Vec<Grid>, f32) = calculate_on(use_gpu, |card| pool.install(|| match &algorithm {
         Algorithm::Fft(set) => piv::analyse_pictures(&a, &b, masked.as_deref(), set, card).map(|r| (r.layers.into(), r.discarded)),
-        Algorithm::Lsm(set) => lsm::analyse(&a.grid(), &b.grid(), masked.as_deref(), set, card).map(|r| (r.layers.into(), r.discarded)),
+        Algorithm::Lsm(set) => lsm::analyse_pictures(&a, &b, masked.as_deref(), set, card).map(|r| (r.layers.into(), r.discarded)),
     }))?;
     Ok((all_layers(&layers), discarded))
 }

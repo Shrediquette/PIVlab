@@ -21,7 +21,7 @@ fn main() {
         let masked: Vec<bool> = (0..a.d.len()).map(|i| (100..200).contains(&(i % a.h)) && (50..180).contains(&(i / a.h))).collect();
         for (windows, mask) in [(vec![64, 32], false), (vec![64, 32, 16], false), (vec![64, 32, 16], true), (vec![128, 48, 24], false)] {
             if a.h > 5000 && (mask || windows[0] == 128) { continue }
-            let set = lsm::Settings { windows, step: 32, mask_auto: false, matching_passes: 2 };
+            let set = lsm::Settings { windows, step: 32, mask_auto: false, matching_passes: 2, parts: false };
             let m = if mask { Some(&masked[..]) } else { None };
             let time = |card: &mut Option<&mut Card>| {
                 let mut r = lsm::analyse(a, b, m, &set, card.as_deref_mut()).unwrap();

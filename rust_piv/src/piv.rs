@@ -1,5 +1,5 @@
 //! The passes of piv.piv_FFTmulti: deform image 2, correlate all windows, find the peaks.
-use crate::gpu::{Card, Images, Job};
+use crate::gpu::{memory_needed_fft, Card, Images, Job};
 use crate::grid::{Grid, Picture, Values};
 use crate::vectors;
 use rayon::prelude::*;
@@ -26,7 +26,7 @@ pub struct Settings {
     pub limited: bool,
     /// 2D Gauss fit instead of 2x3 points
     pub gauss_2d: bool,
-    /// graphics card: large images in parts. Less memory, but slower if only one image pair is calculated at a time
+    /// graphics card: large images in parts, for several workers (if the whole image does not fit: always)
     pub parts: bool,
 }
 
@@ -34,7 +34,7 @@ impl Settings {
     /// PIVlab defaults
     pub fn new(windows: Vec<usize>, step: usize) -> Settings {
         Settings { windows, step, spline: false, spline_last: true, linear_correlation: false, repeat: false,
-            repeat_last_pass: None, mask_auto: false, limited: true, gauss_2d: false, parts: true }
+            repeat_last_pass: None, mask_auto: false, limited: true, gauss_2d: false, parts: false }
     }
 }
 
@@ -715,14 +715,15 @@ pub fn analyse_pictures(image1: &Picture, image2: &Picture, masked: Option<&[boo
     // the graphics card makes the margin of 8 and 16 bit images itself
     let small = image1.small() && image2.small();
     let on_card = |card: &Card, pass: usize| card.supports_fft(set.windows[pass], pass + 1 == passes && set.linear_correlation);
-    let parts = set.parts && Card::in_parts((h, w));
+    let memory = memory_needed_fft(h, w, set.repeat);
+    let parts = card.as_deref().is_some_and(|c| c.in_parts((h, w), memory, set.parts));
     let needed = !small || card.as_deref().is_none_or(|c| !(0..passes).all(|p| on_card(c, p)));
     let [a, b] = [image1, image2].map(|image| if needed { image.with_margin(pad, low) } else { Grid::default() });
     let images = if small { Images::Small { images: [image1, image2], pad, low } } else { Images::Grids([&a, &b]) };
     let spline = |last: bool| if last { set.spline_last } else { set.spline };
     if let Some(card) = card.as_deref_mut().filter(|_| !parts) {
         let enlarged = (1..passes).any(|p| spline(p + 1 == passes));
-        card.load(&images, enlarged, crate::gpu::memory_needed_fft(h, w, set.repeat))?;
+        card.load(&images, enlarged, memory)?;
     }
     let mut big = Grid::default(); // enlarged image 2
     let mut planner = FftPlanner::new();

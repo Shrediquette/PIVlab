@@ -118,6 +118,34 @@ u = piv_rust.piv_FFTlsm('image1', large1, 'image2', large2, s{:});
 testCase.verifySize(u, size(u1));
 end
 
+function test_image_in_parts(testCase)
+% More than 2.5 million pixels: the graphics card can calculate the image in parts (use_gpu = 2), exactly the same as the whole image
+testCase.assumeTrue(piv_rust.gpu_available, 'no suitable graphics card');
+A = repmat(testCase.TestData.A, 7, 6);
+B = repmat(testCase.TestData.B, 7, 6);
+masked = false(size(A));
+masked(300:600, 500:1500) = true;
+cases = {
+	{'interrogationarea', 64, 'step', 32, 'passes', 3, 'int2', 32, 'int3', 16}
+	{'interrogationarea', 128, 'step', 64, 'passes', 2, 'int2', 64, 'mask_inpt', masked}
+	};
+for k = 1:2
+	for type = 1:2
+		if type == 2 % other way to the graphics card
+			A = single(A) / 255;
+			B = single(B) / 255;
+		end
+		g = cell(1, 10);
+		p = cell(1, 10);
+		[g{:}] = piv_rust.piv_FFTlsm('image1', A, 'image2', B, cases{k}{:}, 'use_gpu', 1);
+		[p{:}] = piv_rust.piv_FFTlsm('image1', A, 'image2', B, cases{k}{:}, 'use_gpu', 2);
+		testCase.verifyEqual(p, g, sprintf('case %d, type %d', k, type));
+	end
+	A = repmat(testCase.TestData.A, 7, 6);
+	B = repmat(testCase.TestData.B, 7, 6);
+end
+end
+
 function compare(testCase, A, B, s, name, limit, use_gpu)
 if nargin < 6, limit = 0.01; end
 if nargin < 7, use_gpu = 0; end

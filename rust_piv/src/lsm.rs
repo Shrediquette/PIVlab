@@ -1,7 +1,7 @@
 //! piv.piv_FFTlsm: FFT passes, then adaptive least squares matching. Same steps and names as in the MATLAB file,
 //! where the method is explained. Positions are pixels, 0 = centre of the first pixel (MATLAB: 1).
-use crate::gpu::{memory_needed, Card, Images};
-use crate::grid::Grid;
+use crate::gpu::{memory_needed, Card, Images, Matching};
+use crate::grid::{Grid, Picture, Values};
 use crate::piv::{centre_weight, cubic, cubic_at, disk, enlarge, range, Layout, Planes, MARGIN};
 use crate::vectors;
 use rayon::prelude::*;
@@ -15,6 +15,8 @@ pub struct Settings {
     /// suppress the autocorrelation peak in the first pass
     pub mask_auto: bool,
     pub matching_passes: usize,
+    /// see piv::Settings
+    pub parts: bool,
 }
 
 pub const LAYERS: usize = 10;
@@ -56,14 +58,26 @@ impl Axis {
 }
 
 /// card: graphics card, None = everything on the processor. Errors come only from the graphics card
-pub fn analyse(image1: &Grid, image2: &Grid, masked: Option<&[bool]>, set: &Settings, mut card: Option<&mut Card>) -> Result<Output, String> {
+pub fn analyse(image1: &Grid, image2: &Grid, masked: Option<&[bool]>, set: &Settings, card: Option<&mut Card>) -> Result<Output, String> {
+    let [image1, image2] = [image1, image2].map(|g| Picture { h: g.h, w: g.w, values: Values::Single(&g.d) });
+    analyse_pictures(&image1, &image2, masked, set, card)
+}
+
+pub fn analyse_pictures(image1: &Picture, image2: &Picture, masked: Option<&[bool]>, set: &Settings, mut card: Option<&mut Card>) -> Result<Output, String> {
     let (h, w) = (image1.h, image1.w);
     let smallest = *set.windows.iter().min().unwrap();
     let constant = constant_areas(image1, smallest) || constant_areas(image2, smallest);
+    // the graphics card converts 8 and 16 bit images itself
+    let small = image1.small() && image2.small();
+    let needed = !small || card.as_deref().is_none_or(|c| !set.windows.iter().all(|&ia| c.supports(ia)));
+    let [grid1, grid2] = [image1, image2].map(|image| if needed { image.grid() } else { Grid::default() });
+    let images = if small { Images::Small { images: [image1, image2], pad: 0, low: 0.0 } } else { Images::Grids([&grid1, &grid2]) };
+    let (image1, image2) = (&grid1, &grid2);
+    let parts = card.as_deref().is_some_and(|c| c.in_parts((h, w), memory_needed(h, w), set.parts));
     // for the last FFT pass and the matching
     let mut big = Grid::default();
-    if let Some(card) = card.as_deref_mut() {
-        card.load(&Images::Grids([image1, image2]), true, memory_needed(h, w))?;
+    if let Some(card) = card.as_deref_mut().filter(|_| !parts) {
+        card.load(&images, true, memory_needed(h, w))?;
     }
     if card.as_ref().is_none_or(|c| set.windows.len() > 1 && !c.supports(*set.windows.last().unwrap())) {
         big = enlarge(image2);
@@ -110,7 +124,7 @@ pub fn analyse(image1: &Grid, image2: &Grid, masked: Option<&[bool]>, set: &Sett
         let search = Search { ia, weight: correlation_weight(ia, p == 0, set.mask_auto), first: p == 0, last };
         let mut found = vec![[f32::NAN; 4]; ny * nx];
         if let Some(card) = on_card.as_deref_mut() {
-            found = card.fft_pass(&Layout { ia, step, ny, nx, y0, x0 }, field.as_ref(), search.weight.as_deref(), last);
+            found = card.fft_pass(&Layout { ia, step, ny, nx, y0, x0 }, field.as_ref(), search.weight.as_deref(), last, &images, parts)?;
         } else {
         found.par_chunks_mut(2).enumerate().with_min_len(16).for_each_init(
             || planes.workspace(),
@@ -158,8 +172,11 @@ pub fn analyse(image1: &Grid, image2: &Grid, masked: Option<&[bool]>, set: &Sett
         (bin, weights(yr, s, h.div_ceil(bin), bin), weights(xr, s, w.div_ceil(bin), bin))
     }).collect();
     let mut a = Grid::default();
+    let matching = Matching { light, constant, masked: valid, windows: &windows, yr, xr };
     if let Some(card) = card.as_deref_mut() {
-        card.start_matching(light, constant, valid);
+        if !parts {
+            card.start_matching(&matching, None);
+        }
     } else {
         a = local_norm(image1, light, constant);
     }
@@ -170,7 +187,7 @@ pub fn analyse(image1: &Grid, image2: &Grid, masked: Option<&[bool]>, set: &Sett
         }
         let field = DenseField::new(&u, &v, yr, xr, 0, h);
         let matches = if let Some(card) = card.as_deref_mut() {
-            card.matching(&field, light, constant, valid.is_some(), &windows, yr, xr)
+            card.matching(&field, &matching, &images, parts)?
         } else {
             let b = local_norm(&deform(image2, Some(&big), &field, 0, w), light, constant);
             match_windows(&a, &b, valid, yr, xr, &windows, p + 1 == set.matching_passes)
@@ -207,12 +224,22 @@ pub fn analyse(image1: &Grid, image2: &Grid, masked: Option<&[bool]>, set: &Sett
 }
 
 /// piv.constant_areas: can a window contain only one grey value?
-fn constant_areas(img: &Grid, ia: usize) -> bool {
+fn constant_areas(img: &Picture, ia: usize) -> bool {
+    let (h, w) = (img.h, img.w);
+    match img.values {
+        Values::U8(d) => constant_blocks(d, h, w, ia),
+        Values::U16(d) => constant_blocks(d, h, w, ia),
+        Values::Single(d) => constant_blocks(d, h, w, ia),
+        Values::Double(_) => constant_blocks(&img.grid().d, h, w, ia),
+    }
+}
+
+fn constant_blocks<T: Copy + PartialEq + Sync>(d: &[T], h: usize, w: usize, ia: usize) -> bool {
     let n = ia.div_ceil(2).max(1);
-    (0..img.w / n).into_par_iter().any(|bx| {
-        (0..img.h / n).any(|by| {
-            let first = img.at(by * n, bx * n);
-            (0..n).all(|x| img.col(bx * n + x)[by * n..(by + 1) * n].iter().all(|&v| v == first))
+    (0..w / n).into_par_iter().any(|bx| {
+        (0..h / n).any(|by| {
+            let first = d[by * n + bx * n * h];
+            (0..n).all(|x| d[(bx * n + x) * h + by * n..][..n].iter().all(|&v| v == first))
         })
     })
 }

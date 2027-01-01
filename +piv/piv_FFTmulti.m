@@ -934,7 +934,8 @@ end
 
 %% Linear index of the 3 x 3 points around the peaks (one column per peak). k: the peaks that are not at the border
 function [points, k] = points_around(peak, plane_nr, p)
-k = find(p.x(peak) > 1 & p.x(peak) < p.ia & p.y(peak) > 1 & p.y(peak) < p.ia)';
+k = find(p.x(peak) > 1 & p.x(peak) < p.ia & p.y(peak) > 1 & p.y(peak) < p.ia);
+k = reshape(k, 1, []); % also 1 x 0 if there is only one peak and it is at the border (find returns 0 x 0)
 points = p.neighbours + peak(k) + (plane_nr(k)-1)*p.ia^2;
 end
 

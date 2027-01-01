@@ -7,6 +7,7 @@ struct Image {
     gh: u32,                 // rows of the vector field (deform)
     n: u32,                  // window (light)
     flag: u32,               // light: there are areas with one grey value; gradients: there is a mask
+    sx: u32,                 // part of a large image (deform): first pixel column that source contains
 }
 @group(0) @binding(0) var<uniform> p: Image;
 @group(0) @binding(1) var<storage, read> source: array<f32>;
@@ -52,7 +53,7 @@ fn deform(@builtin(global_invocation_id) id: vec3<u32>) {
         if (b.y >= size.y - 1) { b.y = size.y - 1; f.y = 0.0; }
         let two = 2.0 * f;
         let g = two - floor(two);
-        let o = 2 * (b + M) + vec2<i32>(floor(two)) - 1;
+        let o = 2 * (b + M - vec2(i32(p.sx), 0)) + vec2<i32>(floor(two)) - 1;
         let bh = 2 * (size.y + 2 * M);
         let wx = cubic(g.x); let wy = cubic(g.y);
         for (var j = 0; j < 4; j++) {
@@ -65,7 +66,7 @@ fn deform(@builtin(global_invocation_id) id: vec3<u32>) {
         if (!outside) {
             let b = min(base, size - 2);
             let f = rest + vec2<f32>(base - b);
-            let k = u32(b.y + b.x * size.y);
+            let k = u32(b.y + (b.x - i32(p.sx)) * size.y);
             v = mix(mix(source[k], source[k + 1u], f.y), mix(source[k + p.ih], source[k + p.ih + 1u], f.y), f.x);
         }
     }

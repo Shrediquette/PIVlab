@@ -212,6 +212,21 @@ for grey = [0 16]
 end
 end
 
+function test_single_peak_at_the_border(testCase)
+% few particles: some groups of correlation matrices contain only one peak, and it is at the border
+% (was an error: "Arrays have incompatible sizes for this operation.")
+rng(1)
+for k = 1:60
+	A = rand(400);
+	A(A < 0.99) = 0;
+	A = imgaussfilt(A, 1);
+	A = uint8(A / max(A(:)) * 255);
+	[~, ~, u] = piv.piv_FFTmulti('image1', A, 'image2', circshift(A, [2 5]), 'interrogationarea', 64, 'step', 32, ...
+		'passes', 3, 'int2', 32, 'int3', 16);
+	testCase.verifyEqual(median(u(:), 'omitnan'), single(5), 'AbsTol', single(0.1));
+end
+end
+
 function test_constant_in_one_image(testCase)
 A = testCase.TestData.A;
 flat = 50 * ones(size(A), 'like', A);

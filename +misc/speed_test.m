@@ -3,10 +3,10 @@ function results = speed_test(algorithm, workers)
 %   misc.speed_test              multipass FFT window deformation
 %   misc.speed_test("lsm")       FFT + adaptive least squares matching
 %   misc.speed_test("fft", [2 4 8])   only these numbers of workers
-%   results = misc.speed_test(...)    struct: workers, versions, speed (image pairs per second, one row per version),
-%                                     cancelled
+%   results = misc.speed_test(...)    struct: workers, versions, speed (vectors per second, one row per version),
+%                                     pairs (image pairs per second), cancelled
 % Analyses artificial image pairs (4 megapixels, windows of 64, 32 and 16 pixels) without parallel processing and with more
-% and more workers, and shows a graph. The button below the graph sets the number of workers of PIVlab
+% and more workers, and shows a graph. Click a point of the graph to see the exact numbers. The button below the graph sets the number of workers of PIVlab
 % (see misc.parallel_workers). Only one parallel pool is opened: with fewer workers, the others have nothing to do.
 if nargin < 1
     algorithm = "fft";
@@ -22,7 +22,9 @@ else
     workers = 0;
 end
 versions = misc.speed_versions(algorithm);
-speed = nan(numel(versions), numel(workers));
+speed = nan(numel(versions), numel(workers)); % vectors per second
+pairs = speed; % image pairs per second
+vectors = 0; % vectors of one image pair
 cancelled = false;
 
 %% expected duration of the steps in seconds, for the progress bar
@@ -32,21 +34,25 @@ test_start = tic;
 step_start = tic;
 
 %% window
-fig = figure('Name', 'PIVlab speed test', 'NumberTitle', 'off', 'MenuBar', 'none', 'ToolBar', 'none', 'DockControls', 'off', ...
+fig = figure('Name', 'PIVlab speed test', 'NumberTitle', 'off', 'MenuBar', 'none', 'ToolBar', 'figure', 'DockControls', 'off', ...
     'IntegerHandle', 'off', 'Units', 'pixels', 'Position', [0 0 720 540], 'Visible', 'off', 'Tag', 'speed_test', ...
     'CloseRequestFcn', @cancel_test);
 movegui(fig, 'center')
-ax = axes(fig, 'Units', 'normalized', 'Position', [0.1 0.28 0.86 0.65]);
+ax = axes(fig, 'Units', 'normalized', 'Position', [0.15 0.28 0.81 0.63]);
 hold(ax, 'on')
+ax.Interactions = [dataTipInteraction, panInteraction, zoomInteraction]; % a click on a point shows its numbers
 lines = gobjects(1, numel(versions));
 markers = {'o', '^', 's', 'd'};
 for k = 1:numel(versions)
     lines(k) = plot(ax, workers, speed(k, :), ['-' markers{k}], 'LineWidth', 2, 'MarkerSize', 7, 'DisplayName', versions{k});
+    data_label(lines(k), pairs(k, :))
 end
 grid(ax, 'on')
 set(ax, 'XTick', workers, 'XTickLabel', [{'off'}, compose('%d', workers(2:end))], 'XLim', [-0.5, max(workers) + 0.5], 'Box', 'on')
 xlabel(ax, 'Number of workers (off: no parallel processing)')
-ylabel(ax, 'Image pairs per second (higher is better)')
+ylabel(ax, 'Vectors per second (higher is better)')
+ytickformat(ax, '%,.0f')
+ax.YAxis.Exponent = 0;
 legend(ax, 'Location', 'northoutside', 'NumColumns', 2)
 status = uicontrol(fig, 'Style', 'text', 'Units', 'normalized', 'Position', [0.03 0.08 0.63 0.08], ...
     'HorizontalAlignment', 'left', 'String', '', 'Tag', 'speed_test_status');
@@ -85,7 +91,7 @@ if new_pool
         misc.pivparpool('open', pool_before)
     end
 end
-results = struct('workers', workers, 'versions', {versions}, 'speed', speed, 'cancelled', cancelled);
+results = struct('workers', workers, 'versions', {versions}, 'speed', speed, 'pairs', pairs, 'cancelled', cancelled);
 if cancelled
     delete(fig)
     return
@@ -113,6 +119,7 @@ end
         show('Preparing the test...')
         small = misc.speed_images(folder, [400 400]);
         src = misc.speed_images(folder, [2000 2000]);
+        vectors = misc.speed_vectors(src, misc.speed_settings(algorithm, versions{end}));
         for version = 1:numel(versions) % the first analysis of every worker is slower
             s = misc.speed_settings(algorithm, versions{version});
             misc.measure_speed(small, s, 0, 0);
@@ -132,11 +139,13 @@ end
                     show(sprintf('%s, %d workers', versions{version}, workers(i)))
                 end
                 s = misc.speed_settings(algorithm, versions{version});
-                speed(version, i) = misc.measure_speed(src, s, workers(i), 1, @update);
+                pairs(version, i) = misc.measure_speed(src, s, workers(i), 1, @update);
+                speed(version, i) = pairs(version, i) * vectors;
                 if update()
                     return
                 end
                 set(lines(version), 'YData', speed(version, :))
+                data_label(lines(version), pairs(version, :))
                 next_step
             end
         end
@@ -183,6 +192,18 @@ end
     function close_window(~, ~)
         delete(fig)
     end
+end
+
+function data_label(line, pairs)
+% text that appears after a click on a point
+speed = strings(1, numel(pairs));
+for k = 1:numel(pairs)
+    speed(k) = regexprep(sprintf('%.0f', line.YData(k)), '\d(?=(\d{3})+$)', '$0,'); % 1234567: 1,234,567
+end
+line.DataTipTemplate.DataTipRows = [dataTipTextRow(line.DisplayName, '')
+    dataTipTextRow('Workers', 'XData')
+    dataTipTextRow('Vectors per second', speed)
+    dataTipTextRow('Image pairs per second', pairs, '%.1f')];
 end
 
 function use_workers(button, ~, number, automatic, status)
