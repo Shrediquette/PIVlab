@@ -51,7 +51,7 @@ testCase.verifyEqual(s.use_gpu, double(piv_rust.gpu_available || piv.gpu_availab
 [~, text] = piv.calculation_status(s, [1000 1000]);
 testCase.verifySubstring(text{2}, 'Graphics card: ');
 if piv_rust.gpu_available
-    testCase.verifyFalse(piv.calculation_status(s, [60000 60000]), 'too little memory');
+    testCase.verifyFalse(piv.calculation_status(s, [1e7 1e7]), 'too little memory'); % large images are calculated in parts
 end
 gui.always_processor_Callback(h.always_processor,[],[]);
 algorithms = piv.algorithm_names;
@@ -401,6 +401,12 @@ results = misc.speed_test("fft", 2);
 testCase.addTeardown(@delete, findall(0, 'Tag', 'speed_test'));
 testCase.verifyEqual(results.workers, [0 2]);
 testCase.verifyTrue(all(results.speed(:) > 0));
+testCase.verifyEqual(results.speed, results.pairs * 249^2, 'RelTol', 1e-6); % 249 x 249 vectors: 2000 px, windows of 16 px, step 8 px
+fig = findall(0, 'Tag', 'speed_test');
+lines = findobj(fig, 'Type', 'line');
+testCase.verifyClass(ancestor(lines(1), 'axes').Interactions(1), 'matlab.graphics.interaction.interactions.DataTipInteraction'); % click a point
+label = datatip(lines(1), 'DataIndex', 2); % same label as after a click
+testCase.verifySubstring(strjoin(string(label.Content)), 'Image pairs per second');
 testCase.verifyFalse(results.cancelled);
 testCase.verifyEqual(misc.pivparpool('size'), 0, 'as before the test');
 button = findall(0, 'Tag', 'speed_test_use');
