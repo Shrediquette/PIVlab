@@ -52,7 +52,9 @@ window.MANUAL_NAV = {
         { label: "PIV settings",                        href: "pages/piv-settings.html",         status: "live",
           blurb: "Choose the algorithm, interrogation areas and passes." },
         { label: "Running the analysis (ANALYZE!)",     href: "pages/analyze.html",               status: "live",
-          blurb: "Analyze one frame or the whole session, and track progress." }
+          blurb: "Analyze one frame or the whole session, and track progress." },
+        { label: "Speed",                               href: "pages/speed.html",                 status: "live",
+          blurb: "Compiled Rust, graphics card, parallel workers and large images, and how to get the highest speed." }
       ]
     },
     {

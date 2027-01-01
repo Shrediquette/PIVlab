@@ -236,6 +236,8 @@ figure img {
   border-radius: var(--radius); box-shadow: var(--shadow); display: block;
 }
 figure.inline-panel img { max-width: 300px; }
+table.ref caption { caption-side: top; text-align: left; font-size: 14px; color: var(--text-soft); padding: 0 0 .6em; }
+table.ref caption strong { display: block; color: var(--text); }
 figcaption { font-size: 13px; color: var(--text-soft); margin-top: .6em; }
 
 /* Annotated screenshot: an SVG overlay aligned on top of an image. The wrapper

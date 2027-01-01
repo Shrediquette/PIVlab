@@ -195,15 +195,15 @@
       </tr>
       <tr>
         <td>Version</td>
-        <td>FFT, Least squares matching</td>
+        <td>All</td>
         <td>This line below the algorithm shows if the fast compiled Rust version or the MATLAB version calculates. PIVlab
         picks it automatically, the vectors are practically the same. The compiled Rust version needs Windows and a
         processor with AVX2 (Intel since 2013, AMD since 2015). Uncertainty, correlation matrices and odd
-        window sizes are calculated by the MATLAB version.</td>
+        window sizes are calculated by the MATLAB version. See <a href="speed.html#versions">Speed</a>.</td>
       </tr>
       <tr>
         <td>Graphics card</td>
-        <td>FFT, Least squares matching</td>
+        <td>All</td>
         <td>This line shows if the graphics card is used, and why not. The compiled Rust version works with any graphics
         card that supports Vulkan and has its own memory. The MATLAB version needs an NVIDIA graphics card and
         the Parallel Computing Toolbox. The vectors are practically the same as with the processor. It is
