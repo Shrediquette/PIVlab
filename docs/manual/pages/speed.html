@@ -180,7 +180,7 @@
       as a 24-core processor alone.</td><td>A faster card is the best way to more speed, but we have not measured cards
       above the RTX 5060 Ti. 12 or 16 GB give a reserve if other programs use the card at the same time. PIVlab itself needs up
       to about 6 GB.</td></tr>
-      <tr><td>2. Processor</td><td>8 to 12 cores</td><td>More cores mainly help if you analyse without a graphics card. Then 24 cores were almost twice as fast
+      <tr><td>2. Processor</td><td>8 to 12 cores</td><td>With a graphics card, more cores hardly help: on desktop 2 below, 16 workers were only 7 % faster than 8. Without a graphics card, 24 cores were almost twice as fast
       as 8.</td></tr>
       <tr><td>3. Memory (RAM)</td><td>32 GB. With 16 GB, 8 workers can still analyse 25 megapixel images.</td><td>64 GB for more than 12 workers
       with very large images. High-speed cameras record into the RAM: see the page of your camera in
@@ -191,13 +191,13 @@
     </table>
     <table class="ref">
       <caption><strong>Three computers compared, in image pairs per second (higher is better).</strong> Measured with the same 100
-      image pairs of 25 megapixels and the same settings. The speed follows the graphics card.</caption>
+      image pairs of 25 megapixels and the same settings, with one worker per core. The speed follows the graphics card.</caption>
       <tr><th>Computer</th><th>Graphics card</th><th>Processor</th><th>RAM</th><th>Image pairs per second</th></tr>
       <tr><td>Desktop 1</td><td>NVIDIA RTX 5060 Ti, 8&nbsp;GB</td><td>Intel Core i9-14900K, 24 cores</td><td>128&nbsp;GB</td><td>12.5 (8 s for all)</td></tr>
-      <tr><td>Desktop 2</td><td>NVIDIA RTX 5050, 8&nbsp;GB</td><td>AMD Ryzen 9 9950X3D, 16 cores</td><td>96&nbsp;GB</td><td>6.3 (16 s for all)</td></tr>
+      <tr><td>Desktop 2</td><td>NVIDIA RTX 5050, 8&nbsp;GB</td><td>AMD Ryzen 9 9950X3D, 16 cores</td><td>96&nbsp;GB</td><td>6.7 (15 s for all)</td></tr>
       <tr><td>Laptop</td><td>NVIDIA RTX 3050 Ti Laptop, 4&nbsp;GB</td><td>AMD Ryzen 9 5900HS, 8 cores</td><td>16&nbsp;GB</td><td>3.3 (30 s for all)</td></tr>
     </table>
-    <p>Desktop 2 has one of the fastest processors and a lot of RAM, but it is only half as fast as desktop 1. The most likely reason is its
+    <p>Desktop 2 has one of the fastest processors and a lot of RAM, but it is only about half as fast as desktop 1. The most likely reason is its
     slower graphics card: the RTX 5060 Ti has 1.8 times as many computing units (CUDA cores) as the RTX 5050, and its memory is 1.4 times as fast. For
     PIV, a cheaper processor and a better graphics card would be the better choice.</p>
     <p>If you already have a computer with a suitable graphics card, run the <a href="#speed-test">speed test</a> before you
