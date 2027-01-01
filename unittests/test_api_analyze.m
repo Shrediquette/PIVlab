@@ -380,6 +380,29 @@ r = pivlab.filter(r, Verbose=false);
 testCase.verifyEqual(size(v), size(r.u));
 end
 
+function test_algorithms_without_correlation_coefficient(testCase)
+% DCC and optical flow: "not available" (NaN) instead of 0, and the correlation filter keeps the vectors
+imgs = pivlab.preprocess(pivlab.readImages(testCase.TestData.Files(1:2), "pairwise"), Roi=[300 300 300 300], Verbose=false);
+results = {pivlab.analyze(imgs, Algorithm="dcc", Verbose=false); ...
+    pivlab.analyze(imgs, Algorithm="ofv", OFVPyramidLevels=3, Verbose=false)};
+for k = 1:numel(results)
+    r = results{k};
+    name = char(r.settings.analysis.Algorithm);
+    testCase.verifyTrue(all(isnan(r.correlation_map(:))), name);
+    off = pivlab.filter(r, CorrelationFilter=false, Interpolate=false, Verbose=false);
+    on = pivlab.filter(r, CorrelationFilter=true, CorrelationThreshold=0.5, Interpolate=false, Verbose=false);
+    testCase.verifyGreaterThan(nnz(isfinite(off.u)), 0.5*numel(off.u), name);
+    testCase.verifyEqual(on.u, off.u, name);
+    testCase.verifyEqual(on.v, off.v, name);
+end
+% the FFT result has a coefficient, the filter still works there
+f = pivlab.analyze(imgs, Verbose=false);
+testCase.verifyTrue(any(f.correlation_map(:) > 0.5));
+on = pivlab.filter(f, CorrelationFilter=true, CorrelationThreshold=0.999, Interpolate=false, Verbose=false);
+off = pivlab.filter(f, CorrelationFilter=false, Interpolate=false, Verbose=false);
+testCase.verifyGreaterThan(nnz(isnan(on.u)), nnz(isnan(off.u)));
+end
+
 function test_image_smaller_than_interrogation_area(testCase)
 % a clear message instead of an index error (fft, ensemble) or an empty result (dcc) (2026-10-22)
 files = write_images(testCase.TestData.Dir, 'strip', rand(24, 300), 2);

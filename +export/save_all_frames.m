@@ -13,7 +13,7 @@ gui.toolsavailable(0,busy_text)
 [~, Name, Ext] = fileparts(FileName);
 for i=1:floor(size(filepath,1)/2)
 	if size(resultslist,2)>=i && numel(resultslist{1,i})>0 %if analysis exists
-		export.file_save(i,[Name sprintf('_%.4d', i) Ext],PathName,type)
+		export.file_save(i,[Name sprintf('_%.4d', i) Ext],PathName,type,true)
 		set (handles.(button), 'string', ['Please wait... (' int2str((i-1)/size(filepath,1)*200) '%)']);
 		drawnow;
 	end

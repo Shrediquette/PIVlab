@@ -18,7 +18,7 @@ correlation_matrices=[]; all_xy_tables=[];
 switch s.algorithm
     case 'dcc'
         [x, y, u, v, typevector] = piv.piv_DCC (image1,image2,s.interrogationarea, s.step, s.subpixfinder, converted_mask, s.roirect);
-        correlation_map=zeros(size(x)); %no correlation coefficient in DCC.
+        correlation_map=nan(size(x)); %no correlation coefficient in DCC (0 would be a very bad one: the correlation filter removed all vectors)
     case 'fft'
         settings = {'image1', image1, 'image2', image2, 'interrogationarea', s.interrogationarea, 'step', s.step, ...
             'subpixfinder', s.subpixfinder, 'mask_inpt', converted_mask, 'roi_inpt', s.roirect, ...
@@ -50,7 +50,7 @@ switch s.algorithm
         settings.use_rust = piv.uses_rust(s);
         [x, y, u, v, typevector] = run_with_fallback(@(use_gpu) wOFV.analyze(image1, image2, converted_mask, s.roirect, ...
             setfield(settings, 'use_gpu', use_gpu)), s.use_gpu);
-        correlation_map=zeros(size(x)); %no correlation coefficient
+        correlation_map=nan(size(x)); %no correlation coefficient
     otherwise
         error('piv:analyze_pair:algorithm','Unknown algorithm "%s" (use ''fft'', ''lsm'', ''dcc'' or ''ofv'').', s.algorithm)
 end

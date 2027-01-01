@@ -1,5 +1,9 @@
-function file_save (currentframe,FileName,PathName,type)
+function file_save (currentframe,FileName,PathName,type,all_frames)
 % Writes the vector data of one frame: type 1 = ASCII, 3 = ParaView binary vtk, 4 = Tecplot.
+% all_frames (optional): true while all frames are exported (no message about missing vectors)
+if nargin<5
+	all_frames=false;
+end
 handles=gui.gethand;
 resultslist=gui.retr('resultslist');
 filename=gui.retr('filename');
@@ -45,7 +49,7 @@ if type==1 %ascii file
 		wholeLOT=[x_cal(:) y_cal(:) us(:) vs(:) w_cal(:) typevector(:)]; %x y u v w type ...
 	end
 	if with_derivatives
-		wholeLOT=[wholeLOT derived_columns(currentframe, size(u), turbulence)];
+		wholeLOT=[wholeLOT derived_columns(currentframe, size(u), turbulence, all_frames)];
 	end
 	dlmwrite(file, wholeLOT, '-append', 'delimiter', delimiter, 'precision', 10, 'newline', 'pc'); %#ok<DLMWT>
 end %type==1
@@ -129,7 +133,7 @@ if type==4 %tecplot file (several zones: append header6 again, then the data of 
 		wholeLOT=[x_cal(:) y_cal(:) us(:) vs(:) w_tec(:) nanmarker(:)]; %x y u v w isNaN ...
 	end
 	if with_derivatives
-		D=derived_columns(currentframe, size(u), turbulence);
+		D=derived_columns(currentframe, size(u), turbulence, all_frames);
 		D(isnan(D))=0;
 		wholeLOT=[wholeLOT D];
 	end
@@ -137,12 +141,12 @@ if type==4 %tecplot file (several zones: append header6 again, then the data of 
 	dlmwrite(file, wholeLOT, '-append', 'delimiter', delimiter, 'precision', 10, 'newline', 'pc'); %#ok<DLMWT>
 end
 
-function D=derived_columns(frame, grid_size, turbulence)
+function D=derived_columns(frame, grid_size, turbulence, all_frames)
 %The derived parameters of the ASCII and Tecplot exports as columns: vorticity, magnitude,
 %divergence, Q criterion, shear rate, simple strain, vector direction, correlation coefficient,
 %uncertainty (NaN where a map does not exist), then the turbulence statistics of the frame, if it has any.
 ids=[2 3 6 7 8 9 11 12 13];
-derived=export.derive_frame(frame, ids);
+derived=export.derive_frame(frame, ids, all_frames);
 D=cell(1,numel(ids));
 for k=1:numel(ids)
 	map=derived{ids(k)-1,frame};

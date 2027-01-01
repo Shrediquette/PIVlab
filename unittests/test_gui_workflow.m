@@ -239,6 +239,41 @@ drawnow;
 testCase.verifyNotEmpty(findobj(gui.retr('pivlab_axis'), 'Type', 'image'), 'nothing displayed');
 end
 
+function test_phase_mean_button(testCase)
+% "Calculate phase mean" uses only the selected frames: 2:5 with 2 frames per period, not 1:5
+helper_start_pivlab();
+helper_gui_load_images(helper_files('jet', 5), 1);
+helper_gui_analyze();
+h = gui.gethand;
+set(h.append_replace, 'Value', 1);
+set(h.selectedFramesMean, 'String', '2:5');
+set(h.frames_per_period, 'String', '2');
+plot.phase_mean_Callback([], [], []);
+drawnow;
+rl = gui.retr('resultslist');
+filename = gui.retr('filename');
+testCase.verifyEqual(size(rl, 2), 5 + 2, 'one appended frame per phase');
+testCase.verifySubstring(filename{11, 1}, 'frames 2:2:4');
+testCase.verifySubstring(filename{13, 1}, 'frames 3:2:5');
+% the same as the normal mean of these frames
+set(h.selectedFramesMean, 'String', '[2,4;3,5]');
+plot.temporal_operation_Callback([], [], 1);
+drawnow;
+rl = gui.retr('resultslist');
+testCase.verifyEqual(rl{3, 6}, rl{3, 8}, 'phase 1');
+testCase.verifyEqual(rl{3, 7}, rl{3, 9}, 'phase 2');
+% the text field keeps what the user entered; a wrong entry gives a message and no new frame
+set(h.selectedFramesMean, 'String', '2-end');
+plot.phase_mean_Callback([], [], []);
+testCase.verifyEqual(char(get(h.selectedFramesMean, 'String')), '2-end');
+testCase.verifyEqual(size(gui.retr('resultslist'), 2), 9 + 2);
+set(h.frames_per_period, 'String', '0');
+plot.phase_mean_Callback([], [], []);
+message = getappdata(0, 'PIVlabTestLastMessage');
+testCase.verifySubstring(message.message, 'Frames per period');
+testCase.verifyEqual(size(gui.retr('resultslist'), 2), 11);
+end
+
 function test_temporal_mean_and_phase_averages(testCase)
 helper_start_pivlab();
 helper_gui_load_images(helper_files('jet', 3), 1);

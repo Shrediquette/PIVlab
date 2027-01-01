@@ -1,11 +1,16 @@
-function derivative_calc (frame,deriv,update,use_smoothed)
+function derivative_calc (frame,deriv,update,use_smoothed,all_frames)
 % use_smoothed (optional): when true, the velocity is taken directly from the already
 % finished smoothed field resultslist{10/11,frame} and the spatial/temporal smoothing is
 % skipped. Used by the efficient batch path in apply_deriv_all_Callback so the temporal
 % moving average is computed only once (see plot.temporal_smooth_all) instead of being
 % recomputed for every frame.
+% all_frames (optional): true while all frames are calculated or exported: no message about missing
+% vectors, it would stop the calculation until the user clicks OK.
 if nargin<4 || isempty(use_smoothed)
 	use_smoothed=false;
+end
+if nargin<5
+	all_frames=false;
 end
 if plot.is_turbulence(deriv) %the covariances of the frame are enough
 	derived=gui.retr('derived');
@@ -49,30 +54,23 @@ if size(resultslist,2)>=frame && numel(resultslist{1,frame})>0 %analysis exists
 	if size(resultslist,1)>6 && numel(resultslist{7,frame})>0 %filtered exists
 		u=resultslist{7,frame};
 		v=resultslist{8,frame};
+		typevector=resultslist{9,frame};
 	else
 		u=resultslist{3,frame};
 		v=resultslist{4,frame};
+		typevector=resultslist{5,frame};
 	end
 	if get(handles.interpol_missing,'value')==1
-        if any(any(isnan(u))) || any(any(isnan(v)))
-            if isempty(strfind(get(handles.apply_deriv_all,'string'), 'Please'))==1 && isempty(strfind(get(handles.ascii_all,'string'), 'Please'))==1 && isempty(strfind(get(handles.save_mat_all,'string'), 'Please'))==1%not in batch
-                drawnow;
-                if gui.retr('alreadydisplayed') == 1
-                else
-                    gui.custom_msgbox('msg',getappdata(0,'hgui'),'NaNs','Your dataset contains NaNs. Missing vectors are interpolated for the calculation of the derived parameters (the vector data itself is not changed).','modal',{'OK'},'OK');
-                end
-                gui.put('alreadydisplayed',1);
-            end
-            [u,v,w]=plot.fill_missing(u,v,w); %only for the derived parameters: the vector data (resultslist rows 7-9) is not changed
+		if any(any(isnan(u))) || any(any(isnan(v)))
+			if ~all_frames
+				missing_vectors_message('Your dataset contains NaNs. Missing vectors are interpolated for the calculation of the derived parameters (the vector data itself is not changed).')
+			end
+			[u,v,w]=plot.fill_missing(u,v,w); %only for the derived parameters: the vector data (resultslist rows 7-9) is not changed
 		end
 	else
-		if isempty(strfind(get(handles.apply_deriv_all,'string'), 'Please'))==1 && isempty(strfind(get(handles.ascii_all,'string'), 'Please'))==1 && isempty(strfind(get(handles.tecplot_all,'string'), 'Please'))==1 && isempty(strfind(get(handles.save_mat_all,'string'), 'Please'))==1%not in batch
-			drawnow;
-			if gui.retr('alreadydisplayed') == 1
-			else
-				gui.custom_msgbox('msg',getappdata(0,'hgui'),'NaNs','Your dataset contains NaNs. Derived parameters will have a lot of missing data. Redo the vector validation with the option to interpolate missing data turned on.','modal',{'OK'},'OK');
-			end
-			gui.put('alreadydisplayed',1);
+		missing=(isnan(u) | isnan(v)) & typevector~=0; %masked vectors (typevector 0) are not missing
+		if any(missing(:)) && ~all_frames
+			missing_vectors_message('Your dataset contains NaNs. Derived parameters will have a lot of missing data. Redo the vector validation with the option to interpolate missing data turned on.')
 		end
 	end
 	%Data smoothing: 1=None, 2=2D, 3=time (moving average), 4=2D + time.
@@ -115,7 +113,7 @@ if size(resultslist,2)>=frame && numel(resultslist{1,frame})>0 %analysis exists
 	if deriv==10
 		copt.lic=@(vx,vy) plot.LIC(vx,vy);
 	end
-	if deriv==12
+	if deriv==12 && ~all(isnan(resultslist{12,frame}(:))) %DCC, optical flow: no correlation coefficient, no map
 		copt.correlation_map=resultslist{12,frame};
 	end
 	if deriv==13 && size(resultslist,1)>=15
@@ -145,4 +143,13 @@ if size(resultslist,2)>=frame && numel(resultslist{1,frame})>0 %analysis exists
 		gui.put('displaywhat', deriv);
 	end
 end
+end
 
+function missing_vectors_message(message)
+%once per PIVlab session
+drawnow;
+if gui.retr('alreadydisplayed') ~= 1
+	gui.custom_msgbox('msg',getappdata(0,'hgui'),'NaNs',message,'modal',{'OK'},'OK');
+end
+gui.put('alreadydisplayed',1);
+end

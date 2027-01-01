@@ -18,7 +18,7 @@ if smooth_mode==3 || smooth_mode==4
 	plot.temporal_smooth_all();
 	gui.busy_hint('Calculating derived parameters for all frames...')
 	for i=1:nframes
-		plot.derivative_calc(i,deriv,1,true) %use_smoothed --> derived from {10/11}, no re-smoothing
+		plot.derivative_calc(i,deriv,1,true,true) %use_smoothed --> derived from {10/11}, no re-smoothing
 		gui.update_progress((i-1)/size(filepath,1)*200)
 		%a frame takes only a few ms here: drawnow limitrate (gui.update_progress) skips almost every update
 		if toc(last_draw)>0.25
@@ -28,7 +28,7 @@ if smooth_mode==3 || smooth_mode==4
 	end
 else
 	for i=1:nframes
-		plot.derivative_calc(i,deriv,1)
+		plot.derivative_calc(i,deriv,1,false,true)
 		%set (handles.apply_deriv_all, 'string', ['Please wait... (' int2str((i-1)/size(filepath,1)*200) '%)']);
 		gui.update_progress((i-1)/size(filepath,1)*200)
 		if toc(last_draw)>0.25

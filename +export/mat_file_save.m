@@ -28,7 +28,7 @@ if include_deriv
 	end
 	derived_data=cell(numel(frames),numel(deriv_ids));
 	for i=1:numel(frames)
-		derived=export.derive_frame(frames(i), deriv_ids);
+		derived=export.derive_frame(frames(i), deriv_ids, type~=1);
 		derived_data(i,:)=derived(deriv_ids-1,frames(i)).'; %parameter id is in row id-1
 	end
 	for k=1:numel(deriv_names)

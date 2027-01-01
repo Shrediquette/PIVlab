@@ -103,7 +103,7 @@ if required_files_check
 				las_percent=str2double(get(handles.ac_power,'String'));
 				pulse_sep=str2double(get(handles.ac_interpuls,'String'));
 				binning=gui.retr('binning');
-				OPTOcam_bits = acquisition.camera_bits(camera_type);
+				cam_bits = acquisition.camera_bits(camera_type);
 				recording_time=char(datetime('now'));
 				logger_path = get(handles.ac_project,'String');
 				if exist(logger_path,'dir') %only log when directory has been set up.
@@ -135,7 +135,7 @@ if required_files_check
 						fprintf(logger_fid, '\t');
 						fprintf(logger_fid, '%s', num2str(binning));
 						fprintf(logger_fid, '\t');
-						fprintf(logger_fid, '%s', num2str(OPTOcam_bits));
+						fprintf(logger_fid, '%s', num2str(cam_bits));
 						fprintf(logger_fid, '\n');
 						fclose(logger_fid);
 					catch ME

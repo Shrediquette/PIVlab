@@ -50,6 +50,8 @@ Notes
 | `test_core_optical_flow.m` | `wOFV.analyze`: known displacement with all versions (MATLAB, Rust, graphics card), mask, ROI, median filter, wrong inputs |
 | `test_core_second_peak.m` | second-peak substitution in `validate.filtervectors_all_parallel` |
 | `test_core_rescale_map.m` | `plot.rescale_map_core`: derived maps on the image grid, border (mean / extrapolated), masked vectors, ROI, angles |
+| `test_core_phase_selection.m` | `plot.phase_selection`: frames of the phase average, start frame, gaps, wrong input |
+| `test_core_missing_vectors_message.m` | `plot.derivative_calc`: message about missing vectors only when vectors are missing, not for masked vectors and not while all frames are calculated |
 | `test_core_camcal.m` | camera calibration and undistortion without OpenCV (`+camcal`): same results as the former OpenCV MEX files (`camcal_reference.mat`), image classes, no rescaling of the grey values, model functions |
 | `test_core_display_resolution.m` | large frames at screen resolution (`import.read_frame_display`, `plot.display_grid`): averaged full resolution frame at the right place for every lens correction, zoom, background, drawing |
 | `test_core_simulate.m` | synthetic particle images (`+simulate`): all GUI flows, cameras, stereo projection, ChArUco boards; checked with PIVlab's PIV |
@@ -62,6 +64,7 @@ Notes
 | `test_api_display.m` | `pivlab.display`: every option |
 | `test_api_settings_sessions.m` | `pivlab.defaults`, `loadSettings`, `saveSession`, `loadSession` |
 | `test_acq_oltsync_sequence.m` | `acquisition.validate_oltsync_sequence`, `acquisition.low_energy_sequence` |
+| `test_acq_camera_bits.m` | `acquisition.camera_bits`: every camera of the menu has its own bit depth, timing of the Cyclone-2-2000 |
 | `test_acq_realtime_piv.m` | live displacement in the PIV preview (`acquisition.realtime_*`): calculation, binning, hint, image order, display with simulated cameras and a simulated webcam (`mocks_webcam`) |
 | `test_acq_capture_driver_folders.m` | folders of `PIVlab_capture_resources`, MATLAB project path, toolbox contents |
 | `test_stereo_core.m` | stereo reconstruction, disparity, lens models, synthetic recordings through `stereo.run` |
