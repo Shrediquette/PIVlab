@@ -106,6 +106,7 @@ grep -oE '<kbd>[A-Z]</kbd>' docs/manual/pages/shortcuts.html | sort -u # what we
 | `+gui/toggle_second_monitor_Callback.m` | `second-monitor.html` |
 | `+piv/piv_FFTmulti.m` (correlation, uncertainty) | `derive-spatial.html#eq-analysis`, `validation-image.html` |
 | `generateUI.m:71-76`, `+misc/toggle_parallel_Callback.m`, `+gui/veclick.m` | `interface.html` |
+| `+piv_rust/`, `+piv/{uses_rust,runs_on_gpu,analyze_pairs}.m`, `+misc/{parallel_workers,speed_test}.m` | `speed.html` |
 | *(no code source — user domain knowledge)* | `best-practices.html` |
 
 Line numbers drift. Treat them as a starting hint, not gospel — grep for the panel tag
@@ -289,6 +290,13 @@ Findings worth never re-deriving:
 ## 7. Changelog
 
 Newest first. **Add an entry whenever you change the manual**, and bump the watermark.
+
+### 2027-01-01 — new page: Speed
+User request: one page on how PIVlab is optimized for speed. New page `speed.html` (versions and platforms, graphics
+card, workers, large images in parts, measured numbers). The numbers come from `rust_piv/README.md` and
+`dev_notes/parallel_workers.md`: update them when the algorithms get faster. Changed: `piv-settings.html` (the lines Version and
+Graphics card are shown for all algorithms), links from `interface.html` and the website home page, `nav.js`,
+`search-index.js`. Watermark not bumped: only these parts were checked.
 
 ### 2026-12-23 — new page: Turbulence statistics
 STDEV and TKE moved out of the temporal panel (`multip22`) into the new panel `multip33`, menu entry

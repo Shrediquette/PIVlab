@@ -1,0 +1,200 @@
+<!doctype html>
+<html lang="en" data-theme="light">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Speed · PIVlab Manual</title>
+  <meta name="description" content="How PIVlab reaches its speed: compiled Rust and MATLAB versions, graphics card, parallel workers, large images in parts, and what you can do for a faster analysis.">
+  <link rel="stylesheet" href="../assets/css/style.css">
+</head>
+<body>
+  <article id="doc">
+    <h1 id="top">Speed</h1>
+    <p class="lead">PIVlab uses the processor, the graphics card and several image pairs at the same time
+    to analyse quickly. It picks the fast way for your computer by itself. This page explains what
+    runs where, and what you can do for more speed.</p>
+
+    <h2 id="checklist">How to get the highest speed</h2>
+    <ul>
+      <li>Use Windows and a computer with a graphics card that has its own memory.</li>
+      <li>Switch <a href="#workers">parallel processing</a> on when you analyse many image pairs.</li>
+      <li>Run the <a href="#speed-test">speed test</a> once. It finds the right number of workers for your computer.</li>
+      <li>Look at the lines <span class="ui">Version</span> and <span class="ui">Graphics card</span> in the
+      <a href="piv-settings.html#shared">PIV settings</a>. They show what PIVlab uses with your settings, and why.</li>
+      <li>Set a <a href="roi.html">region of interest</a> if you do not need the whole image.</li>
+      <li>Save your images as uncompressed TIFF files with 8 or 16 bit. PIVlab reads them fastest.</li>
+      <li>In <a href="command-line.html">scripts</a>, use
+      <code>pivlab.analyze(imgs, GPU=true, Parallel=true)</code>. Without these options, PIVlab uses the processor and no workers.</li>
+    </ul>
+
+    <h2 id="versions">Compiled Rust and MATLAB</h2>
+    <p>The fast algorithms exist in two versions: one in compiled Rust and one in MATLAB. Both can use the
+    processor or the graphics card, and the vectors are practically the same. PIVlab takes the first line of
+    this list that is possible on your computer:</p>
+    <table class="ref">
+      <tr><th>Version</th><th>What it needs</th></tr>
+      <tr><td>1. Compiled Rust on the graphics card</td><td>Windows, a processor with AVX2 (Intel since 2013, AMD since
+      2015), and a graphics card with its own memory that supports Vulkan, e.g. from NVIDIA or AMD</td></tr>
+      <tr><td>2. Compiled Rust on the processor</td><td>Windows and a processor with AVX2</td></tr>
+      <tr><td>3. MATLAB on the graphics card</td><td>An NVIDIA graphics card. In MATLAB also the Parallel Computing Toolbox</td></tr>
+      <tr><td>4. MATLAB on the processor</td><td>Runs on every computer, also on Mac, Linux and in MATLAB Online</td></tr>
+    </table>
+    <p>The standalone application and the MATLAB toolbox contain the same versions.</p>
+
+    <h3 id="algorithms">Which algorithm has which version?</h3>
+    <table class="ref">
+      <tr><th>Algorithm</th><th>Compiled Rust</th><th>MATLAB</th></tr>
+      <tr><td>Multipass FFT window deformation</td><td>Processor, graphics card</td><td>Processor, graphics card</td></tr>
+      <tr><td>Ensemble multipass FFT window deformation</td><td>Processor, graphics card</td><td>Processor, graphics card</td></tr>
+      <tr><td>FFT + adaptive least squares matching</td><td>Processor, graphics card</td><td>Processor, graphics card</td></tr>
+      <tr><td>Optical flow (wOFV)</td><td>Processor, graphics card</td><td>Processor, graphics card</td></tr>
+      <tr><td>Single pass direct cross-correlation (DCC)</td><td>–</td><td>Processor</td></tr>
+    </table>
+    <p>Uncertainty, <a href="correlation-matrices.html">correlation matrices</a> and odd window sizes are always
+    calculated by the MATLAB version.</p>
+    <p>Other steps are fast on Windows, too: reading uncompressed TIFF files, auto contrast stretch and CLAHE,
+    and for <a href="stereo-piv.html">Stereo-PIV</a> the rectification of the images and the disparity
+    correction. The other <a href="preprocessing.html">pre-processing filters</a> run in MATLAB and take longer.</p>
+
+    <h2 id="graphics-card">Graphics card</h2>
+    <p>The graphics card deforms the images and calculates the correlations. The processor reads and
+    pre-processes the images, and validates and smooths the vectors between the passes.</p>
+    <ul>
+      <li>If there are several graphics cards, compiled Rust uses the one with the most memory.</li>
+      <li>Graphics chips without their own memory, as in many laptops, are not used by compiled Rust, because the processor is
+      faster.</li>
+      <li>If the graphics card fails, for example because its memory is full, the processor continues. Close other
+      programs that use the graphics card if this happens.</li>
+      <li>With a slow graphics card and a fast processor, the processor can be faster. The
+      <a href="#speed-test">speed test</a> shows this. Then tick
+      <span class="ui">Never use the graphics card</span> in <span class="ui">File → Preferences</span>.</li>
+    </ul>
+
+    <h2 id="workers">Parallel processing: several image pairs at the same time</h2>
+    <p>With parallel processing, several workers run in the background, and every worker analyses its own image pair.
+    Choose the <span class="ui">Number of workers</span> when PIVlab starts, and switch parallel processing on
+    or off in the <a href="interface.html#tools">Tools panel</a>. In MATLAB, this needs the Parallel Computing Toolbox.</p>
+    <table class="ref">
+      <tr><th>Situation</th><th>What to do</th></tr>
+      <tr><td>Many image pairs</td><td>Parallel processing on.</td></tr>
+      <tr><td>One or a few image pairs</td><td>Parallel processing is not needed. Compiled Rust already uses all cores for a
+      single image pair.</td></tr>
+      <tr><td>Graphics card</td><td>About 8 workers are often enough. All workers share the card, and PIVlab lets only as many use it
+      as fit into its free memory, at most 12.</td></tr>
+      <tr><td>Processor only</td><td>More workers are faster, up to the number of cores. With only 2 to 4 workers, compiled Rust can
+      be slower than without parallel processing.</td></tr>
+      <tr><td>Little memory (RAM)</td><td>A worker needs about 1 GB, and up to 4 GB with large images. PIVlab recommends one
+      worker per core, but not more than fit into the memory. Enter a smaller number for very large images.</td></tr>
+      <tr><td>Ensemble, mp4 and avi files</td><td>Analysed without workers.</td></tr>
+    </table>
+
+    <h3 id="speed-test">Speed test</h3>
+    <p><span class="ui">File → Preferences → Speed test</span> analyses artificial images with all versions that run on your
+    computer, without parallel processing and with more and more workers. It takes about one minute and shows the
+    image pairs per second in a graph. A button below the graph sets the recommended number of workers.</p>
+
+    <h2 id="large-images">Large images are calculated in parts</h2>
+    <p>The memory of the graphics card limits how many workers can use it. With images of more than 2.5
+    megapixels, every worker therefore sends its image pair to the card in overlapping parts, one after the other. Each part needs
+    little memory, so more workers can use the card at the same time.</p>
+    <figure>
+      <svg viewBox="0 0 700 250" role="img" aria-label="Diagram: an image pair is divided into overlapping vertical parts. The graphics card calculates one part after the other. The vectors of all parts form one vector field, which is validated and smoothed as a whole."
+           style="width:100%;max-width:700px;font-family:inherit;">
+        <defs>
+          <marker id="arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto">
+            <path d="M0 0 L10 5 L0 10 Z" fill="var(--text-soft)"/>
+          </marker>
+          <g id="vec"><path d="M-9 4 L7 -3 M1 -5 L7 -3 L3 2" fill="none" stroke="var(--gold-strong)" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></g>
+        </defs>
+        <g fill="var(--text)" font-size="13" font-weight="600" text-anchor="middle">
+          <text x="100" y="22">Image pair</text>
+          <text x="345" y="22">Graphics card</text>
+          <text x="595" y="22">Whole vector field</text>
+        </g>
+        <!-- image with parts -->
+        <rect x="12" y="38" width="176" height="160" fill="var(--bg-soft)" stroke="var(--text-soft)" stroke-width="1.5"/>
+        <g fill="var(--gold)" fill-opacity="0.22" stroke="var(--gold-strong)" stroke-width="1.2">
+          <rect x="12" y="38" width="52" height="160"/>
+          <rect x="48" y="38" width="60" height="160"/>
+          <rect x="92" y="38" width="60" height="160"/>
+          <rect x="136" y="38" width="52" height="160"/>
+        </g>
+        <g fill="var(--text)" font-size="14" font-weight="700" text-anchor="middle">
+          <text x="30" y="123">1</text><text x="78" y="123">2</text><text x="122" y="123">3</text><text x="170" y="123">4</text>
+        </g>
+        <path d="M200 118 H262" stroke="var(--text-soft)" stroke-width="2" marker-end="url(#arrow)"/>
+        <!-- card -->
+        <rect x="272" y="38" width="146" height="160" rx="8" fill="none" stroke="var(--text-soft)" stroke-width="1.5"/>
+        <rect x="315" y="50" width="60" height="100" fill="var(--gold)" fill-opacity="0.22" stroke="var(--gold-strong)" stroke-width="1.2"/>
+        <text x="345" y="105" text-anchor="middle" fill="var(--text)" font-size="14" font-weight="700">2</text>
+        <g fill="var(--text-soft)" font-size="12" text-anchor="middle">
+          <text x="345" y="169">deform and correlate,</text>
+          <text x="345" y="185">one part after the other</text>
+        </g>
+        <path d="M428 118 H494" stroke="var(--text-soft)" stroke-width="2" marker-end="url(#arrow)"/>
+        <!-- vector field -->
+        <rect x="507" y="38" width="176" height="160" fill="var(--bg-soft)" stroke="var(--text-soft)" stroke-width="1.5"/>
+        <g>
+          <use href="#vec" x="528" y="58"/><use href="#vec" x="555" y="58"/><use href="#vec" x="582" y="58"/><use href="#vec" x="609" y="58"/><use href="#vec" x="636" y="58"/><use href="#vec" x="663" y="58"/>
+          <use href="#vec" x="528" y="88"/><use href="#vec" x="555" y="88"/><use href="#vec" x="582" y="88"/><use href="#vec" x="609" y="88"/><use href="#vec" x="636" y="88"/><use href="#vec" x="663" y="88"/>
+          <use href="#vec" x="528" y="118"/><use href="#vec" x="555" y="118"/><use href="#vec" x="582" y="118"/><use href="#vec" x="609" y="118"/><use href="#vec" x="636" y="118"/><use href="#vec" x="663" y="118"/>
+          <use href="#vec" x="528" y="148"/><use href="#vec" x="555" y="148"/><use href="#vec" x="582" y="148"/><use href="#vec" x="609" y="148"/><use href="#vec" x="636" y="148"/><use href="#vec" x="663" y="148"/>
+          <use href="#vec" x="528" y="178"/><use href="#vec" x="555" y="178"/><use href="#vec" x="582" y="178"/><use href="#vec" x="609" y="178"/><use href="#vec" x="636" y="178"/><use href="#vec" x="663" y="178"/>
+        </g>
+        <text x="595" y="218" text-anchor="middle" fill="var(--text-soft)" font-size="12">validate and smooth,</text>
+        <text x="595" y="234" text-anchor="middle" fill="var(--text-soft)" font-size="12">then the next pass</text>
+      </svg>
+      <figcaption>One pass with a large image. The number of parts depends on the image size: a 25 megapixel image has more than
+      ten.</figcaption>
+    </figure>
+    <p>The vectors are exactly the same as without parts, because the parts overlap, and because validation and
+    smoothing between the passes always use the whole vector field.</p>
+    <table class="ref">
+      <tr><th>Case</th><th>How the image is calculated</th></tr>
+      <tr><td>Multipass FFT and least squares matching, compiled Rust on the graphics card, with parallel processing</td>
+      <td>In parts, if the image has more than 2.5 megapixels</td></tr>
+      <tr><td>The same without parallel processing</td><td>Whole image, because this is faster for one pair at a time. In parts only if
+      the whole image does not fit into the memory of the card</td></tr>
+      <tr><td>Fewer than 4 workers fit into the memory of the card, or MATLAB version on the graphics card</td><td>One image pair at a time on
+      the card. The workers read and pre-process the next images meanwhile</td></tr>
+      <tr><td>Optical flow (wOFV)</td><td>Always in overlapping patches, also on the processor</td></tr>
+    </table>
+
+    <h2 id="live">Live displacement during the recording</h2>
+    <p>The <a href="capture.html#live-displacement">live displacement</a> uses the same order of versions and shows in the image which one
+    calculates. It always analyses the newest image pair, without workers. If the calculation takes too long, PIVlab
+    reduces the image size by binning.</p>
+
+    <h2 id="numbers">How fast is it?</h2>
+    <p>Measured with multipass FFT (windows of 64, 32 and 16 px) on a computer with an Intel Core i9-14900K and an
+    NVIDIA RTX 5060 Ti with 8 GB. Your computer will give other numbers.</p>
+    <p><strong>One image pair</strong>, without reading and pre-processing, in milliseconds:</p>
+    <table class="ref">
+      <tr><th>Version</th><th>5.5 megapixels</th><th>26 megapixels</th></tr>
+      <tr><td>MATLAB, processor</td><td>1013</td><td>4716</td></tr>
+      <tr><td>MATLAB, graphics card</td><td>208</td><td>767</td></tr>
+      <tr><td>Compiled Rust, processor</td><td>74</td><td>338</td></tr>
+      <tr><td>Compiled Rust, graphics card</td><td>41</td><td>190</td></tr>
+    </table>
+    <p><strong>Long series</strong>, compiled Rust on the graphics card with parallel processing (24 workers), including reading and
+    pre-processing, in image pairs per second:</p>
+    <table class="ref">
+      <tr><th>Image size</th><th>Multipass FFT</th><th>FFT + least squares matching</th></tr>
+      <tr><td>1 megapixel</td><td>392</td><td>244</td></tr>
+      <tr><td>3 megapixels</td><td>112</td><td>56</td></tr>
+      <tr><td>9 megapixels</td><td>37</td><td>18.8</td></tr>
+      <tr><td>25 megapixels</td><td>12</td><td>5.5</td></tr>
+    </table>
+    <p>For multipass FFT, this is about 5 million vectors per second.</p>
+
+    <div class="v3">
+      <strong>PIVlab 3.14</strong>
+      Everything is calculated by the MATLAB version on the processor.
+    </div>
+  </article>
+
+  <script src="../assets/js/nav.js"></script>
+  <script src="../assets/js/search-index.js"></script>
+  <script src="../assets/js/app.js"></script>
+</body>
+</html>

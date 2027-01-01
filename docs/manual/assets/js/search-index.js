@@ -219,6 +219,48 @@ window.MANUAL_SEARCH = [
     text: "clear all results reset re-run derived parameters"
   },
   {
+    title: "Speed",
+    href: "pages/speed.html", hash: "checklist",
+    section: "Analysis",
+    text: "speed fast slow faster performance how long duration optimize highest speed checklist uncompressed tiff"
+  },
+  {
+    title: "Speed — compiled Rust and MATLAB versions",
+    href: "pages/speed.html", hash: "versions",
+    section: "Analysis",
+    text: "compiled rust matlab version avx2 windows mac linux matlab online platform requirements which algorithm processor graphics card"
+  },
+  {
+    title: "Speed — graphics card",
+    href: "pages/speed.html", hash: "graphics-card",
+    section: "Analysis",
+    text: "graphics card gpu vulkan cuda nvidia amd intel graphics memory never use the graphics card"
+  },
+  {
+    title: "Speed — parallel processing and number of workers",
+    href: "pages/speed.html", hash: "workers",
+    section: "Analysis",
+    text: "parallel processing pool number of workers cores cpu ram memory per worker parallel computing toolbox"
+  },
+  {
+    title: "Speed test",
+    href: "pages/speed.html", hash: "speed-test",
+    section: "Analysis",
+    text: "speed test benchmark measure image pairs per second recommended number of workers preferences"
+  },
+  {
+    title: "Speed — large images in parts",
+    href: "pages/speed.html", hash: "large-images",
+    section: "Analysis",
+    text: "large images split parts tiles patches overlap megapixels graphics memory same vectors"
+  },
+  {
+    title: "Speed — measured numbers",
+    href: "pages/speed.html", hash: "numbers",
+    section: "Analysis",
+    text: "benchmark image pairs per second vectors per second milliseconds megapixels rtx i9"
+  },
+  {
     title: "Export — still image or animation",
     href: "pages/export.html", hash: "image",
     section: "Data",
