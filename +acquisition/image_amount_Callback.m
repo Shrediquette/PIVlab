@@ -28,21 +28,7 @@ else
 		max_cam_res=gui.retr('max_cam_res');
 		ac_ROI_general=[1 1 max_cam_res(1) max_cam_res(2)];
 	end
-	value=get(handles.ac_config,'value');
-	config_string = handles.ac_config.String(value);
-	bitmode=8;
-	if strcmpi(config_string,'PIVlab LD-PS + Basler acA2000-165um')  %basler cameras
-		bitmode=8;
-	elseif strcmpi(config_string,'PIVlab LD-PS + FLIR FFY-U3-16S2M')  %flir cameras
-		bitmode=8;
-	elseif any(strcmp(camera_type,{'OPTOcam','OPTOcam_20_9','OPTOcam_2_80_v2'}))  %OPTOcam 2/80, 20/9, 2/80 v2
-		bitmode = acquisition.camera_bits(camera_type);
-	elseif strcmpi(config_string,'PIVlab LD-PS + OPTRONIS Cyclone')  %OPTRONIS
-		bitmode =gui.camera_setting('OPTRONIS_bits');
-		if isempty (bitmode)
-			bitmode=8;
-		end
-	end
+	bitmode = acquisition.camera_bits(camera_type);
 
     max_possible_dbl_images = floor(PIVlab_capture_max_possible_images(ac_ROI_general,bitmode) / acquisition.capture_cameras); %stereo: both cameras record into RAM
     if imageamount > max_possible_dbl_images

@@ -50,13 +50,11 @@ end
 
 function test_every_camera_of_the_menu_is_known(testCase)
 % a new camera needs its own case in acquisition.camera_bits
-code = fileread(fullfile(testCase.TestData.Root, '+acquisition', 'select_capture_config_Callback.m'));
-found = regexp(code, 'gui\.put\(''camera_type'',''(\w+)''\)', 'tokens');
-testCase.assertGreaterThan(numel(found), 8, 'the cameras were not found in the file');
-for k = 1:numel(found)
-    camera_type = found{k}{1};
-    bits = acquisition.camera_bits(camera_type);
-    testCase.verifyTrue(isscalar(bits) && bits >= 8, camera_type);
+configurations = acquisition.capture_configurations;
+camera_types = [setdiff({configurations.camera}, {'OPTOcam_detect'}), {'OPTOcam', 'OPTOcam_20_9', 'OPTOcam_2_80_v2'}];
+for k = 1:numel(camera_types)
+    bits = acquisition.camera_bits(camera_types{k});
+    testCase.verifyTrue(isscalar(bits) && bits >= 8, camera_types{k});
 end
 verifyError(testCase, @() acquisition.camera_bits('unknown_camera'), 'PIVlab:unknownCamera');
 end

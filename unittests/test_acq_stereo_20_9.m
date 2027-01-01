@@ -352,7 +352,7 @@ set_20_9_devices(n_connected);
 helper_start_pivlab();
 h = gui.gethand;
 set(h.ac_project, 'String', folder);
-set(h.ac_config, 'Value', find(strcmp(h.ac_config.String, 'PIVlab LD-PS + OPTOcam')));
+helper_select_configuration('diode_optocam');
 acquisition.select_capture_config_Callback(h.ac_config); % selected in the menu: the model is detected again
 set(h.ac_fps, 'Value', find(strcmp(h.ac_fps.String, '17')));
 gui.put('ac_ROI_general', [1 1 320 240]);

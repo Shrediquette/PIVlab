@@ -20,8 +20,8 @@ handles = gui.gethand;
 if ~isfield(handles,'ac_config')
 	return
 end
-value = get(handles.ac_config,'value');
-if ~strcmpi(char(handles.ac_config.String(value)),'PIVlab LD-PS + OPTOcam')
+config = acquisition.selected_configuration;
+if ~strcmp(config.camera,'OPTOcam_detect')
 	return
 end
 [models,imaq_error] = PIVlab_capture_OPTOcam_detect();

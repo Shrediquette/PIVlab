@@ -833,7 +833,7 @@ if strcmp(model, 'v2')
 end
 helper_start_pivlab();
 h = gui.gethand;
-set(h.ac_config, 'Value', find(strcmp(h.ac_config.String, 'PIVlab LD-PS + OPTOcam')));
+helper_select_configuration('diode_optocam');
 acquisition.select_capture_config_Callback(h.ac_config);
 set(h.ac_fps, 'Value', find(strcmp(h.ac_fps.String, int2str(frame_rate))));
 set(h.ac_interpuls, 'String', '500');
@@ -849,7 +849,7 @@ addpath(mocks);
 testCase.addTeardown(@rmpath, mocks);
 assertEqual(testCase, fileparts(which('webcam')), mocks, 'never switch on a real webcam in a test');
 h = gui.gethand;
-set(h.ac_config, 'Value', find(strcmp(h.ac_config.String, 'Webcam demo (no synchronizer)')));
+helper_select_configuration('webcam');
 acquisition.select_capture_config_Callback(h.ac_config);
 set(h.ac_pivcapture_save, 'Value', 0);
 end

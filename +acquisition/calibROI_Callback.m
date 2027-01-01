@@ -169,77 +169,77 @@ if strcmp(camera_type,'pco_panda') || strcmp(camera_type,'pco_edge26') || strcmp
             ac_ROI_general_handle.UIContextMenu = c_menu;
 
             if strcmp(camera_type,'pco_edge26')
-                m0 = uimenu(c_menu,'Label','pco.edge 26 DS 70 Hz','Callback',@roi.setdefaultroi);
-                m1 = uimenu(c_menu,'Label','pco.edge 26 DS 100 Hz','Callback',@roi.setdefaultroi);
-                m2 = uimenu(c_menu,'Label','pco.edge 26 DS 180 Hz','Callback',@roi.setdefaultroi);
-                m3 = uimenu(c_menu,'Label','pco.edge 26 DS 300 Hz','Callback',@roi.setdefaultroi);
-                m4 = uimenu(c_menu,'Label','pco.edge 26 DS 750 Hz','Callback',@roi.setdefaultroi);
+                m0 = uimenu(c_menu,'Label','pco.edge 26 DS 70 Hz','Callback',{@roi.setdefaultroi,[5120 5120]});
+                m1 = uimenu(c_menu,'Label','pco.edge 26 DS 100 Hz','Callback',{@roi.setdefaultroi,[4288 3296]});
+                m2 = uimenu(c_menu,'Label','pco.edge 26 DS 180 Hz','Callback',{@roi.setdefaultroi,[2400 1920]});
+                m3 = uimenu(c_menu,'Label','pco.edge 26 DS 300 Hz','Callback',{@roi.setdefaultroi,[1920 1080]});
+                m4 = uimenu(c_menu,'Label','pco.edge 26 DS 750 Hz','Callback',{@roi.setdefaultroi,[608 448]});
             end
             if strcmp(camera_type,'pco_panda')
-                m0 = uimenu(c_menu,'Label','pco.panda 45 Hz','Callback',@roi.setdefaultroi);
-                m1 = uimenu(c_menu,'Label','pco.panda 22.5 Hz','Callback',@roi.setdefaultroi);
-                m2 = uimenu(c_menu,'Label','pco.panda 15 Hz','Callback',@roi.setdefaultroi);
-                m3 = uimenu(c_menu,'Label','pco.panda 7.5 Hz','Callback',@roi.setdefaultroi);
-                m4 = uimenu(c_menu,'Label','pco.panda 5 Hz','Callback',@roi.setdefaultroi);
-                m5 = uimenu(c_menu,'Label','pco.panda 3 Hz','Callback',@roi.setdefaultroi);
-                m6 = uimenu(c_menu,'Label','pco.panda 1.5 Hz','Callback',@roi.setdefaultroi);
-                m7 = uimenu(c_menu,'Label','Enter ROI','Callback',@roi.setdefaultroi);
+                m0 = uimenu(c_menu,'Label','pco.panda 45 Hz','Callback',{@roi.setdefaultroi,[480 340]});
+                m1 = uimenu(c_menu,'Label','pco.panda 22.5 Hz','Callback',{@roi.setdefaultroi,[720 576]});
+                m2 = uimenu(c_menu,'Label','pco.panda 15 Hz','Callback',{@roi.setdefaultroi,[1200 896]});
+                m3 = uimenu(c_menu,'Label','pco.panda 7.5 Hz','Callback',{@roi.setdefaultroi,[2400 1904]});
+                m4 = uimenu(c_menu,'Label','pco.panda 5 Hz','Callback',{@roi.setdefaultroi,[4000 3000]});
+                m5 = uimenu(c_menu,'Label','pco.panda 3 Hz','Callback',{@roi.setdefaultroi,[4296 3296]});
+                m6 = uimenu(c_menu,'Label','pco.panda 1.5 Hz','Callback',{@roi.setdefaultroi,[5120 5120]});
+                m7 = uimenu(c_menu,'Label','Enter ROI','Callback',{@roi.setdefaultroi,[]});
             end
             if strcmp(camera_type,'basler')
-                m0 = uimenu(c_menu,'Label','Basler 2048x1088','Callback',@roi.setdefaultroi);
-                m1 = uimenu(c_menu,'Label','Basler 1280x720','Callback',@roi.setdefaultroi);
-                m2 = uimenu(c_menu,'Label','Basler 1024x1024','Callback',@roi.setdefaultroi);
-                m3 = uimenu(c_menu,'Label','Basler 640x480','Callback',@roi.setdefaultroi);
-                m4 = uimenu(c_menu,'Label','Enter ROI','Callback',@roi.setdefaultroi);
+                m0 = uimenu(c_menu,'Label','Basler 2048x1088','Callback',{@roi.setdefaultroi,[2048 1088]});
+                m1 = uimenu(c_menu,'Label','Basler 1280x720','Callback',{@roi.setdefaultroi,[1280 720]});
+                m2 = uimenu(c_menu,'Label','Basler 1024x1024','Callback',{@roi.setdefaultroi,[1024 1024]});
+                m3 = uimenu(c_menu,'Label','Basler 640x480','Callback',{@roi.setdefaultroi,[640 480]});
+                m4 = uimenu(c_menu,'Label','Enter ROI','Callback',{@roi.setdefaultroi,[]});
             end
             if strcmp(camera_type,'OPTOcam')
-                m0 = uimenu(c_menu,'Label','OPTOcam 1936x1216 (8bit: 160 fps, 12bit: 80 fps)','Callback',@roi.setdefaultroi);
-                m1 = uimenu(c_menu,'Label','Enter ROI','Callback',@roi.setdefaultroi);
+                m0 = uimenu(c_menu,'Label','OPTOcam 1936x1216 (8bit: 160 fps, 12bit: 80 fps)','Callback',{@roi.setdefaultroi,[1936 1216]});
+                m1 = uimenu(c_menu,'Label','Enter ROI','Callback',{@roi.setdefaultroi,[]});
             end
             if strcmp(camera_type,'OPTOcam_20_9')
-                m0 = uimenu(c_menu,'Label','OPTOcam 20/9 4512x4512 (8bit: 9 fps, 12bit: 5 fps)','Callback',@roi.setdefaultroi);
-                m1 = uimenu(c_menu,'Label','OPTOcam 20/9 2184x2184 (8bit: 21 fps, 12bit: 17 fps)','Callback',@roi.setdefaultroi);
-                m2 = uimenu(c_menu,'Label','OPTOcam 20/9 1504x1504 (8bit: 30 fps, 12bit: 25 fps)','Callback',@roi.setdefaultroi);
-                m3 = uimenu(c_menu,'Label','OPTOcam 20/9 1000x1000 (8bit: 43 fps, 12bit: 36 fps)','Callback',@roi.setdefaultroi);
-                m4 = uimenu(c_menu,'Label','OPTOcam 20/9 608x584 (8bit: 68 fps, 12bit: 57 fps)','Callback',@roi.setdefaultroi);
-                m5 = uimenu(c_menu,'Label','Enter ROI','Callback',@roi.setdefaultroi);
+                m0 = uimenu(c_menu,'Label','OPTOcam 20/9 4512x4512 (8bit: 9 fps, 12bit: 5 fps)','Callback',{@roi.setdefaultroi,[4512 4512]});
+                m1 = uimenu(c_menu,'Label','OPTOcam 20/9 2184x2184 (8bit: 21 fps, 12bit: 17 fps)','Callback',{@roi.setdefaultroi,[2184 2184]});
+                m2 = uimenu(c_menu,'Label','OPTOcam 20/9 1504x1504 (8bit: 30 fps, 12bit: 25 fps)','Callback',{@roi.setdefaultroi,[1504 1504]});
+                m3 = uimenu(c_menu,'Label','OPTOcam 20/9 1000x1000 (8bit: 43 fps, 12bit: 36 fps)','Callback',{@roi.setdefaultroi,[1000 1000]});
+                m4 = uimenu(c_menu,'Label','OPTOcam 20/9 608x584 (8bit: 68 fps, 12bit: 57 fps)','Callback',{@roi.setdefaultroi,[608 584]});
+                m5 = uimenu(c_menu,'Label','Enter ROI','Callback',{@roi.setdefaultroi,[]});
             end
             if strcmp(camera_type,'OPTOcam_2_80_v2')
-                m0 = uimenu(c_menu,'Label','OPTOcam 2/80 v2 1936x1216 (8bit: 160 fps, 12bit: 100 fps)','Callback',@roi.setdefaultroi);
-                m1 = uimenu(c_menu,'Label','Enter ROI','Callback',@roi.setdefaultroi);
+                m0 = uimenu(c_menu,'Label','OPTOcam 2/80 v2 1936x1216 (8bit: 160 fps, 12bit: 100 fps)','Callback',{@roi.setdefaultroi,[1936 1216]});
+                m1 = uimenu(c_menu,'Label','Enter ROI','Callback',{@roi.setdefaultroi,[]});
             end
 
             if strcmp(camera_type,'OPTRONIS')
                 camera_sub_type=gui.retr('camera_sub_type');
                 switch strrep(camera_sub_type, '-bitflow', '')
                     case 'Cyclone-2-2000-M'
-                        m0 = uimenu(c_menu,'Label','Cyclone-2-2000-M 1920x1080 (max. 2000 fps)','Callback',@roi.setdefaultroi);
+                        m0 = uimenu(c_menu,'Label','Cyclone-2-2000-M 1920x1080 (max. 2000 fps)','Callback',{@roi.setdefaultroi,[1920 1080]});
                         if ~verLessThan('matlab','25') || endsWith(camera_sub_type,'-bitflow')
-                            m2 = uimenu(c_menu,'Label','Cyclone-2-2000-M 1792x480 (max. 5000 fps)','Callback',@roi.setdefaultroi);
-                            m3 = uimenu(c_menu,'Label','Cyclone-2-2000-M 1024x240 (max. 10000 fps)','Callback',@roi.setdefaultroi);
+                            m2 = uimenu(c_menu,'Label','Cyclone-2-2000-M 1792x480 (max. 5000 fps)','Callback',{@roi.setdefaultroi,[1792 480]});
+                            m3 = uimenu(c_menu,'Label','Cyclone-2-2000-M 1024x240 (max. 10000 fps)','Callback',{@roi.setdefaultroi,[1024 240]});
                         end
-                        m4 = uimenu(c_menu,'Label','Enter ROI','Callback',@roi.setdefaultroi);
+                        m4 = uimenu(c_menu,'Label','Enter ROI','Callback',{@roi.setdefaultroi,[]});
                     case 'Cyclone-1HS-3500-M'
-                        m0 = uimenu(c_menu,'Label','Cyclone-1HS-3500-M 1280x860 (max. 3500 fps)','Callback',@roi.setdefaultroi);
+                        m0 = uimenu(c_menu,'Label','Cyclone-1HS-3500-M 1280x860 (max. 3500 fps)','Callback',{@roi.setdefaultroi,[1280 860]});
                         if ~verLessThan('matlab','25') || endsWith(camera_sub_type,'-bitflow')
-                            m2 = uimenu(c_menu,'Label','Cyclone-1HS-3500-M 1280x320 (max. 9200 fps)','Callback',@roi.setdefaultroi);
-                            m3 = uimenu(c_menu,'Label','Cyclone-1HS-3500-M 1280x240 (max. 12200 fps)','Callback',@roi.setdefaultroi);
+                            m2 = uimenu(c_menu,'Label','Cyclone-1HS-3500-M 1280x320 (max. 9200 fps)','Callback',{@roi.setdefaultroi,[1280 320]});
+                            m3 = uimenu(c_menu,'Label','Cyclone-1HS-3500-M 1280x240 (max. 12200 fps)','Callback',{@roi.setdefaultroi,[1280 240]});
                         end
-                        m4 = uimenu(c_menu,'Label','Enter ROI','Callback',@roi.setdefaultroi);
+                        m4 = uimenu(c_menu,'Label','Enter ROI','Callback',{@roi.setdefaultroi,[]});
                     case 'Cyclone-25-150-M'
-                        m0 = uimenu(c_menu,'Label','Cyclone-25-150-M 5120x5120 (max. 145 fps)','Callback',@roi.setdefaultroi);
+                        m0 = uimenu(c_menu,'Label','Cyclone-25-150-M 5120x5120 (max. 145 fps)','Callback',{@roi.setdefaultroi,[5120 5120]});
                         if ~verLessThan('matlab','25') || endsWith(camera_sub_type,'-bitflow')
-                            m1 = uimenu(c_menu,'Label','Cyclone-25-150-M 5120x2160 (max. 300 fps)','Callback',@roi.setdefaultroi);
-                            m2 = uimenu(c_menu,'Label','Cyclone-25-150-M 5120x1080 (max. 650 fps)','Callback',@roi.setdefaultroi);
-                            m3 = uimenu(c_menu,'Label','Cyclone-25-150-M 5120x720 (max. 1000 fps)','Callback',@roi.setdefaultroi);
+                            m1 = uimenu(c_menu,'Label','Cyclone-25-150-M 5120x2160 (max. 300 fps)','Callback',{@roi.setdefaultroi,[5120 2160]});
+                            m2 = uimenu(c_menu,'Label','Cyclone-25-150-M 5120x1080 (max. 650 fps)','Callback',{@roi.setdefaultroi,[5120 1080]});
+                            m3 = uimenu(c_menu,'Label','Cyclone-25-150-M 5120x720 (max. 1000 fps)','Callback',{@roi.setdefaultroi,[5120 720]});
                         end
-                        m4 = uimenu(c_menu,'Label','Enter ROI','Callback',@roi.setdefaultroi);
+                        m4 = uimenu(c_menu,'Label','Enter ROI','Callback',{@roi.setdefaultroi,[]});
                     case 'CyclonePlus-25-M'
-                        m0 = uimenu(c_menu,'Label','CyclonePlus-25-M 5120x5120 (max. 149 fps)','Callback',@roi.setdefaultroi);
-                        m1 = uimenu(c_menu,'Label','CyclonePlus-25-M 5120x2160 (max. 353 fps)','Callback',@roi.setdefaultroi);
-                        m2 = uimenu(c_menu,'Label','CyclonePlus-25-M 5120x1080 (max. 696 fps)','Callback',@roi.setdefaultroi);
-                        m3 = uimenu(c_menu,'Label','CyclonePlus-25-M 5120x720 (max. 1029 fps)','Callback',@roi.setdefaultroi);
-                        m4 = uimenu(c_menu,'Label','Enter ROI','Callback',@roi.setdefaultroi);
+                        m0 = uimenu(c_menu,'Label','CyclonePlus-25-M 5120x5120 (max. 149 fps)','Callback',{@roi.setdefaultroi,[5120 5120]});
+                        m1 = uimenu(c_menu,'Label','CyclonePlus-25-M 5120x2160 (max. 353 fps)','Callback',{@roi.setdefaultroi,[5120 2160]});
+                        m2 = uimenu(c_menu,'Label','CyclonePlus-25-M 5120x1080 (max. 696 fps)','Callback',{@roi.setdefaultroi,[5120 1080]});
+                        m3 = uimenu(c_menu,'Label','CyclonePlus-25-M 5120x720 (max. 1029 fps)','Callback',{@roi.setdefaultroi,[5120 720]});
+                        m4 = uimenu(c_menu,'Label','Enter ROI','Callback',{@roi.setdefaultroi,[]});
                     otherwise
                 end
             end

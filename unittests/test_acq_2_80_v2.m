@@ -207,7 +207,7 @@ gui.set_camera_setting('OPTOcam_2_80_v2_bits', bits);
 gui.set_camera_setting('OPTOcam_2_80_v2_stereo_serials', []);
 h = gui.gethand;
 set(h.ac_project, 'String', folder);
-set(h.ac_config, 'Value', find(strcmp(h.ac_config.String, 'PIVlab LD-PS + OPTOcam')));
+helper_select_configuration('diode_optocam');
 acquisition.select_capture_config_Callback(h.ac_config); % selected in the menu: the model is detected
 set(h.ac_fps, 'Value', find(strcmp(h.ac_fps.String, '25')));
 gui.put('ac_ROI_general', [1 1 320 240]);

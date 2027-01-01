@@ -6,10 +6,10 @@ end
 camera_type=gui.retr('camera_type');
 handles=gui.gethand;
 hgui=getappdata(0,'hgui');
-value=get(handles.ac_config,'value');
-config_string = handles.ac_config.String(value);
+config = acquisition.selected_configuration; %fixed names, never the menu text (acquisition.capture_configurations)
+pco_with_diode = strcmp(config.laser,'diode') && any(strcmp(config.camera,{'pco_pixelfly','pco_panda','pco_edge26'}));
 try
-	if ~strcmpi(config_string,'Webcam demo (no synchronizer)')
+	if ~strcmp(config.camera,'webcam')
 		acquisition.control_simple_sync_serial(0,0);
 	end
 catch
@@ -99,7 +99,7 @@ if required_files_check
 
 			%save capture configuration to mat file
 			if ~isinf(imageamount)
-				config_strings_selected=cell2mat(config_string);
+				config_strings_selected=config.text;
 				las_percent=str2double(get(handles.ac_power,'String'));
 				pulse_sep=str2double(get(handles.ac_interpuls,'String'));
 				binning=gui.retr('binning');
@@ -145,7 +145,7 @@ if required_files_check
 				end
 			end
 
-			if strcmpi(config_string,'Nd:YAG (SimpleSync) + pco.pixelfly usb') || strcmpi(config_string,'Nd:YAG (SimpleSync) + pco.panda 26 DS') %setups without lD-PS
+			if strcmp(config.laser,'NdYAG') %setups without lD-PS
 				set(handles.ac_power,'enable','on') %here, laser power can be adjusted while it is running.
 			end
 			if acquisition.capture_cameras == 1 %one lens controller: not for stereo acquisition
@@ -176,7 +176,7 @@ if required_files_check
 					end
 				end
 			end
-			if strcmpi(config_string,'Nd:YAG (SimpleSync) + pco.pixelfly usb') || strcmpi(config_string,'Nd:YAG (SimpleSync) + pco.panda 26 DS') %setup withOUT LD-PS
+			if strcmp(config.laser,'NdYAG') %setup withOUT LD-PS
 				%Start-up sequence for normal Q-Switched laser
 				waitbar(.5,f,'Starting laser...');
 				gui.custom_msgbox('quest',getappdata(0,'hgui'),'Laser is armed','Pressing ''OK'' will start the laser.','modal',{'OK'},'OK');
@@ -192,7 +192,7 @@ if required_files_check
 				waitbar(1,f,'Starting camera...');
 				pause(1)
 				close(f)
-			elseif strcmpi(config_string,'PIVlab LD-PS + pco.pixelfly usb') || strcmpi(config_string,'PIVlab LD-PS + pco.panda 26 DS')  || strcmpi(config_string,'PIVlab LD-PS + pco.edge 26 DS CLHS') %pco cameras with laser diode
+			elseif pco_with_diode %pco cameras with laser diode
 				%Start-up sequence for PIVlab LD-PS (much quicker)
 				waitbar(.01,f,'Starting laser...');
 				close(f)
@@ -207,12 +207,12 @@ if required_files_check
 				%                gui.custom_msgbox('quest',getappdata(0,'hgui'),'Laser is armed','Pressing ''OK'' will start the laser.','modal',{'OK'},'OK')
 				%                acquisition.control_simple_sync_serial(1,0);
 				%                gui.put('laser_running',1);
-			elseif strcmpi(config_string,'PIVlab LD-PS + Chronos') || strcmpi(config_string,'PIVlab LD-PS + Basler acA2000-165um') || strcmpi(config_string,'PIVlab LD-PS + FLIR FFY-U3-16S2M') || strcmpi(config_string,'PIVlab LD-PS + OPTOcam') || strcmpi(config_string,'PIVlab LD-PS + OPTRONIS Cyclone') || strcmpi(config_string,'Webcam demo (no synchronizer)')%chronos and basler and flir and OPTOcam and OPTRONIS: Camera needs to be started first, afterwards the laser is enabled.
+			else %all other cameras: Camera needs to be started first, afterwards the laser is enabled.
 				close(f)
 			end
 			camera_type=gui.retr('camera_type');
 
-			if strcmpi(config_string,'PIVlab LD-PS + pco.pixelfly usb') || strcmpi(config_string,'PIVlab LD-PS + pco.panda 26 DS') || strcmpi(config_string,'PIVlab LD-PS + pco.edge 26 DS CLHS')  %setup with LD-PS and pco
+			if pco_with_diode  %setup with LD-PS and pco
 				%require a calculation of the exposure time which depends on the laser pulse length
 				las_percent=str2double(get(handles.ac_power,'String'));
 				pulse_sep=str2double(get(handles.ac_interpuls,'String'));
@@ -229,7 +229,7 @@ if required_files_check
 			else
 				f1exp_cam=gui.retr('f1exp_cam');
 			end
-			if strcmpi(config_string,'PIVlab LD-PS + Chronos') %chronos
+			if strcmp(config.camera,'chronos') %chronos
 				%capture to camera RAM
 				%zuerst:camera konfigurieren. Dann kamera starten. dann laser. nach laserstart warten und aufnahme beenden.dann laser aus
 				cameraIP=gui.retr('Chronos_IP');
@@ -238,15 +238,15 @@ if required_files_check
 				gui.custom_msgbox('quest',getappdata(0,'hgui'),'Laser is armed','Pressing ''OK'' will start the laser.','modal',{'OK'},'OK');
 				acquisition.control_simple_sync_serial(1,0); gui.put('laser_running',1); %turn on laser
 				[OutputError,ima,frame_nr_display] = PIVlab_capture_chronos_synced_capture(cameraIP,imageamount,cam_fps,do_realtime,ac_ROI_realtime); %capture n images, display livestream
-			elseif strcmpi(config_string,'Nd:YAG (SimpleSync) + pco.pixelfly usb') || strcmpi(config_string,'Nd:YAG (SimpleSync) + pco.panda 26 DS') || strcmpi(config_string,'PIVlab LD-PS + pco.pixelfly usb') || strcmpi(config_string,'PIVlab LD-PS + pco.panda 26 DS') || strcmpi(config_string,'PIVlab LD-PS + pco.edge 26 DS CLHS')  %pco cameras
+			elseif any(strcmp(config.camera,{'pco_pixelfly','pco_panda','pco_edge26'}))  %pco cameras
 				PIVlab_capture_pco(imageamount,f1exp_cam,'Synchronizer',projectpath,binning,ac_ROI_general, camera_type);
 				%                PIVlab_capture_pco(imageamount,f1exp_cam,'Synchronizer',projectpath,binning,[ac_ROI_general(1) ac_ROI_general(2) ac_ROI_general(3)/binning ac_ROI_general(4)/binning],camera_type);
-			elseif strcmpi(config_string,'PIVlab LD-PS + Basler acA2000-165um')  %basler cameras
+			elseif strcmp(config.camera,'basler')  %basler cameras
 				[OutputError,basler_vid,frame_nr_display] = PIVlab_capture_basler_synced_start(imageamount,ac_ROI_general); %prepare cam and start camera (waiting for trigger...)
 				gui.custom_msgbox('quest',getappdata(0,'hgui'),'Laser is armed','Pressing ''OK'' will start the laser.','modal',{'OK'},'OK');
 				acquisition.control_simple_sync_serial(1,0); gui.put('laser_running',1); %turn on laser
 				[OutputError,basler_vid] = PIVlab_capture_basler_synced_capture(basler_vid,imageamount,do_realtime,ac_ROI_realtime,frame_nr_display); %capture n images, display livestream
-			elseif strcmpi(config_string,'PIVlab LD-PS + FLIR FFY-U3-16S2M')  %flir cameras
+			elseif strcmp(config.camera,'flir')  %flir cameras
 				[OutputError,flir_vid,frame_nr_display] = PIVlab_capture_flir_synced_start(imageamount,cam_fps); %prepare cam and start camera (waiting for trigger...)
 				gui.custom_msgbox('quest',getappdata(0,'hgui'),'Laser is armed','Pressing ''OK'' will start the laser.','modal',{'OK'},'OK');
 				acquisition.control_simple_sync_serial(1,0); gui.put('laser_running',1); %turn on laser
@@ -384,7 +384,7 @@ if required_files_check
 					gui.put('cancel_capture',1);
 					imageamount=inf; %will prevent saving of images
 				end
-			elseif strcmpi(config_string,'PIVlab LD-PS + OPTRONIS Cyclone')  %OPTRONIS
+			elseif strcmp(config.camera,'OPTRONIS')  %OPTRONIS
 				OPTRONIS_bits =gui.camera_setting('OPTRONIS_bits');
 				if isempty (OPTRONIS_bits)
 					OPTRONIS_bits=8;
@@ -491,7 +491,7 @@ if required_files_check
 					gui.put('cancel_capture',1);
 					imageamount=inf; %will prevent saving of images
 				end
-			elseif strcmpi(config_string,'Webcam demo (no synchronizer)')
+			elseif strcmp(config.camera,'webcam')
 				gui.custom_msgbox('quest',getappdata(0,'hgui'),'Laser is armed (not really, just simulation)','Pressing ''OK'' will start the laser (not really, just simulation).','modal',{'OK'},'OK');
 				[OutputError,frame_nr_display] = PIVlab_capture_webcam_piv_capture(imageamount,projectpath);
 			end
@@ -501,24 +501,24 @@ if required_files_check
 				acquisition.external_device_control(0); % stops all external devices
 			end
 
-			if ~strcmpi(config_string,'PIVlab LD-PS + pco.pixelfly usb') && ~strcmpi(config_string,'PIVlab LD-PS + pco.panda 26 DS') && ~strcmpi(config_string,'PIVlab LD-PS + pco.edge 26 DS CLHS') &&  ~strcmpi(config_string,'Webcam demo (no synchronizer)') %setup without LD-PS and pco
+			if ~pco_with_diode && ~strcmp(config.camera,'webcam') %setup without LD-PS and pco
 				%disable laser after capture for every cam, except pco. Their capture code cannot be split into preparation / capture / save, so the synchronizer commands are inside their capture function.
 				acquisition.control_simple_sync_serial(0,0);pause(0.1);acquisition.control_simple_sync_serial(0,0);
 				gui.put('laser_running',0);
 			end
 
-			if strcmpi(config_string,'PIVlab LD-PS + Chronos') %chronos
+			if strcmp(config.camera,'chronos') %chronos
 				%when Chronos:save the images when finished recording to camera ram
 				if ~isinf(imageamount) % when the nr. of images is inf, then dont save images. nr of images becomes inf when user selects to not save the images.
 					PIVlab_capture_chronos_save (cameraIP,imageamount,projectpath,frame_nr_display)
 				end
 			end
-			if strcmpi(config_string,'PIVlab LD-PS + Basler acA2000-165um') %basler
+			if strcmp(config.camera,'basler') %basler
 				if ~isinf(imageamount) % when the nr. of images is inf, then dont save images. nr of images becomes inf when user selects to not save the images.
 					[OutputError] = PIVlab_capture_basler_save(basler_vid,imageamount,projectpath,frame_nr_display); %save the images from ram to disk.
 				end
 			end
-			if strcmpi(config_string,'PIVlab LD-PS + FLIR FFY-U3-16S2M') %flir
+			if strcmp(config.camera,'flir') %flir
 				if ~isinf(imageamount) % when the nr. of images is inf, then dont save images. nr of images becomes inf when user selects to not save the images.
 					[OutputError] = PIVlab_capture_flir_save(flir_vid,imageamount,projectpath,frame_nr_display); %save the images from ram to disk.
 				end
@@ -541,7 +541,7 @@ if required_files_check
 					imageamount=actually_saved_images;
 				end
 			end
-			if strcmpi(config_string,'PIVlab LD-PS + OPTRONIS Cyclone') %OPTRONIS
+			if strcmp(config.camera,'OPTRONIS') %OPTRONIS
 				if ~isinf(imageamount) % when the nr. of images is inf, then dont save images. nr of images becomes inf when user selects to not save the images.
 					if is_bitflow && is_plus
 						[OutputError,actually_saved_images] = PIVlab_capture_OPTRONIS_plus_bitflow_save(OPTRONIS_vid,imageamount,projectpath,frame_nr_display,OPTRONIS_bits);

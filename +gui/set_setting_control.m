@@ -49,7 +49,10 @@ is_placeholder = numel(items) <= 1; % lists that are filled at runtime start wit
 if isempty(text)
     return
 end
-index = find(strcmp(items, text), 1);
+index = find(strcmp(getappdata(control, 'item_names'), text), 1); % fixed name (gui.collect_settings)
+if isempty(index) % menu without fixed names
+    index = find(strcmp(items, text), 1);
+end
 if isempty(index)
     base = without_unit(text);
     for k = 1:numel(items)

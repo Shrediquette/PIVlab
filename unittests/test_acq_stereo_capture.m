@@ -61,7 +61,7 @@ verifyNotEqual(testCase, stereo_color, mono_color, 'stereo: the image amount is 
 verifyEmpty(testCase, getappdata(0, 'PIVlabTestLastMessage'), 'one camera: fits, no message');
 % another camera: unticked and disabled
 set(h.ac_stereo, 'Value', 1);
-set(h.ac_config, 'Value', find(strcmp(h.ac_config.String, 'PIVlab LD-PS + pco.edge 26 DS CLHS'))); % a camera without stereo
+helper_select_configuration('diode_pco_edge26'); % a camera without stereo
 acquisition.select_capture_config_Callback;
 verifyEqual(testCase, get(h.ac_stereo, 'Value'), 0);
 verifyEqual(testCase, get(h.ac_stereo, 'Enable'), 'off');
@@ -445,7 +445,7 @@ mock_imaq_setup(n_connected, 80);
 helper_start_pivlab();
 h = gui.gethand;
 set(h.ac_project, 'String', folder);
-set(h.ac_config, 'Value', find(strcmp(h.ac_config.String, 'PIVlab LD-PS + OPTOcam'))); % the simulated cameras are detected as OPTOcam 2/80
+helper_select_configuration('diode_optocam'); % the simulated cameras are detected as OPTOcam 2/80
 acquisition.select_capture_config_Callback(h.ac_config); % selected in the menu: the model is detected again
 set(h.ac_fps, 'Value', find(strcmp(h.ac_fps.String, '80')));
 gui.put('ac_ROI_general', [1 1 320 240]);

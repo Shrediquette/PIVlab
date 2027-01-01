@@ -1,7 +1,7 @@
 function select_capture_config_Callback (src,~,~)
 handles=gui.gethand;
-value=get(handles.ac_config,'value');
-config_string = char(handles.ac_config.String(value));
+config = acquisition.selected_configuration; %fixed names, never the menu text (acquisition.capture_configurations)
+camera_type = config.camera;
 
 %"PIVlab LD-PS + OPTOcam": the connected model (2/80, 2/80 v2 or 20/9) is detected here. The rest of PIVlab only
 %sees camera_type ('OPTOcam' = 2/80, 'OPTOcam_2_80_v2' = 2/80 v2, 'OPTOcam_20_9' = 20/9). With no OPTOcam, the 2/80 settings are used for the
@@ -9,18 +9,28 @@ config_string = char(handles.ac_config.String(value));
 %The model is detected once per session (opening the cameras takes seconds). It is detected again when the
 %user selects the entry in the menu, and after a failed start (PIVlab_capture_OPTOcam_model_changed).
 OPTOcam_model = '';
-if strcmpi(config_string,'PIVlab LD-PS + OPTOcam')
+if strcmp(camera_type,'OPTOcam_detect')
 	selected_in_menu = nargin > 0 && isequal(src,handles.ac_config);
 	OPTOcam_model = detect_OPTOcam_model(selected_in_menu);
+	switch OPTOcam_model
+		case {'2_80','none'} %No OPTOcam found: the laser still works (with the 2/80 timing); only the camera functions refuse to start
+			camera_type = 'OPTOcam';
+		case '2_80_v2'
+			camera_type = 'OPTOcam_2_80_v2';
+		case '20_9'
+			camera_type = 'OPTOcam_20_9';
+		otherwise
+			error('PIVlab:unknownCamera','There is no camera type for the OPTOcam model "%s" (acquisition.select_capture_config_Callback).', OPTOcam_model)
+	end
 end
-config_key = [config_string ' ' OPTOcam_model]; %another detected OPTOcam model counts as another configuration
+config_key = strtrim([config.name ' ' OPTOcam_model]); %another detected OPTOcam model counts as another configuration
 
 old_setting=gui.retr('old_setting');
 if ~ischar(old_setting)
 	old_setting='';
 end
 gui.put ('old_setting',config_key)
-if ~strcmpi(config_key,old_setting) && isempty(OPTOcam_model) %different camera/laser combination selected (the OPTOcam detection has released the cameras already)
+if ~strcmp(config_key,old_setting) && isempty(OPTOcam_model) %different camera/laser combination selected (the OPTOcam detection has released the cameras already)
 	gui.toolsavailable(0,'Releasing the previous camera...') %the first imaq call can take seconds
 	drawnow
 	try
@@ -29,26 +39,23 @@ if ~strcmpi(config_key,old_setting) && isempty(OPTOcam_model) %different camera/
 	end
 	gui.toolsavailable(1)
 end
-old_setting = strtrim(old_setting); %the comparisons below compare the menu text (+ model for the OPTOcam)
-config_string = strtrim(config_key);
-%No OPTOcam found: the laser still works (with the 2/80 timing); only the camera functions refuse to start
-OPTOcam_missing = strcmpi(config_string,'PIVlab LD-PS + OPTOcam none');
+OPTOcam_missing = strcmp(OPTOcam_model,'none');
 gui.put('OPTOcam_missing',OPTOcam_missing); %read by PIVlab_capture_OPTOcam_missing
 if OPTOcam_missing
-	config_string = 'PIVlab LD-PS + OPTOcam 2_80';
+	config_key = [config.name ' 2_80']; %the 2/80 settings are used
 end
 
 gui.put('do_realtime',0);
 set(handles.ac_realtime,'Value',0)
-if strcmpi(config_string,'Nd:YAG (SimpleSync) + pco.pixelfly usb') || strcmpi(config_string,'Nd:YAG (SimpleSync) + pco.panda 26 DS')
+if strcmp(config.laser,'NdYAG')
 	set(handles.ac_enable_ext_trigger , 'Visible', 'on')
 else
 	set(handles.ac_enable_ext_trigger , 'Visible', 'off')
 	set(handles.ac_enable_ext_trigger , 'value', 0)
 end
 
-if strcmpi(config_string,'Nd:YAG (SimpleSync) + pco.pixelfly usb') || strcmpi(config_string,'PIVlab LD-PS + pco.pixelfly usb') % ILA.piv nano / pco pixelfly with evergreen or LD-PS
-	gui.put('camera_type','pco_pixelfly'); % Exposure start -> Q1 delay
+gui.put('camera_type',camera_type);
+if strcmp(camera_type,'pco_pixelfly') % ILA.piv nano / pco pixelfly with evergreen or LD-PS
 	gui.put('f1exp',406); % Exposure start -> Q1 delay
 	gui.put('f1exp_cam',400); %exposure time setting first frame
 	gui.put('master_freq',15);
@@ -59,23 +66,20 @@ if strcmpi(config_string,'Nd:YAG (SimpleSync) + pco.pixelfly usb') || strcmpi(co
 	gui.put('blind_time',1);
 	set(handles.ac_fps,'string',avail_freqs);
 	%if get(handles.ac_fps,'value') > numel(avail_freqs)
-	if ~strcmpi(config_string,old_setting)
+	if ~strcmp(config_key,old_setting)
 		set(handles.ac_fps,'value',numel(avail_freqs))
 	end
 	%end
-end
-if strcmpi(config_string,'Nd:YAG (SimpleSync) + pco.panda 26 DS') || strcmpi(config_string,'PIVlab LD-PS + pco.panda 26 DS')% pco panda with evergreen or LD-PS
-	gui.put('camera_type','pco_panda');
+elseif strcmp(camera_type,'pco_panda')% pco panda with evergreen or LD-PS
 	gui.put('f1exp',352) % Exposure start -> Q1 delay
 	%disp('testing laserdiode')
 	%put('f1exp_cam',300)
 	%put('master_freq',3);
 	gui.put('f1exp_cam',350); %exposure time setting first frame
-	if strcmpi(config_string,'Nd:YAG (SimpleSync) + pco.panda 26 DS') % Nd:YAG laser with panda : limited to 15 Hz
+	if strcmp(config.laser,'NdYAG') % Nd:YAG laser with panda : limited to 15 Hz
 		gui.put('master_freq',15); %master frequency driving the Nd:YAG laser
 		avail_freqs={'15' '7.5' '5' '3' '1.5' '1'};
-	end
-	if strcmpi(config_string,'PIVlab LD-PS + pco.panda 26 DS') %LD-PS laser with panda : limited to 50 Hz
+	else %LD-PS laser with panda : limited to 50 Hz
 		gui.put('master_freq',45); %was 50, but gives inaccurate capture frequencies at lower numbers.
 		avail_freqs={'45' '22.5' '15' '7.5' '5' '3' '1.5' '1'};
 	end
@@ -85,13 +89,11 @@ if strcmpi(config_string,'Nd:YAG (SimpleSync) + pco.panda 26 DS') || strcmpi(con
 	gui.put('blind_time',1);
 	set(handles.ac_fps,'string',avail_freqs);
 	%if get(handles.ac_fps,'value') > numel(avail_freqs)
-	if ~strcmpi(config_string,old_setting)
+	if ~strcmp(config_key,old_setting)
 		set(handles.ac_fps,'value',numel(avail_freqs))
 	end
 	%end
-end
-if strcmpi(config_string,'PIVlab LD-PS + pco.edge 26 DS CLHS')% pco edge 26ds clhs with LD-PS
-	gui.put('camera_type','pco_edge26');
+elseif strcmp(camera_type,'pco_edge26')% pco edge 26ds clhs with LD-PS
 	gui.put('f1exp',352) % Exposure start -> Q1 delay
 	gui.put('f1exp_cam',350); %exposure time setting first frame
 	gui.put('master_freq',45); %
@@ -102,13 +104,11 @@ if strcmpi(config_string,'PIVlab LD-PS + pco.edge 26 DS CLHS')% pco edge 26ds cl
 	gui.put('blind_time',1);
 	set(handles.ac_fps,'string',avail_freqs);
 	%if get(handles.ac_fps,'value') > numel(avail_freqs)
-	if ~strcmpi(config_string,old_setting)
+	if ~strcmp(config_key,old_setting)
 		set(handles.ac_fps,'value',numel(avail_freqs))
 	end
 	%end
-end
-if strcmpi(config_string,'PIVlab LD-PS + Chronos') % chronos LD-PS
-	gui.put('camera_type','chronos');
+elseif strcmp(camera_type,'chronos') % chronos LD-PS
 	gui.put('f1exp',352) % Exposure start -> Q1 delay
 	%disp('testing laserdiode')
 	%put('f1exp_cam',300)
@@ -121,13 +121,11 @@ if strcmpi(config_string,'PIVlab LD-PS + Chronos') % chronos LD-PS
 	gui.put('blind_time',6);
 	set(handles.ac_fps,'string',avail_freqs);
 	%if get(handles.ac_fps,'value') > numel(avail_freqs)
-	if ~strcmpi(config_string,old_setting)
+	if ~strcmp(config_key,old_setting)
 		set(handles.ac_fps,'value',numel(avail_freqs))
 	end
 	%end
-end
-if strcmpi(config_string,'PIVlab LD-PS + Basler acA2000-165um') % basler
-	gui.put('camera_type','basler');
+elseif strcmp(camera_type,'basler') % basler
 	gui.put('f1exp',352) % Exposure start -> Q1 delay
 	%disp('testing laserdiode')
 	%put('f1exp_cam',300)
@@ -140,13 +138,11 @@ if strcmpi(config_string,'PIVlab LD-PS + Basler acA2000-165um') % basler
 	gui.put('blind_time',130);
 	set(handles.ac_fps,'string',avail_freqs);
 	%if get(handles.ac_fps,'value') > numel(avail_freqs)
-	if ~strcmpi(config_string,old_setting)
+	if ~strcmp(config_key,old_setting)
 		set(handles.ac_fps,'value',numel(avail_freqs))
 	end
 	%end
-end
-if strcmpi(config_string,'PIVlab LD-PS + FLIR FFY-U3-16S2M') % Flir
-	gui.put('camera_type','flir');
+elseif strcmp(camera_type,'flir') % Flir
 	gui.put('f1exp',352) % Exposure start -> Q1 delay
 	%disp('testing laserdiode')
 	%put('f1exp_cam',300)
@@ -159,13 +155,11 @@ if strcmpi(config_string,'PIVlab LD-PS + FLIR FFY-U3-16S2M') % Flir
 	gui.put('blind_time',425);
 	set(handles.ac_fps,'string',avail_freqs);
 	%if get(handles.ac_fps,'value') > numel(avail_freqs)
-	if ~strcmpi(config_string,old_setting)
+	if ~strcmp(config_key,old_setting)
 		set(handles.ac_fps,'value',numel(avail_freqs))
 	end
 	%end
-end
-if strcmpi(config_string,'PIVlab LD-PS + OPTOcam 2_80') % OPTOcam 2/80 (detected)
-	gui.put('camera_type','OPTOcam');
+elseif strcmp(camera_type,'OPTOcam') % OPTOcam 2/80 (detected)
 	gui.put('f1exp',352) % Exposure start -> Q1 delay
 	gui.put('f1exp_cam',350); %exposure time setting first frame
 	gui.put('master_freq',15);
@@ -187,13 +181,11 @@ if strcmpi(config_string,'PIVlab LD-PS + OPTOcam 2_80') % OPTOcam 2/80 (detected
 	end
 	set(handles.ac_fps,'string',avail_freqs);
 	%if get(handles.ac_fps,'value') > numel(avail_freqs)
-	if ~strcmpi(config_string,old_setting)
+	if ~strcmp(config_key,old_setting)
 		set(handles.ac_fps,'value',numel(avail_freqs))
 	end
 	%end
-end
-if strcmpi(config_string,'PIVlab LD-PS + OPTOcam 20_9') % OPTOcam 20/9 (detected, double-frame PIV camera)
-	gui.put('camera_type','OPTOcam_20_9');
+elseif strcmp(camera_type,'OPTOcam_20_9') % OPTOcam 20/9 (detected, double-frame PIV camera)
 	gui.put('f1exp',352) % Exposure start -> Q1 delay (placeholder; refine with Line0/Line4 measurement)
 	gui.put('f1exp_cam',350); %exposure time setting first frame (placeholder)
 	gui.put('master_freq',15);
@@ -216,13 +208,11 @@ if strcmpi(config_string,'PIVlab LD-PS + OPTOcam 20_9') % OPTOcam 20/9 (detected
 	gui.put('min_allowed_interframe',max(T209.min_interframe_gui,ceil(T209.min_off_time)));
 	gui.put('max_allowed_interframe',floor(T209.max_interframe));
 	set(handles.ac_fps,'string',avail_freqs);
-	if ~strcmpi(config_string,old_setting)
+	if ~strcmp(config_key,old_setting)
 		set(handles.ac_fps,'value',numel(avail_freqs))
 		gui.put('binning',1); %do not inherit a binning that was set for another camera
 	end
-end
-if strcmpi(config_string,'PIVlab LD-PS + OPTOcam 2_80_v2') % OPTOcam 2/80 v2 (detected; one frame per trigger like the 2/80)
-	gui.put('camera_type','OPTOcam_2_80_v2');
+elseif strcmp(camera_type,'OPTOcam_2_80_v2') % OPTOcam 2/80 v2 (detected; one frame per trigger like the 2/80)
 	gui.put('f1exp',352) % Exposure start -> Q1 delay (as for the 2/80)
 	gui.put('f1exp_cam',350); %exposure time setting first frame (as for the 2/80)
 	gui.put('master_freq',15);
@@ -238,13 +228,11 @@ if strcmpi(config_string,'PIVlab LD-PS + OPTOcam 2_80_v2') % OPTOcam 2/80 v2 (de
 	gui.put('min_allowed_interframe',T.min_allowed_interframe);
 	gui.put('blind_time',T.blind_time);
 	set(handles.ac_fps,'string',avail_freqs);
-	if ~strcmpi(config_string,old_setting)
+	if ~strcmp(config_key,old_setting)
 		set(handles.ac_fps,'value',numel(avail_freqs))
 		gui.put('binning',1); %do not inherit a binning that was set for another camera
 	end
-end
-if strcmpi(config_string,'PIVlab LD-PS + OPTRONIS Cyclone') % OPTRONIS
-	gui.put('camera_type','OPTRONIS');
+elseif strcmp(camera_type,'OPTRONIS') % OPTRONIS
 	camera_sub_type=gui.retr('camera_sub_type');
 	if isempty (camera_sub_type) %this means that hotplugging camera type will not be possible: Camera type will only be detected at first start of PIVlab.
 		try
@@ -323,12 +311,11 @@ if strcmpi(config_string,'PIVlab LD-PS + OPTRONIS Cyclone') % OPTRONIS
 	end
 	set(handles.ac_fps,'string',avail_freqs);
 	%if get(handles.ac_fps,'value') > numel(avail_freqs)
-	if ~strcmpi(config_string,old_setting)
+	if ~strcmp(config_key,old_setting)
 		set(handles.ac_fps,'value',numel(avail_freqs))
 	end
 	%end
-end
-if strcmpi(config_string,'Webcam demo (no synchronizer)')
+elseif strcmp(camera_type,'webcam')
 	webcam_err=0;
 	try
 		camlist=webcamlist;
@@ -343,7 +330,6 @@ if strcmpi(config_string,'Webcam demo (no synchronizer)')
 		webcam_err=1;
 	end
 	if webcam_err~=1
-		gui.put('camera_type','webcam');
 		gui.put('f1exp',352) %random numbers
 		gui.put('f1exp_cam',350); %random numbers
 		gui.put('master_freq',15); %random numbers
@@ -353,7 +339,7 @@ if strcmpi(config_string,'Webcam demo (no synchronizer)')
 		gui.put('blind_time',1000); %random numbers
 		set(handles.ac_fps,'string',avail_freqs);
 		%if get(handles.ac_fps,'value') > numel(avail_freqs)
-		if ~strcmpi(config_string,old_setting)
+		if ~strcmp(config_key,old_setting)
 			set(handles.ac_fps,'value',numel(avail_freqs))
         end
     else
@@ -364,7 +350,8 @@ if strcmpi(config_string,'Webcam demo (no synchronizer)')
             disp('https://www.mathworks.com/matlabcentral/fileexchange/45182-matlab-support-package-for-usb-webcams')
             gui.custom_msgbox('error',getappdata(0,'hgui'),'No webcam','Could not access webcam. This function requires the free MATLAB Support Package for USB Webcams add-on (the link is now displayed in the command window).','modal');
         end
-        set(handles.ac_config,'value',2); %webcam unavailable: fall back to the first real camera (index 2, OPTOcam), off the failed webcam entry (index 1)
+        configurations = acquisition.capture_configurations;
+        set(handles.ac_config,'value',find(strcmp({configurations.name},'diode_optocam'))); %webcam unavailable: use the OPTOcam entry instead
 		acquisition.select_capture_config_Callback
         return
     end
@@ -385,8 +372,10 @@ if strcmpi(config_string,'Webcam demo (no synchronizer)')
 	handles.ac_connect.Enable = 'off';
 	handles.ac_comport.Enable = 'off';
 
-else % not the webcam --> enable all controls
-	%disable controls for syncrhonizer
+else %a new entry of acquisition.capture_configurations without settings
+	error('PIVlab:unknownCamera','There are no settings for the camera type "%s" (acquisition.select_capture_config_Callback).', camera_type)
+end
+if ~strcmp(camera_type,'webcam') % not the webcam --> enable all controls
 	handles.ac_fps.Enable = 'on';
 	handles.ac_interpuls.Enable = 'on';
 	handles.ac_power.Enable = 'on';
