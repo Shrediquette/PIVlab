@@ -74,8 +74,9 @@
     vectors per second in a graph. Click a point in the graph to see the exact numbers. A button below the graph sets the recommended number of workers.</p>
 
     <h2 id="large-images">Large images are calculated in parts</h2>
-    <p>The memory of the graphics card limits how many workers can use it. With images of more than 2.5
-    megapixels, every worker therefore sends its image pair to the card in overlapping parts, one after the other. Each part needs
+    <p>The memory of the graphics card limits how many workers can use it. With multipass FFT and
+    least squares matching, every worker therefore sends images of more than 2.5 megapixels to the card in overlapping parts, one
+    after the other. Each part needs
     little memory, so more workers can use the card at the same time.</p>
     <figure>
       <svg viewBox="0 0 700 250" role="img" aria-label="Diagram: an image pair is divided into overlapping vertical parts. The graphics card calculates one part after the other. The vectors of all parts form one vector field, which is validated and smoothed as a whole."
