@@ -143,7 +143,7 @@ testCase.verifyEqual(u2, u1);
 end
 
 function test_image_in_parts(testCase)
-% More than 2.5 million pixels: the graphics card calculates the image in parts, without errors at their edges
+% More than 2.5 million pixels: the graphics card can calculate the image in parts (use_gpu = 2), without errors at their edges
 testCase.assumeTrue(piv_rust.gpu_available, 'no suitable graphics card');
 A = repmat(testCase.TestData.A, 7, 6);
 B = repmat(testCase.TestData.B, 7, 6);
@@ -162,6 +162,9 @@ for k = 1:2
 		[r{:}] = piv_rust.piv_FFTmulti('image1', A, 'image2', B, s{:}, options{k}{:});
 		[g{:}] = piv_rust.piv_FFTmulti('image1', A, 'image2', B, s{:}, options{k}{:}, 'use_gpu', 1);
 		name = sprintf('options %d, type %d', k, type);
+		p = cell(1, 5);
+		[p{:}] = piv_rust.piv_FFTmulti('image1', A, 'image2', B, s{:}, options{k}{:}, 'use_gpu', 2);
+		testCase.verifyEqual(p, g, name); % exactly the same as the whole image
 		testCase.verifyEqual(g([1 2 5]), r([1 2 5]), name);
 		d = max(abs(g{3} - r{3}), abs(g{4} - r{4}));
 		testCase.verifyLessThan(max(median(d, 1, 'omitnan')), 1e-3, name); % every column of vectors

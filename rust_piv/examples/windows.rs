@@ -22,7 +22,7 @@ fn main() {
             let step = windows[0] / 2;
             let run = |card: Option<&mut Card>| -> Vec<Grid> {
                 if mode == "lsm" {
-                    let set = lsm::Settings { windows: windows.clone(), step, mask_auto: false, matching_passes: 2 };
+                    let set = lsm::Settings { windows: windows.clone(), step, mask_auto: false, matching_passes: 2, parts: false };
                     return lsm::analyse(&a, &b, None, &set, card).unwrap().layers.into();
                 }
                 let mut set = piv::Settings::new(windows.clone(), step);

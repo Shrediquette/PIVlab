@@ -126,11 +126,13 @@ Graphics card:
 - Before (small sizes such as 20 or 40 px on the processor, 100 px with the method of Bluestein) / now, 2560 x 2160, ms per pair (`piv_rust`): FFT 80/40/20 101 / 41, 200/100/50 114 / 52, 746/256 121 / 128,
   least squares matching 64/32/16 74 / 58, 128/64/32 63 / 50, 100/40/20 109 / 53. `pivlab.analyze`, 200 pairs, 8 workers: FFT 80/40/20 6.9 / 2.5 s, least squares matching 64/32/16 3.0 / 2.7 s.
 - With several cards: the one with the largest own memory. Chips without own memory are not used: Intel UHD 770 was 2 to 3.5x slower than the processor.
-- FFT: images with more than 2.5 million pixels (`IMAGE_PART` in `gpu.rs`) are calculated in parts (pixel columns): every pass copies a part of both images to the card, deforms it and
-  correlates its windows. Validation and smoothing get the whole vector field, so the result is exactly the same as with the whole image (194 random combinations of images and settings).
-  One MATLAB alone is a bit slower with parts (25 MP: 228 instead of 181 ms), but many more workers fit on the card. The live preview calculates one pair at a time and uses the whole image (`parts: false` in `live.rs`).
+- FFT and least squares matching: when several MATLAB workers use the card (`use_gpu` = 2, `run.m` sets it on a worker), images with more than 2.5 million pixels (`IMAGE_PART` in `gpu.rs`) are
+  calculated in parts (pixel columns): every pass copies a part of both images to the card, deforms it and correlates or matches its windows. Validation and smoothing get the whole vector
+  field, so the result is exactly the same as with the whole image (random combinations of images and settings: 194 FFT, 92 least squares matching).
+  One MATLAB alone is slower with parts (25 MP: FFT 228 instead of 181 ms, least squares matching 302 instead of 179 ms), it uses the whole image, like the live preview. Only if that does not fit into the memory: parts.
+- The card gives memory in blocks of 16 to 32 MB (`memory_hints` in `gpu.rs`). With the standard of wgpu (256 MB) every worker took up to 270 MB more.
 - 8 and 16 bit images are copied as they are, the card adds the margin and converts them (`unpack.wgsl`).
-- Least squares matching needs 76 bytes per pixel + 0.34 GB, FFT 36 (robustness Extreme: 52; not more than 2.5 million pixels at the same time) + 0.15 GB, at most 80 % of the memory of the card. After an error of the card, PIVlab calculates the pair on the processor.
+- Least squares matching needs 76 bytes per pixel + 0.15 GB, FFT 36 (robustness Extreme: 52) + 0.15 GB, with several workers not more than 2.5 million pixels at the same time, at most 80 % of the memory of the card. After an error of the card, PIVlab calculates the pair on the processor.
 - `examples/lsm_card.rs` compares processor and graphics card (argument: number of the card).
 - MATLAB does not give back the memory of the graphics card. Measure the Rust version first.
 

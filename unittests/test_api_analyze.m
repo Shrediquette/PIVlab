@@ -304,12 +304,11 @@ for a = 1:2
     if piv_rust.gpu_available
         p = pivlab.analyze(imgs, 'GPU', true, 'Parallel', true, s{:});
         testCase.verifyEqual(p.px.u_raw, g.px.u_raw, name);
-        % small images: several workers use the graphics card, large ones: only one MATLAB
+        % large images are calculated in parts: they need less memory than the whole image
         pool = gcp('nocreate');
-        testCase.verifyLessThanOrEqual(piv_rust.gpu_workers(struct('algorithm', name, 'interrogationarea', 64, 'repeat', 0), [1000 1000]), pool.NumWorkers);
-        if ~strcmp(name, 'fft') % fft: large images are calculated in parts
-            testCase.verifyEqual(piv_rust.gpu_workers(struct('algorithm', name, 'interrogationarea', 64, 'repeat', 0), [60000 60000]), 0);
-        end
+        settings = struct('algorithm', name, 'interrogationarea', 64, 'repeat', 0, 'passes', 3, 'int2', 32, 'int3', 16, 'int4', 16);
+        testCase.verifyLessThanOrEqual(piv_rust.gpu_workers(settings, [1000 1000]), pool.NumWorkers);
+        testCase.verifyLessThan(piv_rust.gpu_memory(settings, [5000 5000]), 0.5e9);
     end
 end
 end

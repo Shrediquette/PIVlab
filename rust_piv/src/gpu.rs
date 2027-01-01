@@ -15,9 +15,10 @@ const COMBOS: usize = 18; // see lsm_match.wgsl
 /// Memory for the correlation of large windows, more windows are calculated in several parts
 const WINDOWS: usize = 64 << 20;
 
-/// FFT algorithm: larger images are calculated in several parts (pixel columns), this is the size of a part in pixels. The result is the
-/// same, but with less memory, more MATLAB workers can use the graphics card at the same time
-const IMAGE_PART: usize = 2_500_000;
+/// Larger images can be calculated in several parts (pixel columns), this is the size of a part in pixels. The result is the same, but with
+/// less memory, more MATLAB workers can use the graphics card at the same time. One pair at a time is slower in parts.
+/// See also gpu_memory.m
+pub const IMAGE_PART: usize = 2_500_000;
 
 /// What the choice between several graphics cards needs to know
 pub struct Info {
@@ -56,6 +57,20 @@ pub struct Job<'a> {
     pub ensemble: Option<f32>,
 }
 
+/// Settings of the least squares matching
+pub struct Matching<'a> {
+    /// window for the correction of uneven light
+    pub light: usize,
+    /// there are areas with only one grey value
+    pub constant: bool,
+    pub masked: Option<&'a [bool]>,
+    /// for every window size: bin, weights in y and in x direction
+    pub windows: &'a [(usize, Vec<Weights>, Vec<Weights>)],
+    /// positions of the vectors
+    pub yr: Axis,
+    pub xr: Axis,
+}
+
 /// The two images with margin
 pub enum Images<'a> {
     /// 8 or 16 bit images without margin. pad: width of the margin, low: its value
@@ -73,7 +88,7 @@ impl Images<'_> {
 }
 
 /// Part of a large image that is on the graphics card
-struct Part {
+pub struct Part {
     /// first column of vectors
     column: usize,
     /// first pixel column and number of pixel columns of image 1 and 2
@@ -81,6 +96,32 @@ struct Part {
     b: (usize, usize),
     /// pixel columns of the whole image
     w: usize,
+}
+
+impl Part {
+    /// first, end: pixel columns of image 1. moved: smallest and largest displacement of image 2
+    fn new(column: usize, first: isize, end: isize, moved: Option<(f32, f32)>, w: usize) -> Part {
+        let inside = |first: isize, end: isize| {
+            let (first, end) = (first.clamp(0, w as isize - 1) as usize, end.clamp(1, w as isize) as usize);
+            (first, end.max(first + 1) - first)
+        };
+        let a = inside(first, end);
+        let b = moved.map_or(a, |(lo, hi)| inside(first + lo.floor() as isize - 10, end + hi.ceil() as isize + 10)); // 10 more for the interpolation
+        Part { column, a, b, w }
+    }
+}
+
+fn lowest_highest(d: &[f32]) -> (f32, f32) {
+    d.iter().fold((f32::INFINITY, f32::NEG_INFINITY), |(lo, hi), &v| (lo.min(v), hi.max(v)))
+}
+
+/// Smallest and largest displacement in the pixel columns first..end
+fn displacement_limits(field: &DenseField, first: usize, end: usize) -> (f32, f32) {
+    let h = field.u.h;
+    let (one, last) = (field.column_node(first).0, (field.column_node(end - 1).0 + 4).min(field.u.w));
+    let (lo, hi) = lowest_highest(&field.u.d[one * h..last * h]);
+    let more = 0.3 * (hi - lo); // the cubic interpolation can be larger than the vectors
+    (lo - more, hi + more)
 }
 
 pub struct Card {
@@ -193,6 +234,8 @@ impl Card {
         let (adapter, info) = choose(index).ok_or_else(|| none(String::new()))?;
         let (device, queue) = pollster::block_on(adapter.request_device(&wgpu::DeviceDescriptor {
             required_limits: adapter.limits(),
+            // memory is taken in blocks of this size (standard: 256 MB, too much for several workers)
+            memory_hints: wgpu::MemoryHints::Manual { suballocated_device_memory_block_size: 16 << 20..32 << 20 },
             ..Default::default()
         })).map_err(|e| none(e.to_string()))?;
         Ok(Card { info, device, queue, pipelines: HashMap::new(), correlate: HashMap::new(), buffers: HashMap::new(), flow: Default::default(), h: 0, w: 0 })
@@ -302,6 +345,15 @@ impl Card {
 
     fn check_size(&mut self, h: usize, w: usize, needed: usize) -> Result<(), String> {
         (self.h, self.w) = (h, w);
+        self.possible(h, w, needed)
+    }
+
+    /// Calculate in parts of this size? needed: memory for the whole image. wanted: several workers use the graphics card
+    pub fn in_parts(&self, (h, w): (usize, usize), needed: usize, wanted: bool) -> bool {
+        h * w > IMAGE_PART && (wanted || self.possible(h, w, needed).is_err())
+    }
+
+    fn possible(&self, h: usize, w: usize, needed: usize) -> Result<(), String> {
         let largest = (h * w * 16).max(16 * (h + 20) * (w + 20)) as u64;
         let limits = self.device.limits();
         if largest > limits.max_storage_buffer_binding_size.min(limits.max_buffer_size) {
@@ -342,7 +394,7 @@ impl Card {
     }
 
     /// Image 2 moved by the displacement: buffer "deformed", h x w pixels
-    fn deform(&mut self, encoder: &mut wgpu::CommandEncoder, field: &DenseField, x0: usize, w: usize, fine: bool) {
+    fn deform(&mut self, encoder: &mut wgpu::CommandEncoder, field: &DenseField, x0: usize, w: usize, fine: bool, part: &Part) {
         let h = field.rows.len();
         let uv: Vec<[f32; 2]> = field.u.d.iter().zip(&field.v.d).map(|(&u, &v)| [u, v]).collect();
         let uv = self.constant(bytes(&uv), Use::STORAGE);
@@ -352,7 +404,7 @@ impl Card {
             nodes.push([f[0], f[1], f[2], f[3], first as u32, 0, 0, 0]);
         }
         let nodes = self.constant(bytes(&nodes), Use::STORAGE);
-        let p = self.constant(&uints(&[h, w, self.h, self.w, field.y0, x0, fine as usize, field.u.h, 0, 0]), Use::UNIFORM);
+        let p = self.constant(&uints(&[h, w, self.h, part.w, field.y0, x0, fine as usize, field.u.h, 0, 0, part.b.0, 0]), Use::UNIFORM);
         let out = self.buffer("deformed", h * w * 4, Use::STORAGE);
         let deform = self.shader("deform");
         let source = &self.buffers[if fine { "big" } else { "b" }];
@@ -510,55 +562,53 @@ impl Card {
         Part { column: 0, a: (0, self.w), b: (0, self.w), w: self.w }
     }
 
-    /// Is the image so large that several parts make sense?
-    pub fn in_parts((h, w): (usize, usize)) -> bool {
-        h * w > IMAGE_PART
-    }
-
     /// One pass of the FFT algorithm. parts: false = load has copied the whole images
     pub fn fft_multi_pass(&mut self, job: &Job, images: &Images, parts: bool) -> Result<Vec<Vector>, String> {
-        let (h, w) = images.size();
+        let (_, w) = images.size();
         if !parts {
             return self.correlate_part(job, &self.whole());
         }
         let l = job.l;
-        let largest = IMAGE_PART / h; // pixel columns
         let shift = job.shifts.iter().map(|s| s.1.unsigned_abs()).max().unwrap_or(0);
-        let inside = |first: isize, end: isize| {
-            let (first, end) = (first.clamp(0, w as isize - 1) as usize, end.clamp(1, w as isize) as usize);
-            (first, end.max(first + 1) - first)
-        };
         // smallest and largest displacement in every column of vectors
-        let limits: Vec<(f32, f32)> = job.field.map_or(Vec::new(), |(u, _)| (0..l.nx).map(|x| {
-            u.col(x).iter().fold((f32::INFINITY, f32::NEG_INFINITY), |(lo, hi), &v| (lo.min(v), hi.max(v)))
-        }).collect());
+        let limits: Vec<(f32, f32)> = job.field.map_or(Vec::new(), |(u, _)| (0..l.nx).map(|x| lowest_highest(u.col(x))).collect());
         let mut all = Vec::with_capacity(l.ny * l.nx);
-        let mut column = 0;
-        while column < l.nx {
-            // as many columns of vectors as possible
-            let part = |columns: usize| {
-                let first = (l.x0 + column * l.step) as isize - shift as isize;
-                let end = (l.x0 + (column + columns - 1) * l.step + l.ia + shift) as isize;
-                let (mut lo, mut hi) = (0.0f32, 0.0f32);
-                if !limits.is_empty() { // the displacement is interpolated between this part and the next columns
-                    (lo, hi) = limits[column.saturating_sub(1)..(column + columns + 1).min(l.nx)].iter().fold((0.0, 0.0), |(lo, hi), v| (v.0.min(lo), v.1.max(hi)));
-                }
-                // 10 more pixels for the interpolation
-                let more = if limits.is_empty() { 0 } else { 10 };
-                Part { column, a: inside(first, end), b: inside(first + lo.floor() as isize - more, end + hi.ceil() as isize + more), w }
+        self.in_steps(images, l.nx, l.step, job.spline && job.field.is_some(), |column, columns| {
+            let first = (l.x0 + column * l.step) as isize - shift as isize;
+            let end = (l.x0 + (column + columns - 1) * l.step + l.ia + shift) as isize;
+            // the displacement is interpolated between this part and the next columns
+            let moved = if limits.is_empty() { None } else {
+                Some(limits[column.saturating_sub(1)..(column + columns + 1).min(l.nx)].iter().fold((0.0f32, 0.0f32), |(lo, hi), v| (v.0.min(lo), v.1.max(hi))))
             };
-            let mut columns = (largest / l.step).clamp(1, l.nx - column);
-            while columns > 1 && part(columns).a.1.max(part(columns).b.1) > largest {
+            Part::new(column, first, end, moved, w)
+        }, |card, part, columns| {
+            let l = Layout { nx: columns, x0: l.x0 + part.column * l.step, ..*l };
+            all.extend(card.correlate_part(&Job { l: &l, ..*job }, part)?);
+            Ok(())
+        })?;
+        Ok(all)
+    }
+
+    /// Calculate the columns of vectors (number: nx) in parts that are as large as possible. part: pixels that some columns of vectors need
+    /// (first one, number). calculate: part, number of columns
+    fn in_steps(&mut self, images: &Images, nx: usize, step: usize, enlarge: bool, part: impl Fn(usize, usize) -> Part,
+        mut calculate: impl FnMut(&mut Card, &Part, usize) -> Result<(), String>) -> Result<(), String> {
+        let (h, _) = images.size();
+        let largest = IMAGE_PART / h; // pixel columns
+        let mut column = 0;
+        while column < nx {
+            let pixels = |columns: usize| { let p = part(column, columns); p.a.1.max(p.b.1) };
+            let mut columns = (largest / step).clamp(1, nx - column);
+            while columns > 1 && pixels(columns) > largest {
                 columns -= 1;
             }
-            let part = part(columns);
-            self.check_size(h, part.b.1.max(largest), 0)?;
-            self.load_part(images, &part, job.spline && job.field.is_some(), largest)?;
-            let l = Layout { nx: columns, x0: l.x0 + column * l.step, ..*l };
-            all.extend(self.correlate_part(&Job { l: &l, ..*job }, &part)?);
+            let part = part(column, columns);
+            self.check_size(h, part.a.1.max(part.b.1).max(largest), 0)?;
+            self.load_part(images, &part, enlarge, largest)?;
+            calculate(self, &part, columns)?;
             column += columns;
         }
-        Ok(all)
+        Ok(())
     }
 
     fn correlate_part(&mut self, job: &Job, part: &Part) -> Result<Vec<Vector>, String> {
@@ -632,17 +682,36 @@ impl Card {
         self.buffers.remove("ensemble sums");
     }
 
-    /// One FFT pass of the least squares matching: first and second peak of all windows. field: displacement for the deformation (not in the first pass)
-    pub fn fft_pass(&mut self, l: &Layout, field: Option<&DenseField>, weight: Option<&[f32]>, last: bool) -> Vec<[f32; 4]> {
+    /// One FFT pass of the least squares matching: first and second peak of all windows. field: displacement for the deformation (not in the first pass).
+    /// parts: false = load has copied the whole images
+    pub fn fft_pass(&mut self, l: &Layout, field: Option<&DenseField>, weight: Option<&[f32]>, last: bool, images: &Images, parts: bool) -> Result<Vec<[f32; 4]>, String> {
+        if !parts {
+            return Ok(self.fft_pass_part(l, field, weight, last, &self.whole()));
+        }
+        let (_, w) = images.size();
+        let mut all = Vec::with_capacity(l.ny * l.nx);
+        self.in_steps(images, l.nx, l.step, last && field.is_some(), |column, columns| {
+            let first = l.x0 + column * l.step;
+            let end = first + (columns - 1) * l.step + l.ia;
+            Part::new(column, first as isize, end as isize, field.map(|f| displacement_limits(f, first, end)), w)
+        }, |card, part, columns| {
+            let l = Layout { nx: columns, x0: l.x0 + part.column * l.step, ..*l };
+            all.extend(card.fft_pass_part(&l, field, weight, last, part));
+            Ok(())
+        })?;
+        Ok(all)
+    }
+
+    fn fft_pass_part(&mut self, l: &Layout, field: Option<&DenseField>, weight: Option<&[f32]>, last: bool, part: &Part) -> Vec<[f32; 4]> {
         let n = l.ny * l.nx;
         let ia = l.ia;
         let mut encoder = self.device.create_command_encoder(&Default::default());
-        let (mut second, mut by, mut bx, mut bh) = ("b", l.y0, l.x0, self.h);
+        let (mut second, mut by, mut bx, mut bh) = ("b", l.y0, l.x0 - part.b.0, self.h);
         if let Some(field) = field {
-            self.deform(&mut encoder, field, l.x0, (l.nx - 1) * l.step + ia, last);
+            self.deform(&mut encoder, field, l.x0, (l.nx - 1) * l.step + ia, last, part);
             (second, by, bx, bh) = ("deformed", 0, 0, field.rows.len());
         }
-        let mut data = uints(&[l.step, l.ny, l.nx, l.y0, l.x0, self.h, by, bx, bh, field.is_none() as usize, last as usize, weight.is_some() as usize, 0, 1f32.to_bits() as usize]);
+        let mut data = uints(&[l.step, l.ny, l.nx, l.y0, l.x0 - part.a.0, self.h, by, bx, bh, field.is_none() as usize, last as usize, weight.is_some() as usize, 0, 1f32.to_bits() as usize]);
         data.resize(144, 0); // the rest of Pass in fast_windows.wgsl is not needed
         let p = self.constant(&data, Use::UNIFORM);
         let weight = self.constant(bytes(weight.unwrap_or(&[0.0])), Use::STORAGE);
@@ -663,8 +732,8 @@ impl Card {
     }
 
     /// lsm::local_norm of image 1 ("a") or of the deformed image 2
-    fn light(&mut self, encoder: &mut wgpu::CommandEncoder, from: &'static str, to: &'static str, n: usize, constant: bool) {
-        let (h, w) = (self.h, self.w);
+    fn light(&mut self, encoder: &mut wgpu::CommandEncoder, from: &'static str, to: &'static str, n: usize, constant: bool, w: usize) {
+        let h = self.h;
         let p = self.constant(&uints(&[h, w, h, w, 0, 0, 0, 0, n, constant as usize]), Use::UNIFORM);
         let sums = self.buffer("sums", h * w * 8, Use::STORAGE);
         let out = self.buffer(to, h * w * 4, Use::STORAGE);
@@ -674,25 +743,57 @@ impl Card {
         self.run(encoder, &light, &[(0, &p), (1, source), (2, &out), (5, &sums)], h.div_ceil(8), w.div_ceil(8));
     }
 
-    /// Before the first pass of the matching
-    pub fn start_matching(&mut self, light: usize, constant: bool, masked: Option<&[bool]>) {
-        let mut m: Vec<u8> = masked.map_or(Vec::new(), |m| m.iter().map(|&m| m as u8).collect());
+    /// Before the matching of the whole image, or of every part: image 1 and the mask
+    pub fn start_matching(&mut self, matching: &Matching, part: Option<&Part>) {
+        let whole = self.whole();
+        let (first, w) = part.unwrap_or(&whole).a;
+        let mut m: Vec<u8> = matching.masked.map_or(Vec::new(), |m| m[first * self.h..(first + w) * self.h].iter().map(|&m| m as u8).collect());
         m.resize(m.len().next_multiple_of(4).max(4), 0);
         let buffer = self.buffer("masked", m.len(), Use::STORAGE | Use::COPY_DST);
         self.queue.write_buffer(&buffer, 0, &m);
         let mut encoder = self.device.create_command_encoder(&Default::default());
-        self.light(&mut encoder, "a", "light_a", light, constant);
+        self.light(&mut encoder, "a", "light_a", matching.light, matching.constant, w);
         self.queue.submit([encoder.finish()]);
     }
 
-    /// One pass of the matching: [du dv variance r] for every window size.
-    /// windows: bin, weights in y and in x direction
-    pub fn matching(&mut self, field: &DenseField, light: usize, constant: bool, masked: bool, windows: &[(usize, Vec<Weights>, Vec<Weights>)], yr: Axis, xr: Axis) -> Vec<Vec<[f32; 4]>> {
+    /// One pass of the matching: [du dv variance r] for every window size. parts: false = load and start_matching were called before
+    pub fn matching(&mut self, field: &DenseField, matching: &Matching, images: &Images, parts: bool) -> Result<Vec<Vec<[f32; 4]>>, String> {
+        let nx = matching.xr.n;
+        if !parts {
+            return Ok(self.matching_part(field, matching, &self.whole(), nx));
+        }
+        let (_, w) = images.size();
+        let mut all = vec![Vec::with_capacity(matching.yr.n * nx); matching.windows.len()];
+        let around = (matching.light / 2 + 3) as isize; // for the correction of uneven light and the gradients
+        self.in_steps(images, nx, matching.xr.step, true, |column, columns| {
+            let (mut first, mut end) = (w, 0);
+            for (bin, _, wx) in matching.windows {
+                let last = &wx[column + columns - 1];
+                first = first.min(wx[column].first * bin);
+                end = end.max((last.first + last.k[0].len()) * bin);
+            }
+            let first = (first as isize - around).max(0) / 2 * 2; // sums of 2 x 2 pixels: even
+            let end = (end as isize + around).min(w as isize);
+            Part::new(column, first, end, Some(displacement_limits(field, first as usize, end as usize)), w)
+        }, |card, part, columns| {
+            card.start_matching(matching, Some(part));
+            for (all, one) in all.iter_mut().zip(card.matching_part(field, matching, part, columns)) {
+                all.extend(one);
+            }
+            Ok(())
+        })?;
+        Ok(all)
+    }
+
+    /// nx: number of columns of vectors in this part
+    fn matching_part(&mut self, field: &DenseField, matching: &Matching, part: &Part, nx: usize) -> Vec<Vec<[f32; 4]>> {
         const NAMES: [&str; 3] = ["result 1", "result 2", "result 3"];
-        let (h, w, ny, nx) = (self.h, self.w, yr.n, xr.n);
+        let &Matching { light, constant, windows, yr, .. } = matching;
+        let masked = matching.masked.is_some();
+        let (h, (x0, w), ny) = (self.h, part.a, yr.n);
         let mut encoder = self.device.create_command_encoder(&Default::default());
-        self.deform(&mut encoder, field, 0, w, true);
-        self.light(&mut encoder, "deformed", "light_b", light, constant);
+        self.deform(&mut encoder, field, x0, w, true, part);
+        self.light(&mut encoder, "deformed", "light_b", light, constant, w);
         let p = self.constant(&uints(&[h, w, h, w, 0, 0, 0, 0, 0, masked as usize]), Use::UNIFORM);
         let pixels = self.buffer("pixels", h * w * 16, Use::STORAGE);
         let gradients = self.shader("gradients");
@@ -705,26 +806,26 @@ impl Card {
         let mut results = Vec::new();
         let (vertical, solve) = (self.shader("vertical"), self.shader("solve"));
         for (k, (bin, wy, wx)) in windows.iter().enumerate() {
-            let table = |all: &[Weights]| {
+            let table = |all: &[Weights], start: usize| {
                 let len = all.iter().map(|w| w.k[0].len()).max().unwrap();
                 let (mut meta, mut values) = (Vec::new(), Vec::new());
                 for w in all {
-                    meta.push([w.first as u32, w.k[0].len() as u32, w.sum.to_bits(), 0]);
+                    meta.push([(w.first - start) as u32, w.k[0].len() as u32, w.sum.to_bits(), 0]);
                     values.extend((0..len).map(|j| if j < w.k[0].len() { [w.k[0][j], w.k[1][j], w.k[2][j], 0.0] } else { [0.0; 4] }));
                 }
                 (self.constant(bytes(&meta), Use::STORAGE), self.constant(bytes(&values), Use::STORAGE), len)
             };
-            let (my, ky, ly) = table(wy);
-            let (mx, kx, lx) = table(wx);
+            let (my, ky, ly) = table(wy, 0);
+            let (mx, kx, lx) = table(&wx[part.column..part.column + nx], x0 / bin);
             let columns = w.div_ceil(*bin);
             let rows = (limit / (columns * COMBOS * 4)).clamp(1, ny);
-            let part = self.buffer("part", rows * columns * COMBOS * 4, Use::STORAGE);
+            let sums = self.buffer("part", rows * columns * COMBOS * 4, Use::STORAGE);
             let out = self.buffer(NAMES[k], ny * nx * 16, Use::STORAGE | Use::COPY_SRC);
             for first in (0..ny).step_by(rows) {
                 let rows = rows.min(ny - first);
                 let p = self.constant(&uints(&[h, w, *bin, columns, rows, first, ny, ly, lx, masked as usize]), Use::UNIFORM);
-                self.run(&mut encoder, &vertical, &[(0, &p), (1, &pixels), (2, &my), (3, &ky), (4, &part)], rows.div_ceil(8), columns.div_ceil(8));
-                self.run(&mut encoder, &solve, &[(0, &p), (2, &my), (4, &part), (5, &mx), (6, &kx), (7, &out)], rows.div_ceil(8), nx.div_ceil(8));
+                self.run(&mut encoder, &vertical, &[(0, &p), (1, &pixels), (2, &my), (3, &ky), (4, &sums)], rows.div_ceil(8), columns.div_ceil(8));
+                self.run(&mut encoder, &solve, &[(0, &p), (2, &my), (4, &sums), (5, &mx), (6, &kx), (7, &out)], rows.div_ceil(8), nx.div_ceil(8));
             }
             // several short jobs: Windows stops a job on the graphics card after 2 s
             self.queue.submit([std::mem::replace(&mut encoder, self.device.create_command_encoder(&Default::default())).finish()]);

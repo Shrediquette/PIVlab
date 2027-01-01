@@ -2,9 +2,13 @@ function bytes = gpu_memory(s, image_size)
 %GPU_MEMORY Graphics memory that the Rust version needs for one image pair.
 %   s            settings struct of piv.analyze_pair
 %   image_size   [rows columns]
-%   About the same as memory_needed and memory_needed_fft in rust_piv/src/gpu.rs, and flow_memory in wofv_card.rs
+%   Large images are calculated in parts if several workers use the card (run.m). About the same as memory_needed and memory_needed_fft in rust_piv/src/gpu.rs, and flow_memory in wofv_card.rs
 if strcmp(s.algorithm, 'lsm')
-    bytes = 76 * (image_size(1) + 20) * (image_size(2) + 20) + 320 * 2^20;
+    sizes = [s.interrogationarea, s.int2, s.int3, s.int4];
+    last = sizes(s.passes);
+    smallest = image_size(1) * max(s.interrogationarea + 60, 3.5 * last + 60); % at least one column of vectors
+    pixels = min((image_size(1) + 20) * (image_size(2) + 20), max(2.5e6, smallest)); % larger images in parts, see IMAGE_PART in gpu.rs
+    bytes = 76 * pixels + 150 * 2^20;
 elseif strcmp(s.algorithm, 'ofv') % several patches at the same time, not more than 1 GB
     M = wOFV.patch_size(s.ofv.patch_size, image_size);
     patches = prod(ceil(image_size(1:2) / (0.8 * M)));
