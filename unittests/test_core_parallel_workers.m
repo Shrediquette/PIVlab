@@ -57,6 +57,14 @@ end
 function test_speed_test(testCase)
 testCase.verifyEqual(misc.fewest_fast_workers([0 2 4 8 16], [1 2 3.9 4 3]), 4);
 testCase.verifyEqual(misc.fewest_fast_workers([0 2], [5 3]), 0);
+% the processor is only recommended if it is clearly faster than the graphics card
+names = {'MATLAB', 'MATLAB, graphics card', 'Compiled Rust', 'Compiled Rust, graphics card'};
+best = misc.speed_recommendation(names, [0 2 8], [1 1 2; 3 3 3; 4 3 20; 9 10 10]);
+testCase.verifyEqual(best, struct('version', 'Compiled Rust', 'workers', 8, 'card', false, 'speed', 20));
+best = misc.speed_recommendation(names, [0 2 8], [1 1 2; 3 3 3; 4 3 10; 4 6 10]);
+testCase.verifyEqual(best, struct('version', 'Compiled Rust, graphics card', 'workers', 8, 'card', true, 'speed', 10));
+best = misc.speed_recommendation({'MATLAB'}, 0, 5);
+testCase.verifyEqual(best, struct('version', 'MATLAB', 'workers', 0, 'card', true, 'speed', 5));
 versions = misc.speed_versions("fft");
 testCase.verifyEqual(versions{1}, 'MATLAB');
 src = misc.speed_images(testCase.TestData.Dir, [400 400]);

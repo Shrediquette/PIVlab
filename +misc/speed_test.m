@@ -6,8 +6,9 @@ function results = speed_test(algorithm, workers)
 %   results = misc.speed_test(...)    struct: workers, versions, speed (vectors per second, one row per version),
 %                                     pairs (image pairs per second), cancelled
 % Analyses artificial image pairs (4 megapixels, windows of 64, 32 and 16 pixels) without parallel processing and with more
-% and more workers, and shows a graph. Click a point of the graph to see the exact numbers. The button below the graph sets the number of workers of PIVlab
-% (see misc.parallel_workers). Only one parallel pool is opened: with fewer workers, the others have nothing to do.
+% and more workers, and shows a graph. Click a point of the graph to see the exact numbers. The button below the graph
+% switches PIVlab to the recommended setting (see misc.speed_recommendation). Only one parallel pool is opened:
+% with fewer workers, the others have nothing to do.
 if nargin < 1
     algorithm = "fft";
 end
@@ -54,7 +55,7 @@ ylabel(ax, 'Vectors per second (higher is better)')
 ytickformat(ax, '%,.0f')
 ax.YAxis.Exponent = 0;
 legend(ax, 'Location', 'northoutside', 'NumColumns', 2)
-status = uicontrol(fig, 'Style', 'text', 'Units', 'normalized', 'Position', [0.03 0.08 0.63 0.08], ...
+status = uicontrol(fig, 'Style', 'text', 'Units', 'normalized', 'Position', [0.03 0.075 0.63 0.1], ...
     'HorizontalAlignment', 'left', 'String', '', 'Tag', 'speed_test_status');
 bar_axes = axes(fig, 'Units', 'normalized', 'Position', [0.03 0.03 0.62 0.035], 'XLim', [0 1], 'YLim', [0 1], 'XTick', [], ...
     'YTick', [], 'Box', 'on', 'Toolbar', []);
@@ -105,14 +106,26 @@ if ~isempty(failed)
     return
 end
 
-%% result: PIVlab uses the last version automatically
-best = misc.fewest_fast_workers(workers, speed(end, :));
-if best == 0
-    set(status, 'String', sprintf('%s: fastest without parallel processing.', versions{end}));
+%% result
+best = misc.speed_recommendation(versions, workers, speed);
+if best.workers == 0
+    setting = 'without parallel processing';
+    label = 'No parallel processing';
 else
-    set(status, 'String', sprintf(['%s is used automatically by PIVlab. %d workers are recommended ' ...
-        '(the fewest that reach 90 %% of the highest speed).'], versions{end}, best))
-    set(button, 'String', sprintf('Use %d workers in PIVlab', best), 'Callback', {@use_workers, best, automatic, status})
+    setting = sprintf('with %d workers', best.workers);
+    label = sprintf('Use %d workers in PIVlab', best.workers);
+end
+if ~best.card
+    setting = [setting ' and without the graphics card'];
+    label = 'Use this setting in PIVlab';
+end
+text = ['PIVlab works best ' setting ' on this computer.'];
+already = best.card && misc.pivparpool('size') == best.workers && (best.workers == 0 || misc.parallel_workers == best.workers);
+if already
+    set(status, 'String', [text ' These are your current settings.'])
+else
+    set(status, 'String', text)
+    set(button, 'String', label, 'Callback', {@use_setting, best, automatic, status})
 end
 
     function measure
@@ -198,7 +211,7 @@ function data_label(line, pairs)
 % text that appears after a click on a point
 speed = strings(1, numel(pairs));
 for k = 1:numel(pairs)
-    speed(k) = regexprep(sprintf('%.0f', line.YData(k)), '\d(?=(\d{3})+$)', '$0,'); % 1234567: 1,234,567
+    speed(k) = with_commas(line.YData(k));
 end
 line.DataTipTemplate.DataTipRows = [dataTipTextRow(line.DisplayName, '')
     dataTipTextRow('Workers', 'XData')
@@ -206,20 +219,56 @@ line.DataTipTemplate.DataTipRows = [dataTipTextRow(line.DisplayName, '')
     dataTipTextRow('Image pairs per second', pairs, '%.1f')];
 end
 
-function use_workers(button, ~, number, automatic, status)
+function text = with_commas(number)
+text = regexprep(sprintf('%.0f', number), '\d(?=(\d{3})+$)', '$0,'); % 1234567: 1,234,567
+end
+
+function use_setting(button, ~, best, automatic, status)
+% PIVlab works with the recommended setting from now on, also after the next start
 set(button, 'Enable', 'off')
-if number == automatic
-    gui.set_preference('parallel_workers', []) % stays automatic
+if best.workers == 0
+    set(status, 'String', 'Closing the parallel pool...')
 else
-    gui.set_preference('parallel_workers', number)
+    set(status, 'String', sprintf('Opening the parallel pool with %d workers...', best.workers))
+    if best.workers == automatic
+        gui.set_preference('parallel_workers', []) % stays automatic
+    else
+        gui.set_preference('parallel_workers', best.workers)
+    end
 end
-if misc.pivparpool('size') > 0 && misc.pivparpool('size') ~= number
-    set(status, 'String', 'Opening the parallel pool...')
-    drawnow
-    misc.pivparpool('close')
-    misc.pivparpool('open', number)
+drawnow
+window = ~isempty(getappdata(0, 'hgui')) && isgraphics(getappdata(0, 'hgui'));
+if ~best.card
+    gui.set_preference('always_processor', 1)
+    if window
+        handles = gui.gethand;
+        set(handles.always_processor, 'Value', 1)
+        gui.update_dependent_controls
+    end
 end
-if isgraphics(status)
-    set(status, 'String', sprintf('PIVlab uses %d workers from now on.', number))
+if misc.pivparpool('size') ~= best.workers || (window && gui.retr('parallel') ~= (best.workers > 0))
+    if window
+        gui.put('parallel', double(best.workers == 0)) % the callback switches to the other state
+        misc.toggle_parallel_Callback
+    else
+        misc.pivparpool('close')
+        if best.workers > 0
+            misc.pivparpool('open', best.workers)
+        end
+    end
 end
+if ~isgraphics(status)
+    return
+end
+if misc.pivparpool('size') ~= best.workers
+    text = 'The parallel pool could not be opened.';
+elseif best.workers == 0
+    text = 'Parallel processing is off.';
+else
+    text = sprintf('Parallel processing is on: PIVlab uses %d workers now.', best.workers);
+end
+if ~best.card
+    text = [text ' The graphics card is not used any more, you can change this in the Preferences.'];
+end
+set(status, 'String', text)
 end

@@ -411,9 +411,19 @@ testCase.verifyFalse(results.cancelled);
 testCase.verifyEqual(misc.pivparpool('size'), 0, 'as before the test');
 button = findall(0, 'Tag', 'speed_test_use');
 callback = get(button, 'Callback');
-if iscell(callback) % with 2 workers or without parallel processing: depends on the computer
-    callback{1}(button, [], callback{2:end})
+if iscell(callback) % not if it is fastest without parallel processing: depends on the computer
+    best = callback{2};
+    best.workers = 2; best.card = false; % the button switches parallel processing on, and the graphics card off
+    callback{1}(button, [], best, callback{3:end})
     testCase.verifyEqual(misc.parallel_workers, 2);
+    testCase.verifyEqual(misc.pivparpool('size'), 2);
+    testCase.verifyEqual(gui.retr('parallel'), 1);
+    testCase.verifyEqual(get(gui.gethand().always_processor, 'Value'), 1);
+    testCase.verifySubstring(strjoin(string(get(findall(0, 'Tag', 'speed_test_status'), 'String'))), 'uses 2 workers now');
+    best.workers = 0;
+    callback{1}(button, [], best, callback{3:end})
+    testCase.verifyEqual(misc.pivparpool('size'), 0);
+    testCase.verifyEqual(gui.retr('parallel'), 0);
 end
 delete(findall(0, 'Tag', 'speed_test'))
 % Cancel, with a pool that was open before
