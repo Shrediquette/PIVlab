@@ -146,20 +146,22 @@
     reduces the image size by binning.</p>
 
     <h2 id="numbers">How fast is it?</h2>
-    <p>All numbers are in <strong>million vectors per second</strong>: higher is better. They were measured with windows of
-    64, 32 and 16 px on a computer with an Intel Core i9-14900K and an NVIDIA RTX 5060 Ti with 8 GB. Your computer will give
+    <p>Measured on a computer with an Intel Core i9-14900K and an NVIDIA RTX 5060 Ti with 8 GB. Your computer will give
     other numbers.</p>
-    <p><strong>The four versions</strong>, multipass FFT, one image pair at a time, without reading and pre-processing:</p>
     <table class="ref">
-      <tr><th>Version</th><th>5.5 megapixels</th><th>26 megapixels</th></tr>
+      <caption><strong>Speed of the four versions, in million vectors per second (higher is better).</strong>
+      Multipass FFT with windows of 64, 32 and 16 px, one image pair at a time, without reading and pre-processing the
+      images.</caption>
+      <tr><th>Version</th><th>Images of 5.5 megapixels</th><th>Images of 26 megapixels</th></tr>
       <tr><td>MATLAB, processor</td><td>0.08</td><td>0.09</td></tr>
       <tr><td>MATLAB, graphics card</td><td>0.4</td><td>0.5</td></tr>
       <tr><td>Compiled Rust, processor</td><td>1.2</td><td>1.2</td></tr>
       <tr><td>Compiled Rust, graphics card</td><td>2.1</td><td>2.1</td></tr>
     </table>
-    <p><strong>Many image pairs</strong>, compiled Rust on the graphics card with parallel processing, including reading and
-    pre-processing:</p>
     <table class="ref">
+      <caption><strong>Speed with many image pairs, in million vectors per second (higher is better).</strong>
+      Compiled Rust on the graphics card with parallel processing, windows of 64, 32 and 16 px, including reading and
+      pre-processing the images.</caption>
       <tr><th>Image size</th><th>Multipass FFT</th><th>FFT + least squares matching</th></tr>
       <tr><td>1 megapixel</td><td>6.0</td><td>3.8</td></tr>
       <tr><td>3 megapixels</td><td>5.2</td><td>2.6</td></tr>
