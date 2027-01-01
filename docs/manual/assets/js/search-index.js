@@ -258,7 +258,7 @@ window.MANUAL_SEARCH = [
     title: "Speed — measured numbers",
     href: "pages/speed.html", hash: "numbers",
     section: "Analysis",
-    text: "benchmark image pairs per second vectors per second milliseconds megapixels rtx i9"
+    text: "benchmark image pairs per second vectors per second megapixels rtx i9"
   },
   {
     title: "Export — still image or animation",
