@@ -57,6 +57,8 @@ end
 function test_speed_test(testCase)
 testCase.verifyEqual(misc.fewest_fast_workers([0 2 4 8 16], [1 2 3.9 4 3]), 4);
 testCase.verifyEqual(misc.fewest_fast_workers([0 2], [5 3]), 0);
+testCase.verifyEqual(misc.fewest_fast_workers([0 2 3], [143 100 134]), 3, 'similar speed: with workers');
+testCase.verifyEqual(misc.fewest_fast_workers(0, 5), 0, 'no Parallel Computing Toolbox');
 % the processor is only recommended if it is clearly faster than the graphics card
 four = struct('rust', {0 0 1 1}, 'card', {0 1 0 1});
 best = misc.speed_recommendation(four, [0 2 8], [1 1 2; 3 3 3; 4 3 20; 9 10 10]);
@@ -71,14 +73,16 @@ src = misc.speed_images(testCase.TestData.Dir, [400 400]);
 if misc.has_toolbox('Parallel Computing Toolbox')
     misc.pivparpool('close')
     misc.pivparpool('open', 3)
-    testCase.verifyTrue(isnan(misc.measure_speed(src, misc.speed_settings("fft", versions(1)), 2, 20, @cancel_at_once)));
+    testCase.verifyTrue(isnan(misc.measure_speed(src, misc.speed_settings("fft", versions(1)), 2, 20, 1, @cancel_at_once)));
 end
+testCase.verifyTrue(isnan(misc.measure_speed(src, misc.speed_settings("fft", versions(1)), 0, 20, 1, @cancel_at_once)));
+testCase.verifyEqual(misc.speed_worker(src, misc.speed_settings("fft", versions(1)), 0, 3), 3, 'at least 3 image pairs');
 for algorithm = ["fft" "lsm"]
     for k = 1:numel(versions)
         s = misc.speed_settings(algorithm, versions(k));
-        testCase.verifyGreaterThan(misc.measure_speed(src, s, 0, 0), 0);
+        testCase.verifyGreaterThan(misc.measure_speed(src, s, 0, 0, 1), 0);
         if misc.has_toolbox('Parallel Computing Toolbox')
-            testCase.verifyGreaterThan(misc.measure_speed(src, s, 2, 0), 0);
+            testCase.verifyGreaterThan(misc.measure_speed(src, s, 2, 0, 1), 0);
         end
     end
 end

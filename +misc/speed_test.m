@@ -133,12 +133,12 @@ end
         show('Preparing the test...')
         small = misc.speed_images(folder, [400 400]);
         src = misc.speed_images(folder, [2000 2000]);
-        [~, ~, vectors] = misc.speed_worker(src, misc.speed_settings(algorithm, versions(end)), 0);
+        [~, ~, vectors] = misc.speed_worker(src, misc.speed_settings(algorithm, versions(end)), 0, 1);
         for version = 1:numel(versions) % the first analysis of every worker is slower
             s = misc.speed_settings(algorithm, versions(version));
-            misc.measure_speed(small, s, 0, 0);
+            misc.measure_speed(small, s, 0, 0, 1, @update);
             if max(workers) > 0
-                misc.measure_speed(small, s, max(workers), 0, @update);
+                misc.measure_speed(small, s, max(workers), 0, 1, @update);
             end
             if update()
                 return
@@ -153,7 +153,11 @@ end
                     show(sprintf('%s, %d workers', versions(version).name, workers(i)))
                 end
                 s = misc.speed_settings(algorithm, versions(version));
-                pairs(version, i) = misc.measure_speed(src, s, workers(i), 1, @update);
+                min_pairs = 1;
+                if versions(version).rust == versions(end).rust % the recommendation depends on it: more accurate
+                    min_pairs = 4;
+                end
+                pairs(version, i) = misc.measure_speed(src, s, workers(i), 1, min_pairs, @update);
                 speed(version, i) = pairs(version, i) * vectors;
                 if update()
                     return
